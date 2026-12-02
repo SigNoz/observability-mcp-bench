@@ -1,0 +1,63 @@
+id: cart-distinct-users
+text: Between {window.start} and {window.end}, how many add-to-cart requests did the cart service handle,
+  and how many distinct users made them?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+reference_queries:
+- id: additem-spans
+  sql: |
+    -- Every AddItem server span carries user.id; a user adds about 1.5 items in the window, so the
+    -- distinct count is well below the call count.
+    SELECT count() AS calls, uniqExact(SpanAttributes['user.id']) AS users, countIf(SpanAttributes['user.id'] = '') AS without_user
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'cart' AND SpanName = 'POST /oteldemo.CartService/AddItem' AND SpanKind = 'Server'
+      AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    -- The window has to hold add-to-cart requests, and each one a user ID to count.
+    HAVING calls > 0 AND without_user = 0
+  answer_keys:
+    calls:
+      column: calls
+      computation: Cart's AddItem server spans in the window.
+      tolerance:
+        relative: 0.01
+    users:
+      column: users
+      computation: Distinct user.id values on those spans.
+      tolerance:
+        relative: 0.01
+checks:
+- id: calls
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many add-to-cart requests cart handled; it matches the key within tolerance.
+  numeric: true
+- id: users
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many distinct users made them, as a count of users rather than of requests; it matches
+    the key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - distinct-count
+  - counting
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

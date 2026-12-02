@@ -1,0 +1,610 @@
+{
+  "id": "ba565182-78d3-4050-a6e1-24a03105a9a3",
+  "run_id": "datadog-2026-11-22-haiku",
+  "question_id": "i14-frontend-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "i14-frontend-health",
+    "text": "Compare the frontend's request rate and p95 latency between 2026-11-22T00:24:20Z and 2026-11-22T00:34:20Z with the half hour before, between 2026-11-21T23:54:20Z and 2026-11-22T00:24:20Z.",
+    "windows": {
+      "incident": {
+        "start": "2026-11-22T00:24:20Z",
+        "end": "2026-11-22T00:34:20Z"
+      },
+      "before": {
+        "start": "2026-11-21T23:54:20Z",
+        "end": "2026-11-22T00:24:20Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "http-server-spans": "SELECT round(countIf(Timestamp >= parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9)) / dateDiff('second', parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9), parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9)), 2) AS rate,\n       round(countIf(Timestamp >= parseDateTime64BestEffort('2026-11-21T23:54:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9)) / 1800, 2) AS rate_before,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9)) / 1e6, 1) AS p95_ms,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-21T23:54:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9)) / 1e6, 1) AS p95_before_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method')\n  AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:54:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9)\n-- An empty window's quantile is 0, so both windows need spans.\nHAVING countIf(Timestamp >= parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('2026-11-21T23:54:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9)) > 0",
+      "request-duration-histogram": "-- The frontend's own http.server.request.duration histogram, as PromQL reads it:\n-- sum(rate(..._count[w])) for the rate and histogram_quantile(0.95, sum by (le)\n-- (increase(..._bucket[w]))) for p95. Its 5 ms buckets can't resolve the spans' exact p95, so\n-- it is a key of its own. A p95 in the open top bucket keys the spans' exact value, so the\n-- top edge is never accepted.\nWITH\n  parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9) AS i0,\n  parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9) AS i1,\n  parseDateTime64BestEffort('2026-11-21T23:54:20Z', 9) AS b0,\n  parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9) AS b1\nSELECT\n  round(sumIf(total, window = 'incident') / dateDiff('second', i0, i1), 2) AS rate,\n  round(sumIf(total, window = 'before') / dateDiff('second', b0, b1), 2) AS rate_before,\n  sumForEachIf(buckets, window = 'incident') AS counts,\n  sumForEachIf(buckets, window = 'before') AS counts_before,\n  any(bounds) AS b,\n  round(1000 * (\n    (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts), arrayCumSum(counts)) AS idx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:34:20Z', 9)) :\n    (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n      * (0.95 * arraySum(counts) - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms,\n  round(1000 * (\n    (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts_before), arrayCumSum(counts_before)) AS jdx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:54:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:24:20Z', 9)) :\n    (jdx = 1 ? 0 : b[jdx - 1]) + (b[jdx] - (jdx = 1 ? 0 : b[jdx - 1]))\n      * (0.95 * arraySum(counts_before) - (jdx = 1 ? 0 : arrayCumSum(counts_before)[jdx - 1])) / counts_before[jdx]), 1) AS p95_before_ms\nFROM (\n  -- Prometheus increase() per counter: samples in (start, end], each step's rise with a reset\n  -- counted from zero, extrapolated to the window's edges (by the gap if under 1.1 average\n  -- intervals, else half an interval, and never back past zero).\n  SELECT window, bounds,\n         length(s) AS n, s[1].1 AS t_first, s[n].1 AS t_last, t_last - t_first AS sampled,\n         sampled / (n - 1) AS avg,\n         (window = 'incident' ? toUnixTimestamp64Nano(i0) : toUnixTimestamp64Nano(b0)) / 1e9 AS w0,\n         (window = 'incident' ? toUnixTimestamp64Nano(i1) : toUnixTimestamp64Nano(b1)) / 1e9 AS w1,\n         if(t_first - w0 < 1.1 * avg, t_first - w0, avg / 2) AS to_start,\n         if(w1 - t_last < 1.1 * avg, w1 - t_last, avg / 2) AS to_end,\n         arrayMap(j -> arraySum(arrayMap(k -> if(s[k].2[j] >= s[k - 1].2[j], s[k].2[j] - s[k - 1].2[j], s[k].2[j]), range(2, n + 1))),\n           range(1, length(s[1].2) + 1)) AS raws,\n         arrayMap((raw, first) -> raw = 0 ? 0 : raw * (sampled + least(to_start, sampled * first / raw) + to_end) / sampled,\n           raws, s[1].2) AS buckets,\n         arrayMap(k -> arraySum(s[k].2), range(1, n + 1)) AS c,\n         arraySum(arrayMap(k -> if(c[k] >= c[k - 1], c[k] - c[k - 1], c[k]), range(2, n + 1))) AS raw_total,\n         raw_total = 0 ? 0 : raw_total * (sampled + least(to_start, sampled * c[1] / raw_total) + to_end) / sampled AS total\n  FROM (\n    -- A Prometheus series is its labels, so a restart's new StartTimeUnix is a reset within it.\n    SELECT window, any(ExplicitBounds) AS bounds,\n           arraySort(x -> x.1, groupArray((toUnixTimestamp64Nano(TimeUnix) / 1e9, arrayMap(v -> toFloat64(v), BucketCounts)))) AS s\n    FROM (\n      SELECT *, multiIf(TimeUnix > i0 AND TimeUnix <= i1, 'incident', TimeUnix > b0 AND TimeUnix <= b1, 'before', '') AS window\n      FROM otel.metrics_histogram_dedup\n      WHERE ServiceName = 'frontend' AND MetricName = 'http.server.request.duration'\n        AND TimeUnix > b0 AND TimeUnix <= i1\n    )\n    WHERE window != ''\n    GROUP BY window, ResourceAttributes, Attributes\n    HAVING length(s) >= 2\n  )\n)\nHAVING arraySum(counts) > 0 AND arraySum(counts_before) > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "4654a6d69d18e77ceaedfd75f09f8b136a795003fb4d5e1ac07bc38f9ed3b82e",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j48nhw34/workspace",
+    "session_id": "ba565182-78d3-4050-a6e1-24a03105a9a3",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "a58699fc-f570-4ac7-99f9-757db7e03881",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j48nhw34/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j48nhw34/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/56295.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j48nhw34/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j48nhw34/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "ba565182-78d3-4050-a6e1-24a03105a9a3",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j48nhw34/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01W6egKeK4Nq8RykXRd6UyRZ",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills,mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk,mcp__datadog__search_datadog_metrics,mcp__datadog__get_datadog_metric",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__get_datadog_metric"
+        }
+      ],
+      "result_size_bytes": 436,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__get_datadog_metric\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:33.098000Z",
+      "ended_at": "2026-11-22T04:36:33.116000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01M5iNQUWZejngenZAeAm5cJ",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__load_datadog_skill",
+        "max_results": 1
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        }
+      ],
+      "result_size_bytes": 72,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:33.293000Z",
+      "ended_at": "2026-11-22T04:36:33.300000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Aff99TxC65vMqCZ9x99VwD",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "metrics request rate latency percentile",
+        "include_header": true,
+        "telemetry": {
+          "intent": "Find skill guides for querying request rate and p95 latency metrics for a frontend service comparison"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- **datadog/dbm-postgresql/investigate**: Investigate PostgreSQL performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, locking, vacuum, WAL, replication, connection, capacity, restart, or failover symptoms. (related: datadog/dbm-postgresql, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **generic**: Comprehensive guide to Datadog query syntax across logs, metrics, traces, RUM, incidents, and monitors. Load this skill when building or debugging Datadog queries, or when unsure which search syntax to use for a specific data type.\n  Resources: references/anti-patterns.md, references/apm-trace-syntax.md, references/ci-pipelines-syntax.md, references/code-coverage-syntax.md, references/common-tags.md, references/flaky-tests-syntax.md, references/incidents-syntax.md, references/log-search-syntax.md, references/metrics-syntax.md, references/monitors-syntax.md, references/performance-tips.md, references/rum-syntax.md, references/test-events-syntax.md, references/time-ranges.md, references/use-cases.md\n- **datadog/dbm-postgresql**: Load this skill before querying PostgreSQL DBM telemetry directly. It provides the canonical PostgreSQL metric catalog, tag schemas, aggregation semantics, and reference routing for query, instance, table, infrastructure, and activity evidence. (related: datadog/dbm-postgresql/investigate)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md\n- **datadog/dbm-sqlserver/investigate**: Investigate Microsoft SQL Server performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, plan regression, blocking, memory grants, tempdb, I/O, log, replication, connection, restart, or failover symptoms. (related: datadog/dbm-sqlserver, datadog/dbm-optimizations, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/dbm-oracle/investigate**: Investigate Oracle Database performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, plan instability, blocking, waits, tablespace or ASM pressure, Data Guard lag, RAC contention, restart, or failover symptoms. (related: datadog/dbm-oracle, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/llm-obs-experiment-promoter**: Promote an offline LLM Observability experiment to a live online A/B test or canary rollout by creating a Datadog feature flag and linked online experiment. Requires the Eppo MCP server. Triggers: \"promote to online\", \"create online experiment\", \"promote offline experiment\", \"go online\", \"ship to production\". (related: datadog/llm-obs-experiment-analyzer)\n- **datadog/dbm-mysql/investigate**: Investigate MySQL, MariaDB, Percona, and Aurora MySQL performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, locking, buffer-pool, redo, replication, connection, capacity, restart, or failover symptoms. (related: datadog/dbm-mysql, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/ddsql**: Load this skill when writing or executing DDSQL queries against Datadog data sources like logs, metrics, spans, RUM events, Error Tracking errors, and cloud resources. REQUIRED before calling tools that accept a DDSQL query as an argument. DO NOT call tools using a DDSQL query without loading this skill first. (related: datadog/logs, datadog/metrics, datadog/querying-patterns)\n  Resources: references/rum.md\n- **datadog/formulas-and-functions**: Load this skill when writing, debugging, or explaining a Datadog Formulas and Functions (F&F) metric query — arithmetic, boolean and comparison masks, if_else conditionals, rollups, time shifts, and evaluation edge cases such as NaN handling, interpolation, group alignment, and the diff()/derivative() rate-of-change split. (related: datadog/metrics, datadog/dashboards, datadog/notebooks)\n- **datadog/eudm-debug-host-performance**: Diagnoses why a user's own laptop, desktop, or end-user device feels slow, sluggish, laggy, or performing poorly during normal use. Use only for performance symptoms on end-user devices. Do NOT use for disk-full/storage-cleanup questions, file/folder space analysis, Kubernetes nodes, shared infrastructure, or backend incidents. (related: datadog/metrics, datadog/reference-tables)\n- **datadog/agent-console-metrics**: Answer questions about AI coding-agent spend, cost per unit of work, and work categories (Claude Code, Codex, Cursor, GitHub Copilot, ChatGPT, Trajectory) by querying the same Datadog metrics that Agent Console uses for cost. Use when asked about AI spend, spend by user/team/model/provider/repo, cost per PR or task, task quality, or what people use agents for (tasks, work categories) and what that work costs. (related: datadog/metrics, datadog/formulas-and-functions)\n- **datadog/dbm-optimizations**: Load this skill when a user asks what query optimizations Datadog recommends for their database, wants to browse or triage existing DBM query optimizations (rewrites, missing indexes) across an instance/database/table, or asks which recommendations have been benchmark-validated. Use it to pick between listing existing optimizations and generating a fresh one.\n- **datadog/dbm-clickhouse/investigate**: Investigate ClickHouse, ClickHouse Cloud, and Altinity performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, parts and merge pressure, stuck mutations, memory limits, replication or Keeper lag, distributed-table fan-out, async-insert backpressure, restarts, or query errors. (related: datadog/dbm-clickhouse, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/security**: Router skill for Datadog Security — explains the difference between findings, signals, threat indicators (IoCs), and raw Workload Protection agent events (runtime security / CWS / CSM Threats), lists available MCP tools and specialized skills for each, and describes required tool ordering. Load this when the user asks a general security question and you need to decide which tools or skills to use. (related: datadog/analyze_security_signals, datadog/querying-patterns)\n- **datadog/bulk-dpa-generator**: Use this skill whenever the user asks to generate, create, or optimize a DatadogPodAutoscaler (DPA) YAML manifest for Kubernetes workloads. Discovers clusters and workloads via MCP K8s tools, detects existing HPA/WPA/VPA autoscalers and converts them to DPA, offers optimization presets (cost / balance / performance), and can open a Pull Request with the generated manifest. Supports Deployments, StatefulSets, and Argo Rollouts.\n- **datadog/reference-tables**: Load this skill when creating, querying, or managing reference tables used to enrich logs and other observability data. Also load when the user wants to save, store, or persist structured data from an investigation — error lists, query results, host metadata, any tabular output the user will want to query or reuse later. Reference tables are the right output destination when the result is rows of structured data rather than a narrative or visualization. (related: datadog/logs, datadog/querying-patterns)\n- **datadog/change-tracking**: Finds triggering changes behind incidents and symptoms — deployments, feature flags, config/DB/K8s changes, scaling events, crashloops, and traffic-shape changes. Also does natural-language semantic search over feature flag changes (deployments in preview), so a described symptom is enough to search with. Use for root-cause questions like \"what changed?\", \"what caused this?\", \"why did this start now?\", or any time-bounded investigation where a recent change may be responsible. (related: datadog/incidents-and-alerting, datadog/services-and-infrastructure, datadog/investigation-workflows)\n- **datadog/code-exec**: Server Code-Exec (the `execute_code` tool) runs short JavaScript scripts on the Datadog MCP server, in a sandbox against the Datadog API and SDK. Use it when a Datadog question needs more than one query or more than a raw response — combining sources, ranking or aggregating, joining across products, following pagination, or reducing large results before they reach the conversation. Covers when to use Server Code-Exec instead of individual tools, how to find the right operation and request shape, how to compose a bounded script, and how to report what it found.\n  Resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md\n- **datadog/dbm-sqlserver**: Load this skill when investigating SQL Server / MSSQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing SQL-Server-specific issues (query latency, blocking chains, parameter sniffing, memory grants, tempdb pressure, deadlocks, plan-cache instability, Always On AG, recompilation storms, WRITELOG/log flush waits). Use as a metric catalog and investigation playbook for SQL Server workloads observed in Datadog DBM. Trigger keywords: sqlserver, mssql, tempdb, always on, availability group, blocking chain, parameter sniffing, RESOURCE_SEMAPHORE, PAGEIOLATCH, CXPACKET, WRITELOG, SOS_SCHEDULER_YIELD, memory grant, deadlock graph. (related: datadog/dbm-sqlserver/investigate, datadog/dbm-optimizations)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md\n- **datadog/observability-graph**: Use ONLY for \"list direct graph neighbors of a specific named Datadog object\" questions where the user (a) names a specific entity by ID or name AND (b) asks which other entities are linked to it — e.g. \"which monitors alert on service web-store\", \"which SLO is backed by monitor 13203488\". DO NOT load for ANY of these — they each have dedicated skills; any RCA or root-cause work, latency / performance / error-rate / perf-spike investigation, \"why is X slow / failing / erroring\", incident triage, dashboard content review, metric value or trend analysis, trace or span search, log search, deployment or change investigation, or generic \"what entities exist\" / discovery / search questions. (related: datadog/services-and-infrastructure, datadog/dashboards, datadog/notebooks, datadog/incidents-and-alerting)\n- **datadog/dbm-oracle**: Load this skill when investigating Oracle Database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing Oracle-specific issues (per-SQL_ID latency, plan instability / parameter sniffing, blocking chains, wait classes, PDB/CDB scoping, tablespace and ASM pressure, Data Guard apply/transport lag, RAC global cache contention, library / shared pool pressure). Use as a metric catalog and investigation playbook for Oracle workloads observed in Datadog DBM. Trigger keywords: oracle, oracle database, sql_id, plan_hash_value, query_signature, force_matching_signature, pdb, cdb, multitenant, asm, dataguard, standby, apply lag, transport lag, rac, global cache, gc cr block, ash, v$session, v$sysmetric, library cache, shared pool, hard parse, redo, tablespace, resource manager, exadata, cell offload.\n  Resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md\n- **datadog/dbm-mysql**: Load this skill when investigating MySQL / MariaDB / Percona / Aurora MySQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MySQL-specific issues (per-digest / per-query_signature latency, InnoDB buffer pool pressure, slow queries, full-table scans, row lock waits, deadlocks, replication lag, Group Replication / Galera cluster health, performance_schema enablement gaps, MDL blocking, binlog space, query cache, thread pool saturation). Use as a metric catalog and investigation playbook for MySQL workloads observed in Datadog DBM. Trigger keywords: mysql, mariadb, percona, aurora mysql, innodb, buffer pool, performance_schema, events_statements, events_waits, processlist, digest, query_signature, replication, seconds_behind_source, seconds_behind_master, replica_running, group replication, galera, wsrep, deadlock, row_lock_waits, slow query, full table scan, no_index_used, binlog, query cache, qcache, threads_running, threads_connected, mdl, metadata lock.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-mongodb**: Load this skill when investigating MongoDB / Atlas / Amazon DocumentDB / Alibaba ApsaraDB-for-MongoDB database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MongoDB-specific issues (per-query_signature latency, WiredTiger cache pressure, concurrent-transaction ticket exhaustion, collection scans, oplog window, replica-set lag, sharded-cluster chunk distribution, jumbo chunks, orphaned documents, connection saturation, mongos connection pool, profiler / slow-query logs, currentOp samples, query-shape hashes). Use as a metric catalog and investigation playbook for MongoDB workloads observed in Datadog DBM. Trigger keywords: mongodb, mongo, atlas, documentdb, apsaradb, wiredtiger, ticket exhaustion, concurrenttransactions, oplog, oplog window, replset, replica set, sharded cluster, mongos, shardsvr, configsvr, jumbo chunk, orphaned docs, sharded_data_distribution, currentOp, $currentOp, $queryStats, queryHash, planCacheKey, planCacheShapeHash, query_shape_hash, COLLSCAN, IXSCAN, plan summary, query framework, classic, sbe, optime_lag, replicationlag, opcounters, oplatencies, query_signature, mongodb.queries, mongodb.activity, mongodb.collection, mongodb.replset, mongodb.locks, mongodb.wiredtiger, mongodb.globallock, mongodb.connections, mongodb.connection_pool, profiling level, slow query log, fsstorage, hosting_type, sharding_cluster_role, waiting_for_lock, waiting_for_flow_control, flow control, txn_number, transaction time_open_micros.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-clickhouse**: Load this skill when investigating ClickHouse (self-hosted, ClickHouse Cloud, Altinity) database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing ClickHouse-specific issues (per-`query_signature` query stats from `system.query_log`, in-flight ops from `system.processes`, parts / merge / mutation health on MergeTree tables, replication queue drift, ZooKeeper / ClickHouse Keeper coordination latency, distributed-table fan-out, async-insert quorum, mark / uncompressed cache pressure, EXPLAIN PLAN events). Use as a metric catalog and investigation playbook for ClickHouse workloads observed in Datadog DBM. Trigger keywords: clickhouse, ch, mergetree, replicatedmergetree, replacingmergetree, summingmergetree, aggregatingmergetree, distributed table, materialized view, projection, mutation, alter, optimize, async insert, asynchronous_insert, insert quorum, exception_code, ExceptionBeforeStart, ExceptionWhileProcessing, system.query_log, system.processes, system.metrics, system.events, system.asynchronous_metrics, system.replicas, system.replication_queue, system.parts, system.merges, system.mutations, system.detached_parts, query_signature, query_hash, normalized_query_hash, query_kind, query_id, initial_query_id, read_rows, read_bytes, written_rows, written_bytes, result_rows, result_bytes, memory_usage, peak_memory_usage, total_rows_approx, clickhouse cloud, single_endpoint_mode, altinity, zookeeper, keeper, clickhouse-keeper, raft, mark cache, uncompressed cache, dictionary cache, filesystem cache, background_pool, merges_mutations, jumbo parts, detached parts, replication queue stuck, replication lag, parts_to_throw_insert, too many parts, partition, MergeTree family, S3 storage, disk_s3, storage_health, query_completion, query_error, fqt, plan, storage_health. (related: datadog/dbm-clickhouse/investigate)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md"
+        }
+      ],
+      "result_size_bytes": 17202,
+      "classification": "accepted with data",
+      "raw_result_text": "- **datadog/dbm-postgresql/investigate**: Investigate PostgreSQL performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, locking, vacuum, WAL, replication, connection, capacity, restart, or failover symptoms. (related: datadog/dbm-postgresql, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **generic**: Comprehensive guide to Datadog query syntax across logs, metrics, traces, RUM, incidents, and monitors. Load this skill when building or debugging Datadog queries, or when unsure which search syntax to use for a specific data type.\n  Resources: references/anti-patterns.md, references/apm-trace-syntax.md, references/ci-pipelines-syntax.md, references/code-coverage-syntax.md, references/common-tags.md, references/flaky-tests-syntax.md, references/incidents-syntax.md, references/log-search-syntax.md, references/metrics-syntax.md, references/monitors-syntax.md, references/performance-tips.md, references/rum-syntax.md, references/test-events-syntax.md, references/time-ranges.md, references/use-cases.md\n- **datadog/dbm-postgresql**: Load this skill before querying PostgreSQL DBM telemetry directly. It provides the canonical PostgreSQL metric catalog, tag schemas, aggregation semantics, and reference routing for query, instance, table, infrastructure, and activity evidence. (related: datadog/dbm-postgresql/investigate)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md\n- **datadog/dbm-sqlserver/investigate**: Investigate Microsoft SQL Server performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, plan regression, blocking, memory grants, tempdb, I/O, log, replication, connection, restart, or failover symptoms. (related: datadog/dbm-sqlserver, datadog/dbm-optimizations, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/dbm-oracle/investigate**: Investigate Oracle Database performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, plan instability, blocking, waits, tablespace or ASM pressure, Data Guard lag, RAC contention, restart, or failover symptoms. (related: datadog/dbm-oracle, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/llm-obs-experiment-promoter**: Promote an offline LLM Observability experiment to a live online A/B test or canary rollout by creating a Datadog feature flag and linked online experiment. Requires the Eppo MCP server. Triggers: \"promote to online\", \"create online experiment\", \"promote offline experiment\", \"go online\", \"ship to production\". (related: datadog/llm-obs-experiment-analyzer)\n- **datadog/dbm-mysql/investigate**: Investigate MySQL, MariaDB, Percona, and Aurora MySQL performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, locking, buffer-pool, redo, replication, connection, capacity, restart, or failover symptoms. (related: datadog/dbm-mysql, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/ddsql**: Load this skill when writing or executing DDSQL queries against Datadog data sources like logs, metrics, spans, RUM events, Error Tracking errors, and cloud resources. REQUIRED before calling tools that accept a DDSQL query as an argument. DO NOT call tools using a DDSQL query without loading this skill first. (related: datadog/logs, datadog/metrics, datadog/querying-patterns)\n  Resources: references/rum.md\n- **datadog/formulas-and-functions**: Load this skill when writing, debugging, or explaining a Datadog Formulas and Functions (F&F) metric query — arithmetic, boolean and comparison masks, if_else conditionals, rollups, time shifts, and evaluation edge cases such as NaN handling, interpolation, group alignment, and the diff()/derivative() rate-of-change split. (related: datadog/metrics, datadog/dashboards, datadog/notebooks)\n- **datadog/eudm-debug-host-performance**: Diagnoses why a user's own laptop, desktop, or end-user device feels slow, sluggish, laggy, or performing poorly during normal use. Use only for performance symptoms on end-user devices. Do NOT use for disk-full/storage-cleanup questions, file/folder space analysis, Kubernetes nodes, shared infrastructure, or backend incidents. (related: datadog/metrics, datadog/reference-tables)\n- **datadog/agent-console-metrics**: Answer questions about AI coding-agent spend, cost per unit of work, and work categories (Claude Code, Codex, Cursor, GitHub Copilot, ChatGPT, Trajectory) by querying the same Datadog metrics that Agent Console uses for cost. Use when asked about AI spend, spend by user/team/model/provider/repo, cost per PR or task, task quality, or what people use agents for (tasks, work categories) and what that work costs. (related: datadog/metrics, datadog/formulas-and-functions)\n- **datadog/dbm-optimizations**: Load this skill when a user asks what query optimizations Datadog recommends for their database, wants to browse or triage existing DBM query optimizations (rewrites, missing indexes) across an instance/database/table, or asks which recommendations have been benchmark-validated. Use it to pick between listing existing optimizations and generating a fresh one.\n- **datadog/dbm-clickhouse/investigate**: Investigate ClickHouse, ClickHouse Cloud, and Altinity performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, parts and merge pressure, stuck mutations, memory limits, replication or Keeper lag, distributed-table fan-out, async-insert backpressure, restarts, or query errors. (related: datadog/dbm-clickhouse, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/security**: Router skill for Datadog Security — explains the difference between findings, signals, threat indicators (IoCs), and raw Workload Protection agent events (runtime security / CWS / CSM Threats), lists available MCP tools and specialized skills for each, and describes required tool ordering. Load this when the user asks a general security question and you need to decide which tools or skills to use. (related: datadog/analyze_security_signals, datadog/querying-patterns)\n- **datadog/bulk-dpa-generator**: Use this skill whenever the user asks to generate, create, or optimize a DatadogPodAutoscaler (DPA) YAML manifest for Kubernetes workloads. Discovers clusters and workloads via MCP K8s tools, detects existing HPA/WPA/VPA autoscalers and converts them to DPA, offers optimization presets (cost / balance / performance), and can open a Pull Request with the generated manifest. Supports Deployments, StatefulSets, and Argo Rollouts.\n- **datadog/reference-tables**: Load this skill when creating, querying, or managing reference tables used to enrich logs and other observability data. Also load when the user wants to save, store, or persist structured data from an investigation — error lists, query results, host metadata, any tabular output the user will want to query or reuse later. Reference tables are the right output destination when the result is rows of structured data rather than a narrative or visualization. (related: datadog/logs, datadog/querying-patterns)\n- **datadog/change-tracking**: Finds triggering changes behind incidents and symptoms — deployments, feature flags, config/DB/K8s changes, scaling events, crashloops, and traffic-shape changes. Also does natural-language semantic search over feature flag changes (deployments in preview), so a described symptom is enough to search with. Use for root-cause questions like \"what changed?\", \"what caused this?\", \"why did this start now?\", or any time-bounded investigation where a recent change may be responsible. (related: datadog/incidents-and-alerting, datadog/services-and-infrastructure, datadog/investigation-workflows)\n- **datadog/code-exec**: Server Code-Exec (the `execute_code` tool) runs short JavaScript scripts on the Datadog MCP server, in a sandbox against the Datadog API and SDK. Use it when a Datadog question needs more than one query or more than a raw response — combining sources, ranking or aggregating, joining across products, following pagination, or reducing large results before they reach the conversation. Covers when to use Server Code-Exec instead of individual tools, how to find the right operation and request shape, how to compose a bounded script, and how to report what it found.\n  Resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md\n- **datadog/dbm-sqlserver**: Load this skill when investigating SQL Server / MSSQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing SQL-Server-specific issues (query latency, blocking chains, parameter sniffing, memory grants, tempdb pressure, deadlocks, plan-cache instability, Always On AG, recompilation storms, WRITELOG/log flush waits). Use as a metric catalog and investigation playbook for SQL Server workloads observed in Datadog DBM. Trigger keywords: sqlserver, mssql, tempdb, always on, availability group, blocking chain, parameter sniffing, RESOURCE_SEMAPHORE, PAGEIOLATCH, CXPACKET, WRITELOG, SOS_SCHEDULER_YIELD, memory grant, deadlock graph. (related: datadog/dbm-sqlserver/investigate, datadog/dbm-optimizations)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md\n- **datadog/observability-graph**: Use ONLY for \"list direct graph neighbors of a specific named Datadog object\" questions where the user (a) names a specific entity by ID or name AND (b) asks which other entities are linked to it — e.g. \"which monitors alert on service web-store\", \"which SLO is backed by monitor 13203488\". DO NOT load for ANY of these — they each have dedicated skills; any RCA or root-cause work, latency / performance / error-rate / perf-spike investigation, \"why is X slow / failing / erroring\", incident triage, dashboard content review, metric value or trend analysis, trace or span search, log search, deployment or change investigation, or generic \"what entities exist\" / discovery / search questions. (related: datadog/services-and-infrastructure, datadog/dashboards, datadog/notebooks, datadog/incidents-and-alerting)\n- **datadog/dbm-oracle**: Load this skill when investigating Oracle Database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing Oracle-specific issues (per-SQL_ID latency, plan instability / parameter sniffing, blocking chains, wait classes, PDB/CDB scoping, tablespace and ASM pressure, Data Guard apply/transport lag, RAC global cache contention, library / shared pool pressure). Use as a metric catalog and investigation playbook for Oracle workloads observed in Datadog DBM. Trigger keywords: oracle, oracle database, sql_id, plan_hash_value, query_signature, force_matching_signature, pdb, cdb, multitenant, asm, dataguard, standby, apply lag, transport lag, rac, global cache, gc cr block, ash, v$session, v$sysmetric, library cache, shared pool, hard parse, redo, tablespace, resource manager, exadata, cell offload.\n  Resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md\n- **datadog/dbm-mysql**: Load this skill when investigating MySQL / MariaDB / Percona / Aurora MySQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MySQL-specific issues (per-digest / per-query_signature latency, InnoDB buffer pool pressure, slow queries, full-table scans, row lock waits, deadlocks, replication lag, Group Replication / Galera cluster health, performance_schema enablement gaps, MDL blocking, binlog space, query cache, thread pool saturation). Use as a metric catalog and investigation playbook for MySQL workloads observed in Datadog DBM. Trigger keywords: mysql, mariadb, percona, aurora mysql, innodb, buffer pool, performance_schema, events_statements, events_waits, processlist, digest, query_signature, replication, seconds_behind_source, seconds_behind_master, replica_running, group replication, galera, wsrep, deadlock, row_lock_waits, slow query, full table scan, no_index_used, binlog, query cache, qcache, threads_running, threads_connected, mdl, metadata lock.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-mongodb**: Load this skill when investigating MongoDB / Atlas / Amazon DocumentDB / Alibaba ApsaraDB-for-MongoDB database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MongoDB-specific issues (per-query_signature latency, WiredTiger cache pressure, concurrent-transaction ticket exhaustion, collection scans, oplog window, replica-set lag, sharded-cluster chunk distribution, jumbo chunks, orphaned documents, connection saturation, mongos connection pool, profiler / slow-query logs, currentOp samples, query-shape hashes). Use as a metric catalog and investigation playbook for MongoDB workloads observed in Datadog DBM. Trigger keywords: mongodb, mongo, atlas, documentdb, apsaradb, wiredtiger, ticket exhaustion, concurrenttransactions, oplog, oplog window, replset, replica set, sharded cluster, mongos, shardsvr, configsvr, jumbo chunk, orphaned docs, sharded_data_distribution, currentOp, $currentOp, $queryStats, queryHash, planCacheKey, planCacheShapeHash, query_shape_hash, COLLSCAN, IXSCAN, plan summary, query framework, classic, sbe, optime_lag, replicationlag, opcounters, oplatencies, query_signature, mongodb.queries, mongodb.activity, mongodb.collection, mongodb.replset, mongodb.locks, mongodb.wiredtiger, mongodb.globallock, mongodb.connections, mongodb.connection_pool, profiling level, slow query log, fsstorage, hosting_type, sharding_cluster_role, waiting_for_lock, waiting_for_flow_control, flow control, txn_number, transaction time_open_micros.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-clickhouse**: Load this skill when investigating ClickHouse (self-hosted, ClickHouse Cloud, Altinity) database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing ClickHouse-specific issues (per-`query_signature` query stats from `system.query_log`, in-flight ops from `system.processes`, parts / merge / mutation health on MergeTree tables, replication queue drift, ZooKeeper / ClickHouse Keeper coordination latency, distributed-table fan-out, async-insert quorum, mark / uncompressed cache pressure, EXPLAIN PLAN events). Use as a metric catalog and investigation playbook for ClickHouse workloads observed in Datadog DBM. Trigger keywords: clickhouse, ch, mergetree, replicatedmergetree, replacingmergetree, summingmergetree, aggregatingmergetree, distributed table, materialized view, projection, mutation, alter, optimize, async insert, asynchronous_insert, insert quorum, exception_code, ExceptionBeforeStart, ExceptionWhileProcessing, system.query_log, system.processes, system.metrics, system.events, system.asynchronous_metrics, system.replicas, system.replication_queue, system.parts, system.merges, system.mutations, system.detached_parts, query_signature, query_hash, normalized_query_hash, query_kind, query_id, initial_query_id, read_rows, read_bytes, written_rows, written_bytes, result_rows, result_bytes, memory_usage, peak_memory_usage, total_rows_approx, clickhouse cloud, single_endpoint_mode, altinity, zookeeper, keeper, clickhouse-keeper, raft, mark cache, uncompressed cache, dictionary cache, filesystem cache, background_pool, merges_mutations, jumbo parts, detached parts, replication queue stuck, replication lag, parts_to_throw_insert, too many parts, partition, MergeTree family, S3 storage, disk_s3, storage_health, query_completion, query_error, fqt, plan, storage_health. (related: datadog/dbm-clickhouse/investigate)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:36:35.132000Z",
+      "ended_at": "2026-11-22T04:36:35.818000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_015o9tA7LE3F4TYzsRapkg6K",
+      "name": "mcp__datadog__search_datadog_metrics",
+      "arguments": {
+        "query": "frontend",
+        "from": "now-30d",
+        "telemetry": {
+          "intent": "Find frontend request and latency metric names for a rate and p95 comparison"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <message>No metrics matched. The name filter may not match any metric — try different keywords.</message>\n</METADATA>\n<JSON_DATA>\n\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 159,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <message>No metrics matched. The name filter may not match any metric — try different keywords.</message>\n</METADATA>\n<JSON_DATA>\n\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:35.480000Z",
+      "ended_at": "2026-11-22T04:36:36.106000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01CbEiQyss5SKicSjCXgaQFZ",
+      "name": "mcp__datadog__load_datadog_skill",
+      "arguments": {
+        "skill_name": "datadog/metrics",
+        "telemetry": {
+          "intent": "Load metrics query guidance before comparing frontend request rate and p95 latency across two time windows"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Datadog Metrics\n\nOne-line summary: Query time-series metrics, search metric names, and get metric context.\n\n---\n\n## Tools\n\n### get_datadog_metric\n\nQuery metric data. Use the default `timeseries` response for trends and graphs. Use `response_format: \"scalar\"` only when you need one aggregated value per query/group over the whole time window.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `queries` | Yes | Array of metric query strings for timeseries output, or structured query objects for scalar output |\n| `from` | Yes | Start time |\n| `to` | Yes | End time |\n| `response_format` | No | `timeseries` by default. If set to `scalar`, every query must be a structured object with an explicit `aggregator` field |\n| `interval` | No | Timeseries downsampling interval in milliseconds |\n| `max_tokens` | No | Max response tokens. Default: 10000 |\n| `use_cloud_cost` | No | Enable cloud cost queries. Default: false |\n| `raw_data` | No | Return exact datapoints instead of bins. Default: false |\n| `formulas` | No | Combine queries with math (e.g., `a / b * 100`) |\n\n#### Scalar response format\n\nWhen `response_format` is `scalar`, do not pass raw query strings. Use structured query objects and include `aggregator` on every query. The metric query prefix, such as `avg:` or `sum:`, is the metric space aggregator; it is not the scalar time-window aggregator.\n\nWrong:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\"avg:system.cpu.user{env:prod} by {host}\"]\n}\n```\n\nRight:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\n    {\n      \"name\": \"cpu\",\n      \"query\": \"avg:system.cpu.user{env:prod} by {host}\",\n      \"aggregator\": \"avg\"\n    }\n  ]\n}\n```\n\n### search_datadog_metrics\n\nSearch for metric names and metadata.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `from` | No | Return metrics active since this time. Default: `now-2w` |\n| `query` | No | Keyword search on metric name segments. Matches any keyword, so extra keywords widen results |\n| `tag_filter` | No | Filter by tag (e.g., `env:prod`) |\n| `percentiles_filter` | No | Set to `enabled_only` to restrict results to metrics with percentile aggregation enabled. Omit or set `any` for no percentile filter |\n\n### get_datadog_metric_context\n\nGet tags, related assets (dashboards, monitors, notebooks), and metadata for a specific metric.\n\n#### Derived metrics\n\nA derived metric is not ingested from an agent or integration.\nDatadog computes it from a formula over other metrics, stored under its own metric name.\n\nFor one, the metric context tool returns a `derived_metric_definition` with the `formula`\nand the named `queries` it references. Read it to see how the value is produced, then query the\nmetric by its own name, like any other metric. Do not run the formula or its sub-queries yourself.\n\n`metric_metadata` contains only `description`. `metric_type`, `unit_name`, `interval`, and `integration`\nare omitted because they do not apply to a computed metric. Their absence is not missing data —\nthere is nothing to look up elsewhere.\n\nIf the lookup fails, response metadata carries a `derived_metric_definition_warning` and the regular\nmetric context is returned unchanged.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `metric_name` | Yes | Metric name |\n| `include_tag_values` | No | Include tag value examples. Default: false |\n| `include_related_assets` | No | Include related dashboards/monitors. Default: false |\n| `window` | No | Time window for tag analysis |\n| `tag_filter` | No | Filter tags by name |\n| `scope_tags` | No | Scope to specific tag values |\n\n---\n\n## Metric Query Syntax\n\n### Basic Structure\n```\n<AGGREGATOR>:<METRIC_NAME>{<SCOPE>} by {<GROUPING_TAGS>}\n```\n\n### Space Aggregators\nCombine multiple timeseries into one:\n- **avg**: Average across all series\n- **sum**: Sum all series\n- **min/max**: Min/max value\n- **p50/p75/p90/p95/p99**: Percentile aggregators\n\n### Scope (Filter)\n- `{*}` — All sources\n- `{env:prod}` — Specific tag\n- `{env:prod,service:api}` — Multiple tags (AND logic)\n\n### Grouping\nSplit metrics by tag values: `by {host}`, `by {service,env}`\n\n### Rollup (Time Aggregation)\n```\n.rollup(<AGGREGATOR>, <INTERVAL_SECONDS>)\n```\nExamples: `.rollup(avg, 60)`, `.rollup(sum, 3600)`, `.rollup(max, 300)`\n\n### Examples\n```\n# Average CPU per host in production\navg:system.cpu.user{env:prod} by {host}\n\n# Total requests per service, 5-minute buckets\nsum:trace.requests.count{env:prod} by {service}.rollup(sum, 300)\n\n# 95th percentile latency\np95:trace.servlet.request.duration{env:prod}\n\n# Memory usage with hourly averages\navg:system.mem.used{env:prod} by {host}.rollup(avg, 3600)\n```\n\n### Output Modes\n- **Binned data** (default): 20 statistical buckets with min/max/avg. Fast, good for trends. Use for timeframes > 1 hour.\n- **Raw/CSV data** (`raw_data: true`): Exact datapoint values. Use for debugging short-lived issues, timeframes < 45 minutes.\n\n### Cloud Cost Queries\nSet `use_cloud_cost: true`:\n```\n# Daily costs by provider\nsum:all.cost{*} by {providername}.rollup(sum, daily)\n\n# Monthly total costs\nsum:all.cost{*}.rollup(sum, monthly)\n```\n\n## Best Practices\n\n- Use appropriate aggregators (avg for gauges, sum for counters)\n- Apply rollup for longer time ranges to reduce data points\n- Use `by {tag}` to identify specific problematic hosts/services\n- Use binned data for trends, raw data for debugging\n- Use `search_datadog_metrics` to discover metric names before querying\n- Use `get_datadog_metric_context` to understand what tags are available for a metric\n\n\n---\nRelated skills for this domain: datadog/querying-patterns, datadog/dashboards, datadog/notebooks\nLoad with `load_datadog_skill` for additional guidance."
+        }
+      ],
+      "result_size_bytes": 5681,
+      "classification": "accepted with data",
+      "raw_result_text": "# Datadog Metrics\n\nOne-line summary: Query time-series metrics, search metric names, and get metric context.\n\n---\n\n## Tools\n\n### get_datadog_metric\n\nQuery metric data. Use the default `timeseries` response for trends and graphs. Use `response_format: \"scalar\"` only when you need one aggregated value per query/group over the whole time window.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `queries` | Yes | Array of metric query strings for timeseries output, or structured query objects for scalar output |\n| `from` | Yes | Start time |\n| `to` | Yes | End time |\n| `response_format` | No | `timeseries` by default. If set to `scalar`, every query must be a structured object with an explicit `aggregator` field |\n| `interval` | No | Timeseries downsampling interval in milliseconds |\n| `max_tokens` | No | Max response tokens. Default: 10000 |\n| `use_cloud_cost` | No | Enable cloud cost queries. Default: false |\n| `raw_data` | No | Return exact datapoints instead of bins. Default: false |\n| `formulas` | No | Combine queries with math (e.g., `a / b * 100`) |\n\n#### Scalar response format\n\nWhen `response_format` is `scalar`, do not pass raw query strings. Use structured query objects and include `aggregator` on every query. The metric query prefix, such as `avg:` or `sum:`, is the metric space aggregator; it is not the scalar time-window aggregator.\n\nWrong:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\"avg:system.cpu.user{env:prod} by {host}\"]\n}\n```\n\nRight:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\n    {\n      \"name\": \"cpu\",\n      \"query\": \"avg:system.cpu.user{env:prod} by {host}\",\n      \"aggregator\": \"avg\"\n    }\n  ]\n}\n```\n\n### search_datadog_metrics\n\nSearch for metric names and metadata.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `from` | No | Return metrics active since this time. Default: `now-2w` |\n| `query` | No | Keyword search on metric name segments. Matches any keyword, so extra keywords widen results |\n| `tag_filter` | No | Filter by tag (e.g., `env:prod`) |\n| `percentiles_filter` | No | Set to `enabled_only` to restrict results to metrics with percentile aggregation enabled. Omit or set `any` for no percentile filter |\n\n### get_datadog_metric_context\n\nGet tags, related assets (dashboards, monitors, notebooks), and metadata for a specific metric.\n\n#### Derived metrics\n\nA derived metric is not ingested from an agent or integration.\nDatadog computes it from a formula over other metrics, stored under its own metric name.\n\nFor one, the metric context tool returns a `derived_metric_definition` with the `formula`\nand the named `queries` it references. Read it to see how the value is produced, then query the\nmetric by its own name, like any other metric. Do not run the formula or its sub-queries yourself.\n\n`metric_metadata` contains only `description`. `metric_type`, `unit_name`, `interval`, and `integration`\nare omitted because they do not apply to a computed metric. Their absence is not missing data —\nthere is nothing to look up elsewhere.\n\nIf the lookup fails, response metadata carries a `derived_metric_definition_warning` and the regular\nmetric context is returned unchanged.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `metric_name` | Yes | Metric name |\n| `include_tag_values` | No | Include tag value examples. Default: false |\n| `include_related_assets` | No | Include related dashboards/monitors. Default: false |\n| `window` | No | Time window for tag analysis |\n| `tag_filter` | No | Filter tags by name |\n| `scope_tags` | No | Scope to specific tag values |\n\n---\n\n## Metric Query Syntax\n\n### Basic Structure\n```\n<AGGREGATOR>:<METRIC_NAME>{<SCOPE>} by {<GROUPING_TAGS>}\n```\n\n### Space Aggregators\nCombine multiple timeseries into one:\n- **avg**: Average across all series\n- **sum**: Sum all series\n- **min/max**: Min/max value\n- **p50/p75/p90/p95/p99**: Percentile aggregators\n\n### Scope (Filter)\n- `{*}` — All sources\n- `{env:prod}` — Specific tag\n- `{env:prod,service:api}` — Multiple tags (AND logic)\n\n### Grouping\nSplit metrics by tag values: `by {host}`, `by {service,env}`\n\n### Rollup (Time Aggregation)\n```\n.rollup(<AGGREGATOR>, <INTERVAL_SECONDS>)\n```\nExamples: `.rollup(avg, 60)`, `.rollup(sum, 3600)`, `.rollup(max, 300)`\n\n### Examples\n```\n# Average CPU per host in production\navg:system.cpu.user{env:prod} by {host}\n\n# Total requests per service, 5-minute buckets\nsum:trace.requests.count{env:prod} by {service}.rollup(sum, 300)\n\n# 95th percentile latency\np95:trace.servlet.request.duration{env:prod}\n\n# Memory usage with hourly averages\navg:system.mem.used{env:prod} by {host}.rollup(avg, 3600)\n```\n\n### Output Modes\n- **Binned data** (default): 20 statistical buckets with min/max/avg. Fast, good for trends. Use for timeframes > 1 hour.\n- **Raw/CSV data** (`raw_data: true`): Exact datapoint values. Use for debugging short-lived issues, timeframes < 45 minutes.\n\n### Cloud Cost Queries\nSet `use_cloud_cost: true`:\n```\n# Daily costs by provider\nsum:all.cost{*} by {providername}.rollup(sum, daily)\n\n# Monthly total costs\nsum:all.cost{*}.rollup(sum, monthly)\n```\n\n## Best Practices\n\n- Use appropriate aggregators (avg for gauges, sum for counters)\n- Apply rollup for longer time ranges to reduce data points\n- Use `by {tag}` to identify specific problematic hosts/services\n- Use binned data for trends, raw data for debugging\n- Use `search_datadog_metrics` to discover metric names before querying\n- Use `get_datadog_metric_context` to understand what tags are available for a metric\n\n\n---\nRelated skills for this domain: datadog/querying-patterns, datadog/dashboards, datadog/notebooks\nLoad with `load_datadog_skill` for additional guidance.",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:37.968000Z",
+      "ended_at": "2026-11-22T04:36:38.325000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HNVXibDrDB9Nd5CcCAirGC",
+      "name": "mcp__datadog__search_datadog_metrics",
+      "arguments": {
+        "query": "trace.http.request",
+        "from": "now-30d",
+        "telemetry": {
+          "intent": "Find APM HTTP request metric names for a frontend service"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"trace.http.server.request\",\"trace.http.server.request.hits\",\"trace.http.server.request.errors\",\"http.server.request.duration\",\"trace.server.request\",\"trace.http.client.request\",\"trace.http.client.request.hits\",\"trace.server.request.hits\",\"http.client.request.duration\",\"trace.Internal\",\"trace.client.request\",\"trace.grpc.server.request\",\"trace.Internal.hits\",\"trace.kafka.process\",\"trace.server.request.errors\",\"trace.grpc.client.request.hits\",\"trace.grpc.server.request.hits\",\"trace.http.client.request.errors\",\"trace.grpc.server.request.errors\",\"trace.Internal.errors\",\"trace.grpc.client.request.errors\",\"trace.http.server.request.hits.by_http_status\",\"trace.postgresql.query\",\"trace.kafka.process.hits\",\"trace.kafka.receive\",\"trace.client.request.hits\",\"trace.http.server.request.apdex\",\"trace.http.client.request.hits.by_http_status\",\"trace.client.request.errors\",\"trace.grpc.client.request\",\"trace.http.server.request.errors.by_http_status\",\"trace.redis.query\",\"trace.http.client.request.errors.by_http_status\",\"http.client.duration\",\"trace.grpc.server.request.apdex\",\"trace.kafka.receive.hits\",\"trace.kafka.publish\",\"trace.server.request.apdex\",\"trace.client.request.apdex\",\"trace.postgresql.query.hits\",\"kafka.consumer.request_rate\",\"http.client.request.body.size\",\"http.server.response.body.size\",\"trace.redis.query.hits\",\"trace.kafka.receive.errors\",\"trace.kafka.publish.hits\",\"trace.postgresql.query.errors\",\"trace.Internal.apdex\",\"http.client.active_requests\",\"http.client.open_connections\",\"http.server.active_requests\",\"kafka.request.failed\",\"trace.grpc.client.request.apdex\",\"kafka.request.count\",\"kafka.request.queue\",\"http.server.request.body.size\",\"http.client.request.time_in_queue\",\"trace.client.request.hits.by_http_status\",\"rpc.server.request.size\",\"trace.client.request.errors.by_http_status\",\"demo.recommendation.requests\",\"k8s.container.cpu_request\",\"kafka.consumer.request_total\",\"kafka.request.time.total\",\"trace.redis.query.apdex\",\"trace.postgresql.query.apdex\",\"http.client.connection.duration\",\"feature_flag.evaluation_requests_total\",\"demo.ad.requests\",\"datadog.apis.usage.requests\",\"kafka.request.time.99p\",\"kafka.request.time.50p\",\"kafka.consumer.request_latency_max\",\"kafka.consumer.request_size_avg\",\"kafka.consumer.request_latency_avg\",\"kafka.consumer.request_size_max\",\"k8s.container.memory_request\",\"kestrel.queued_requests\",\"datadog.event.tracking.indexation.trace.events\",\"datadog.event.tracking.intakev2.trace.bytes\",\"datadog.estimated_usage.apm.ingested_traces\",\"kafka.consumer.records_per_request_avg\",\"datadog.event.tracking.intake.trace.bytes\"]"
+        }
+      ],
+      "result_size_bytes": 2590,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"trace.http.server.request\",\"trace.http.server.request.hits\",\"trace.http.server.request.errors\",\"http.server.request.duration\",\"trace.server.request\",\"trace.http.client.request\",\"trace.http.client.request.hits\",\"trace.server.request.hits\",\"http.client.request.duration\",\"trace.Internal\",\"trace.client.request\",\"trace.grpc.server.request\",\"trace.Internal.hits\",\"trace.kafka.process\",\"trace.server.request.errors\",\"trace.grpc.client.request.hits\",\"trace.grpc.server.request.hits\",\"trace.http.client.request.errors\",\"trace.grpc.server.request.errors\",\"trace.Internal.errors\",\"trace.grpc.client.request.errors\",\"trace.http.server.request.hits.by_http_status\",\"trace.postgresql.query\",\"trace.kafka.process.hits\",\"trace.kafka.receive\",\"trace.client.request.hits\",\"trace.http.server.request.apdex\",\"trace.http.client.request.hits.by_http_status\",\"trace.client.request.errors\",\"trace.grpc.client.request\",\"trace.http.server.request.errors.by_http_status\",\"trace.redis.query\",\"trace.http.client.request.errors.by_http_status\",\"http.client.duration\",\"trace.grpc.server.request.apdex\",\"trace.kafka.receive.hits\",\"trace.kafka.publish\",\"trace.server.request.apdex\",\"trace.client.request.apdex\",\"trace.postgresql.query.hits\",\"kafka.consumer.request_rate\",\"http.client.request.body.size\",\"http.server.response.body.size\",\"trace.redis.query.hits\",\"trace.kafka.receive.errors\",\"trace.kafka.publish.hits\",\"trace.postgresql.query.errors\",\"trace.Internal.apdex\",\"http.client.active_requests\",\"http.client.open_connections\",\"http.server.active_requests\",\"kafka.request.failed\",\"trace.grpc.client.request.apdex\",\"kafka.request.count\",\"kafka.request.queue\",\"http.server.request.body.size\",\"http.client.request.time_in_queue\",\"trace.client.request.hits.by_http_status\",\"rpc.server.request.size\",\"trace.client.request.errors.by_http_status\",\"demo.recommendation.requests\",\"k8s.container.cpu_request\",\"kafka.consumer.request_total\",\"kafka.request.time.total\",\"trace.redis.query.apdex\",\"trace.postgresql.query.apdex\",\"http.client.connection.duration\",\"feature_flag.evaluation_requests_total\",\"demo.ad.requests\",\"datadog.apis.usage.requests\",\"kafka.request.time.99p\",\"kafka.request.time.50p\",\"kafka.consumer.request_latency_max\",\"kafka.consumer.request_size_avg\",\"kafka.consumer.request_latency_avg\",\"kafka.consumer.request_size_max\",\"k8s.container.memory_request\",\"kestrel.queued_requests\",\"datadog.event.tracking.indexation.trace.events\",\"datadog.event.tracking.intakev2.trace.bytes\",\"datadog.estimated_usage.apm.ingested_traces\",\"kafka.consumer.records_per_request_avg\",\"datadog.event.tracking.intake.trace.bytes\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:36:38.276000Z",
+      "ended_at": "2026-11-22T04:36:38.825000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01V5JBSZNh3P4YYiymS2uf1a",
+      "name": "mcp__datadog__get_datadog_metric",
+      "arguments": {
+        "queries": [
+          "sum:trace.http.server.request.hits{service:frontend}.as_count()",
+          "p95:trace.http.server.request{service:frontend}",
+          "sum:trace.http.server.request{service:frontend}.as_count()"
+        ],
+        "from": "2026-11-21T23:54:20Z",
+        "to": "2026-11-22T00:34:20Z",
+        "raw_data": true,
+        "telemetry": {
+          "intent": "Pull frontend APM request count and p95 latency across two 10-minute windows and the half hour before"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1795305260000&end=1795307660000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoATnAI4CucAzgrSgNpoS0AOANgIYCeA+gl7s4KEJxyiANCAwFSAWyo9GyFrPlKeY6nFK8ADCAC+U0HMXLuOmvoCMJsxsvbkIXfoBMJgLoyPEHTMaNwI3Py0BFSkAMaibgqIpBAxjDLY3Ik2eoYg-ra8YrRUCsgIpNxxAHQAFggI7FW0egBuelXkuvS1eLTAzaQtKXDIGKRECHDYUMZV3LT8MVHYCAAUAJSOIWERUbHxIInlKWkgGVluHrwO+Tli7ACcAKxlFdV1DU2t7Z009P2tYajcYrKYzLYgKChcKRaJxMRHZKpPJnTIHK7eW76IolV6VOC1eqNAZtUgdSh-BAAwZAsYTMGzeaLZZrTbGPwgcgcIjNfgWBShMT4RIDQKnei8TjxUASbBwQTCA6RCRQFGy+WQKAIGpibCabicFHsA2ISZiKAEGCLFS0FImdkyIQiIUQEV6MWOcR8KJIVAgGpwCAwOooOwyTXa0MyAAeUZAhWQdmMphAHAkCAAwkQsDAUNhlJxjEA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"expression\":\"sum:trace.http.server.request.hits{service:frontend}.as_count()\",\"values\":\"12,21,15,20,25,10,27,37,12,14,24,10,35,25,10,29,29,14,33,7,4,59,2,5,42,5,4,19,20,4,6,7,38,5,3,42,7,6,4,42,6,16,4,11,6,4,40,8,4,22,11,4,3,38,21,45,7,6,32,13,7,25,18,8,6,9,19,8,4,2,53,10,3,74,5,7,32,6,1,3,36,18,22,17,6,35,39,29,26,21,6,14,15,23,7,30,26,22,17,18,8,32,11,22,21,19,12,21,27,10,38,30,34,31,10,30,27,36,10,30,21,4,38,26,7,25,20,33,31,19,26,11,32,21,45,8,48,26,13,29,19,44,15,18,12,28,6,30,26,8,44,38,8,14,19,4,22,25,22,37,14,20,29,18,40,22,16,8,25,44,15,467,176,216,23,25,530,115,31,241,206,223,29,393,237,762,82,506,328,11,715,305,245,49,38,204,221,268,565,428,214,439,621,28,242,220,239,10,225,227,219,248,19,34,763,309,270,254,331,420,11,416,426,222,411,237,16,428,13,418\",\"start_time\":\"2026-11-21T23:54:20Z\",\"interval_ms\":10000,\"point_count\":230,\"scope\":\"*\",\"unit\":\"hits\"},{\"expression\":\"p95:trace.http.server.request{service:frontend}\",\"values\":\"0.023836,0.04789,0.071666,0.041653,0.011502,0.006582,0.008435,0.063306,0.022058,0.005637,0.026984,0.034581,0.01979,0.023109,0.026569,0.035122,0.024971,0.048638,0.02616,14.845524,14.991228,23.637254,0.006391,14.991228,21.206224,0.024587,0.008306,24.381688,0.072786,0.019186,0.01889,14.845524,21.537571,14.991228,0.009699,21.874095,0.029159,14.845524,0.009699,11.584076,14.991228,28.470665,0.005381,0.017754,14.845524,14.991228,23.637254,0.009258,0.013021,24.381688,0.01205,14.845524,14.991228,24.006586,25.542531,0.047153,0.01016,14.991228,27.601383,0.015928,0.008052,24.762652,0.029159,0.01016,14.845524,14.845524,27.176746,0.03151,14.991228,14.991228,20.558744,0.009699,14.991228,15.077485,0.007686,14.991228,22.915548,0.007224,14.991228,14.991228,21.537571,0.03151,0.008701,0.037953,0.022753,0.04501,0.025758,0.008178,0.01979,0.020413,0.029615,0.047153,0.030078,0.026569,0.023109,0.037369,0.035122,0.015683,0.053252,0.029615,0.026984,0.036228,0.020413,0.010644,0.012623,0.008837,0.031025,0.029615,0.020099,0.022753,0.016177,0.02347,0.029159,0.032502,0.035122,0.030078,0.022058,0.033526,0.006283,0.006283,0.030548,0.005298,0.026569,0.027834,0.030417,0.008435,0.020413,0.01407,0.036228,0.023836,0.021719,0.028711,0.014971,0.030548,0.018314,0.012821,0.048638,0.037369,0.016687,0.021719,0.054214,0.009699,0.0186,0.046428,0.01205,0.01643,0.011502,0.036228,0.0186,0.035122,0.038546,0.024971,0.013021,0.026569,0.020413,0.005905,0.037369,0.006481,0.022403,0.032502,0.01016,0.034581,0.032002,0.054214,0.024587,0.01048,0.034049,0.022058,0.046428,0.02616,0.028711,0.005057,0.006381,0.006283,0.01889,0.01081,0.003885,0.008178,0.03976,0.005637,0.003276,0.006789,0.015683,0.004398,0.007337,0.004398,0.025362,0.005136,0.004134,0.01429,0.004264,0.00407,0.007337,0.025758,0.023836,0.004134,0.005725,0.004979,0.003652,0.004903,0.004264,0.004753,0.003652,0.028269,0.007568,0.007451,0.008435,0.006481,0.006283,0.004903,0.004398,0.006789,0.061373,0.008306,0.004903,0.004608,0.003885,0.005057,0.004903,0.005057,0.032502,0.004134,0.004827,0.015205,0.004199,0.006481,0.028269,0.007113,0.017754,0.004008\",\"start_time\":\"2026-11-21T23:54:20Z\",\"interval_ms\":10000,\"point_count\":230,\"scope\":\"*\",\"unit\":\"seconds\"},{\"expression\":\"sum:trace.http.server.request{service:frontend}.as_count()\",\"values\":\"0.14067,0.314786,0.230278,0.224153,0.185154,0.041797,0.230623,0.508571,0.119648,0.056818,0.248774,0.11747,0.288662,0.295543,0.13036,0.297484,0.262635,0.208216,0.263925,45.020519,29.993829,183.771214,0.013598,74.956138,131.85534,0.05949,15.008246,166.534346,0.236484,0.049022,15.044379,45.005256,136.18587,45.02202,15.010302,145.47088,0.090299,30.004762,15.011658,126.70348,59.989428,190.389553,0.022098,0.085116,30.018551,29.991474,171.141437,0.040943,15.018291,204.735394,0.065929,29.992519,44.973683,167.34893,206.308442,0.423736,0.046131,44.993148,201.187934,0.080848,0.045645,241.829811,0.155852,0.046389,30.007644,30.033719,125.502479,0.083912,29.997171,29.982455,180.058578,0.052362,44.973683,165.423209,0.022283,75.016371,155.752285,0.027424,14.991228,44.973683,127.581555,0.148608,0.146947,0.195196,0.090002,0.418058,0.300313,0.169619,0.195082,0.14185,0.089738,0.194831,0.141132,0.232263,0.083726,0.306996,0.283992,0.158868,0.217275,0.150129,0.079285,0.324301,0.096351,0.191183,0.136883,0.107918,0.114425,0.150064,0.254502,0.088685,0.34329,0.308068,0.386529,0.35092,0.12882,0.260577,0.282851,0.2945,0.048586,0.129385,0.192668,0.021179,0.412998,0.32057,0.081655,0.136998,0.157471,0.309714,0.339067,0.142335,0.395795,0.144494,0.188681,0.194602,0.387439,0.065391,0.424905,0.422365,0.08964,0.252985,0.280572,0.311299,0.099972,0.229587,0.083688,0.320113,0.060698,0.292446,0.179948,0.116938,0.474932,0.366656,0.050257,0.117659,0.149185,0.019918,0.288303,0.264943,0.184142,0.377602,0.088348,0.193795,0.297596,0.16872,0.44156,0.160826,0.159106,0.079542,0.365106,0.354502,0.154892,1.272979,0.527712,0.608588,0.245439,0.206519,1.221695,0.660095,0.392422,0.704883,0.484856,0.592737,0.167429,0.909076,0.755689,1.844226,0.509622,1.459078,0.806673,0.095274,1.627119,0.705492,1.061435,0.340039,0.343749,0.472044,0.509687,0.6124,1.244701,1.085418,0.430879,1.066063,1.423828,0.318018,0.794979,0.5745,0.866861,0.049723,0.608498,0.645173,0.506123,0.913527,0.372064,0.228347,1.970253,0.893949,0.623839,0.701539,0.861657,1.105852,0.131947,0.883309,1.012934,0.80788,0.933395,0.680147,0.115858,1.183726,0.103075,0.905159\",\"start_time\":\"2026-11-21T23:54:20Z\",\"interval_ms\":10000,\"point_count\":230,\"scope\":\"*\",\"unit\":\"seconds\"}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 6178,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1795305260000&end=1795307660000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoATnAI4CucAzgrSgNpoS0AOANgIYCeA+gl7s4KEJxyiANCAwFSAWyo9GyFrPlKeY6nFK8ADCAC+U0HMXLuOmvoCMJsxsvbkIXfoBMJgLoyPEHTMaNwI3Py0BFSkAMaibgqIpBAxjDLY3Ik2eoYg-ra8YrRUCsgIpNxxAHQAFggI7FW0egBuelXkuvS1eLTAzaQtKXDIGKRECHDYUMZV3LT8MVHYCAAUAJSOIWERUbHxIInlKWkgGVluHrwO+Tli7ACcAKxlFdV1DU2t7Z009P2tYajcYrKYzLYgKChcKRaJxMRHZKpPJnTIHK7eW76IolV6VOC1eqNAZtUgdSh-BAAwZAsYTMGzeaLZZrTbGPwgcgcIjNfgWBShMT4RIDQKnei8TjxUASbBwQTCA6RCRQFGy+WQKAIGpibCabicFHsA2ISZiKAEGCLFS0FImdkyIQiIUQEV6MWOcR8KJIVAgGpwCAwOooOwyTXa0MyAAeUZAhWQdmMphAHAkCAAwkQsDAUNhlJxjEA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"expression\":\"sum:trace.http.server.request.hits{service:frontend}.as_count()\",\"values\":\"12,21,15,20,25,10,27,37,12,14,24,10,35,25,10,29,29,14,33,7,4,59,2,5,42,5,4,19,20,4,6,7,38,5,3,42,7,6,4,42,6,16,4,11,6,4,40,8,4,22,11,4,3,38,21,45,7,6,32,13,7,25,18,8,6,9,19,8,4,2,53,10,3,74,5,7,32,6,1,3,36,18,22,17,6,35,39,29,26,21,6,14,15,23,7,30,26,22,17,18,8,32,11,22,21,19,12,21,27,10,38,30,34,31,10,30,27,36,10,30,21,4,38,26,7,25,20,33,31,19,26,11,32,21,45,8,48,26,13,29,19,44,15,18,12,28,6,30,26,8,44,38,8,14,19,4,22,25,22,37,14,20,29,18,40,22,16,8,25,44,15,467,176,216,23,25,530,115,31,241,206,223,29,393,237,762,82,506,328,11,715,305,245,49,38,204,221,268,565,428,214,439,621,28,242,220,239,10,225,227,219,248,19,34,763,309,270,254,331,420,11,416,426,222,411,237,16,428,13,418\",\"start_time\":\"2026-11-21T23:54:20Z\",\"interval_ms\":10000,\"point_count\":230,\"scope\":\"*\",\"unit\":\"hits\"},{\"expression\":\"p95:trace.http.server.request{service:frontend}\",\"values\":\"0.023836,0.04789,0.071666,0.041653,0.011502,0.006582,0.008435,0.063306,0.022058,0.005637,0.026984,0.034581,0.01979,0.023109,0.026569,0.035122,0.024971,0.048638,0.02616,14.845524,14.991228,23.637254,0.006391,14.991228,21.206224,0.024587,0.008306,24.381688,0.072786,0.019186,0.01889,14.845524,21.537571,14.991228,0.009699,21.874095,0.029159,14.845524,0.009699,11.584076,14.991228,28.470665,0.005381,0.017754,14.845524,14.991228,23.637254,0.009258,0.013021,24.381688,0.01205,14.845524,14.991228,24.006586,25.542531,0.047153,0.01016,14.991228,27.601383,0.015928,0.008052,24.762652,0.029159,0.01016,14.845524,14.845524,27.176746,0.03151,14.991228,14.991228,20.558744,0.009699,14.991228,15.077485,0.007686,14.991228,22.915548,0.007224,14.991228,14.991228,21.537571,0.03151,0.008701,0.037953,0.022753,0.04501,0.025758,0.008178,0.01979,0.020413,0.029615,0.047153,0.030078,0.026569,0.023109,0.037369,0.035122,0.015683,0.053252,0.029615,0.026984,0.036228,0.020413,0.010644,0.012623,0.008837,0.031025,0.029615,0.020099,0.022753,0.016177,0.02347,0.029159,0.032502,0.035122,0.030078,0.022058,0.033526,0.006283,0.006283,0.030548,0.005298,0.026569,0.027834,0.030417,0.008435,0.020413,0.01407,0.036228,0.023836,0.021719,0.028711,0.014971,0.030548,0.018314,0.012821,0.048638,0.037369,0.016687,0.021719,0.054214,0.009699,0.0186,0.046428,0.01205,0.01643,0.011502,0.036228,0.0186,0.035122,0.038546,0.024971,0.013021,0.026569,0.020413,0.005905,0.037369,0.006481,0.022403,0.032502,0.01016,0.034581,0.032002,0.054214,0.024587,0.01048,0.034049,0.022058,0.046428,0.02616,0.028711,0.005057,0.006381,0.006283,0.01889,0.01081,0.003885,0.008178,0.03976,0.005637,0.003276,0.006789,0.015683,0.004398,0.007337,0.004398,0.025362,0.005136,0.004134,0.01429,0.004264,0.00407,0.007337,0.025758,0.023836,0.004134,0.005725,0.004979,0.003652,0.004903,0.004264,0.004753,0.003652,0.028269,0.007568,0.007451,0.008435,0.006481,0.006283,0.004903,0.004398,0.006789,0.061373,0.008306,0.004903,0.004608,0.003885,0.005057,0.004903,0.005057,0.032502,0.004134,0.004827,0.015205,0.004199,0.006481,0.028269,0.007113,0.017754,0.004008\",\"start_time\":\"2026-11-21T23:54:20Z\",\"interval_ms\":10000,\"point_count\":230,\"scope\":\"*\",\"unit\":\"seconds\"},{\"expression\":\"sum:trace.http.server.request{service:frontend}.as_count()\",\"values\":\"0.14067,0.314786,0.230278,0.224153,0.185154,0.041797,0.230623,0.508571,0.119648,0.056818,0.248774,0.11747,0.288662,0.295543,0.13036,0.297484,0.262635,0.208216,0.263925,45.020519,29.993829,183.771214,0.013598,74.956138,131.85534,0.05949,15.008246,166.534346,0.236484,0.049022,15.044379,45.005256,136.18587,45.02202,15.010302,145.47088,0.090299,30.004762,15.011658,126.70348,59.989428,190.389553,0.022098,0.085116,30.018551,29.991474,171.141437,0.040943,15.018291,204.735394,0.065929,29.992519,44.973683,167.34893,206.308442,0.423736,0.046131,44.993148,201.187934,0.080848,0.045645,241.829811,0.155852,0.046389,30.007644,30.033719,125.502479,0.083912,29.997171,29.982455,180.058578,0.052362,44.973683,165.423209,0.022283,75.016371,155.752285,0.027424,14.991228,44.973683,127.581555,0.148608,0.146947,0.195196,0.090002,0.418058,0.300313,0.169619,0.195082,0.14185,0.089738,0.194831,0.141132,0.232263,0.083726,0.306996,0.283992,0.158868,0.217275,0.150129,0.079285,0.324301,0.096351,0.191183,0.136883,0.107918,0.114425,0.150064,0.254502,0.088685,0.34329,0.308068,0.386529,0.35092,0.12882,0.260577,0.282851,0.2945,0.048586,0.129385,0.192668,0.021179,0.412998,0.32057,0.081655,0.136998,0.157471,0.309714,0.339067,0.142335,0.395795,0.144494,0.188681,0.194602,0.387439,0.065391,0.424905,0.422365,0.08964,0.252985,0.280572,0.311299,0.099972,0.229587,0.083688,0.320113,0.060698,0.292446,0.179948,0.116938,0.474932,0.366656,0.050257,0.117659,0.149185,0.019918,0.288303,0.264943,0.184142,0.377602,0.088348,0.193795,0.297596,0.16872,0.44156,0.160826,0.159106,0.079542,0.365106,0.354502,0.154892,1.272979,0.527712,0.608588,0.245439,0.206519,1.221695,0.660095,0.392422,0.704883,0.484856,0.592737,0.167429,0.909076,0.755689,1.844226,0.509622,1.459078,0.806673,0.095274,1.627119,0.705492,1.061435,0.340039,0.343749,0.472044,0.509687,0.6124,1.244701,1.085418,0.430879,1.066063,1.423828,0.318018,0.794979,0.5745,0.866861,0.049723,0.608498,0.645173,0.506123,0.913527,0.372064,0.228347,1.970253,0.893949,0.623839,0.701539,0.861657,1.105852,0.131947,0.883309,1.012934,0.80788,0.933395,0.680147,0.115858,1.183726,0.103075,0.905159\",\"start_time\":\"2026-11-21T23:54:20Z\",\"interval_ms\":10000,\"point_count\":230,\"scope\":\"*\",\"unit\":\"seconds\"}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:42.171000Z",
+      "ended_at": "2026-11-22T04:36:42.698000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0145jnXQVRW4qhAWedrBNUMY",
+      "name": "mcp__datadog__get_datadog_metric",
+      "arguments": {
+        "queries": [
+          {
+            "name": "hits",
+            "query": "sum:trace.http.server.request.hits{service:frontend}.as_count()",
+            "aggregator": "sum"
+          },
+          {
+            "name": "p95",
+            "query": "p95:trace.http.server.request{service:frontend}",
+            "aggregator": "avg"
+          },
+          {
+            "name": "p95max",
+            "query": "p95:trace.http.server.request{service:frontend}",
+            "aggregator": "max"
+          }
+        ],
+        "from": "2026-11-21T23:54:20Z",
+        "to": "2026-11-22T00:24:20Z",
+        "response_format": "scalar",
+        "telemetry": {
+          "intent": "Baseline window scalar request count and p95 for frontend service"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1795305260000&end=1795307060000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoAhgK4IEDOAxqQDZwoIBO5cANCK3AI4dqCaigDaoDAVYBbcg1Ijk4kJJlzSKEAAs8IgL6cJU2fM0AHAJwBWEAaNrTyEJavTSAD1sBdbgLisIOEVlUhgYXhhSKlZNanJpEG4oKNIAfWoCclZaZidpRADaEW5sUnzNHWFEkD9WAE9Y+OQ2UhyAOi0EBDM26n8AN3823j8hDt1gPtZ+iBzkDFYiBDhsKD02hVTaTOwEAAoASltDEFDwuEjozVJ+mGrkhDSMrJzNfLZZ4pBS8qcXatqDT+1marFacA6XR6U0GrGG-EECEmA1mcHmi12KzWxzIYQiUSkbw89xS6Uy2VyIHehS+P0pLjcnl8HHq5hBLXanW6vQGQxGiOR01R6KWWL03m4vGoZiIfVSqjcSCcdEYpBieh8IAQdTMlMBqX6jA4xxA8jqmSVoC0cAgME6KAAjNxIFAEFpHdxPMgnSAgQ69AYQNKGHgAMJELB3ZDYOQMPRAA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"values\":{\"p95:trace.http.server.request{service:frontend} (aggregator: avg)\":4.187965876211112,\"p95:trace.http.server.request{service:frontend} (aggregator: max)\":28.470664591635334,\"sum:trace.http.server.request.hits{service:frontend}.as_count()\":3378}}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 974,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1795305260000&end=1795307060000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoAhgK4IEDOAxqQDZwoIBO5cANCK3AI4dqCaigDaoDAVYBbcg1Ijk4kJJlzSKEAAs8IgL6cJU2fM0AHAJwBWEAaNrTyEJavTSAD1sBdbgLisIOEVlUhgYXhhSKlZNanJpEG4oKNIAfWoCclZaZidpRADaEW5sUnzNHWFEkD9WAE9Y+OQ2UhyAOi0EBDM26n8AN3823j8hDt1gPtZ+iBzkDFYiBDhsKD02hVTaTOwEAAoASltDEFDwuEjozVJ+mGrkhDSMrJzNfLZZ4pBS8qcXatqDT+1marFacA6XR6U0GrGG-EECEmA1mcHmi12KzWxzIYQiUSkbw89xS6Uy2VyIHehS+P0pLjcnl8HHq5hBLXanW6vQGQxGiOR01R6KWWL03m4vGoZiIfVSqjcSCcdEYpBieh8IAQdTMlMBqX6jA4xxA8jqmSVoC0cAgME6KAAjNxIFAEFpHdxPMgnSAgQ69AYQNKGHgAMJELB3ZDYOQMPRAA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"values\":{\"p95:trace.http.server.request{service:frontend} (aggregator: avg)\":4.187965876211112,\"p95:trace.http.server.request{service:frontend} (aggregator: max)\":28.470664591635334,\"sum:trace.http.server.request.hits{service:frontend}.as_count()\":3378}}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:50.889000Z",
+      "ended_at": "2026-11-22T04:36:51.404000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LyP27gzi6sbkpWji2KmHyk",
+      "name": "mcp__datadog__get_datadog_metric",
+      "arguments": {
+        "queries": [
+          {
+            "name": "hits",
+            "query": "sum:trace.http.server.request.hits{service:frontend}.as_count()",
+            "aggregator": "sum"
+          },
+          {
+            "name": "p95",
+            "query": "p95:trace.http.server.request{service:frontend}",
+            "aggregator": "avg"
+          },
+          {
+            "name": "p95max",
+            "query": "p95:trace.http.server.request{service:frontend}",
+            "aggregator": "max"
+          }
+        ],
+        "from": "2026-11-22T00:24:20Z",
+        "to": "2026-11-22T00:34:20Z",
+        "response_format": "scalar",
+        "telemetry": {
+          "intent": "Comparison window scalar request count and p95 for frontend service"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1795307060000&end=1795307660000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoAhgK4IEDOAxqQDZwoIBO5cANCK3AI4dqCaigDaoDAVYBbcg1Ijk4kJJlzSKEAAs8IgL6cJU2fM0AHAJwBWEAaNrTyEJavTSAD1sBdbgLisIOEVlUhgYXhhSKlZNanJpEG4oKNIAfWoCclZaZidpRADaEW5sUnzNHWFEkD9WAE9Y+OQ2UhyAOi0EBDM26n8AN3823j8hDt1gPtZ+iBzkDFYiBDhsKD02hVTaTOwEAAoASltDEFDwuEjozVJ+mGrkhDSMrJzNfLZZ4pBS8qcXatqDT+1marFacA6XR6U0GrGG-EECEmA1mcHmi12KzWxzIYQiUSkbw89xS6Uy2VyIHehS+P0pLjcnl8HHq5hBLXanW6vQGQxGiOR01R6KWWL03m4vGoZiIfVSqjcSCcdEYpBieh8IAQdTMlMBqX6jA4xxA8jqmSVoC0cAgME6KAAjNxIFAEFpHdxPMgnSAgQ69AYQNKGHgAMJELB3ZDYOQMPRAA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"values\":{\"p95:trace.http.server.request{service:frontend} (aggregator: avg)\":0.010481427830672805,\"p95:trace.http.server.request{service:frontend} (aggregator: max)\":0.06137310165271382,\"sum:trace.http.server.request.hits{service:frontend}.as_count()\":15584}}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 979,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1795307060000&end=1795307660000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoAhgK4IEDOAxqQDZwoIBO5cANCK3AI4dqCaigDaoDAVYBbcg1Ijk4kJJlzSKEAAs8IgL6cJU2fM0AHAJwBWEAaNrTyEJavTSAD1sBdbgLisIOEVlUhgYXhhSKlZNanJpEG4oKNIAfWoCclZaZidpRADaEW5sUnzNHWFEkD9WAE9Y+OQ2UhyAOi0EBDM26n8AN3823j8hDt1gPtZ+iBzkDFYiBDhsKD02hVTaTOwEAAoASltDEFDwuEjozVJ+mGrkhDSMrJzNfLZZ4pBS8qcXatqDT+1marFacA6XR6U0GrGG-EECEmA1mcHmi12KzWxzIYQiUSkbw89xS6Uy2VyIHehS+P0pLjcnl8HHq5hBLXanW6vQGQxGiOR01R6KWWL03m4vGoZiIfVSqjcSCcdEYpBieh8IAQdTMlMBqX6jA4xxA8jqmSVoC0cAgME6KAAjNxIFAEFpHdxPMgnSAgQ69AYQNKGHgAMJELB3ZDYOQMPRAA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"values\":{\"p95:trace.http.server.request{service:frontend} (aggregator: avg)\":0.010481427830672805,\"p95:trace.http.server.request{service:frontend} (aggregator: max)\":0.06137310165271382,\"sum:trace.http.server.request.hits{service:frontend}.as_count()\":15584}}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:36:51.695000Z",
+      "ended_at": "2026-11-22T04:36:52.178000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 6,
+  "final_answer": "**Answer:** The frontend's request rate rose about 14x in the 10-minute window, and its p95 latency fell from multi-second spikes to tens of milliseconds.\n\n| Metric (`service:frontend`) | Baseline: 23:54:20–00:24:20Z (30 min) | Comparison: 00:24:20–00:34:20Z (10 min) |\n|---|---|---|\n| Request count (`trace.http.server.request.hits`, sum) | 3,378 | 15,584 |\n| Request rate (count ÷ seconds) | ~1.9 req/s | ~26.0 req/s |\n| p95 latency, mean of 10 s bucket p95s | 4.19 s | 0.0105 s (~10.5 ms) |\n| p95 latency, max bucket p95 | 28.47 s | 0.061 s (~61 ms) |\n\n**Evidence:** I queried Datadog APM metrics through the MCP server: `trace.http.server.request.hits` for request count and `p95:trace.http.server.request` for latency, both filtered to `service:frontend`. The raw 10-second series show the shift:\n- **Baseline:** Latency is mostly low, but it has a cluster of very slow buckets (about 14.8–28 s) early in the window, roughly 23:57 to 00:05. Traffic is low at about 4–60 requests per 10 s.\n- **Comparison:** Traffic jumps to about 100–760 requests per 10 s starting around 00:22–00:24, and p95 stays between about 4 ms and 60 ms throughout.\n\n**Uncertainty and caveats:**\n- **p95 is approximate.** Datadog's window-level scalar aggregation averages or maxes the per-bucket p95 values; it does not recompute a true p95 over the window. The \"mean of p95s\" figures are therefore estimates, not exact window p95s.\n- **Window lengths differ.** The baseline is 30 minutes and the comparison is 10 minutes, as requested, so the rate comparison relies on normalising by duration.\n- **Possible gaps.** The raw series returned 230 ten-second points rather than the 240 expected, so up to about 100 seconds of data may be missing. This could shift the counts slightly.\n- **Service tag assumed.** I assumed the frontend is tagged `service:frontend`. It returned data, but I did not check it against other frontend-named services.\n- **Rate source.** The rate uses APM hit counts. I did not cross-check them against infrastructure or load-balancer metrics.",
+  "tokens": {
+    "input": 12,
+    "output": 8685,
+    "cache_read": 132011,
+    "cache_write": 37110,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.01308581,
+  "model_time_seconds": null,
+  "tool_time_seconds": 3.3810000000000002,
+  "started_at": "2026-11-22T04:36:27.082798Z",
+  "ended_at": "2026-11-22T04:37:15.050935Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

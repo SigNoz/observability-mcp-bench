@@ -1,0 +1,868 @@
+{
+  "id": "472aea86-265f-4412-80d2-d6d5c2334639",
+  "run_id": "grafana-2026-11-21-haiku",
+  "question_id": "i12-queue-wait",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "i12-queue-wait",
+    "text": "Fraud detection fell behind on order events between 2026-11-21T18:28:09Z and 2026-11-21T18:38:09Z. In that window, what were the median and p95 times that order events waited in the Kafka queue before fraud detection processed them? Give the same two figures for the hour before, 2026-11-21T17:28:09Z to 2026-11-21T18:28:09Z.",
+    "windows": {
+      "backlog": {
+        "start": "2026-11-21T18:28:09Z",
+        "end": "2026-11-21T18:38:09Z"
+      },
+      "before": {
+        "start": "2026-11-21T17:28:09Z",
+        "end": "2026-11-21T18:28:09Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "orders-process-spans": "-- The wait is kafka.record.queue_time_ms (int, ms) on fraud-detection's 'orders process' consumer spans,\n-- windowed by the span's own time. Each key holds both rank conventions: interpolated, then nearest-rank.\nSELECT [quantileExactInclusiveIf(0.5)(q, in_backlog), quantileExactIf(0.5)(q, in_backlog)] AS backlog_p50,\n       [quantileExactInclusiveIf(0.95)(q, in_backlog), quantileExactIf(0.95)(q, in_backlog)] AS backlog_p95,\n       [quantileExactInclusiveIf(0.5)(q, in_before), quantileExactIf(0.5)(q, in_before)] AS before_p50,\n       [quantileExactInclusiveIf(0.95)(q, in_before), quantileExactIf(0.95)(q, in_before)] AS before_p95,\n       countIf(in_backlog) AS backlog_records, countIf(in_before) AS before_records\nFROM (\n  SELECT toInt64OrNull(SpanAttributes['kafka.record.queue_time_ms']) AS q,\n         Timestamp >= parseDateTime64BestEffort('2026-11-21T18:28:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T18:38:09Z', 9) AS in_backlog,\n         Timestamp >= parseDateTime64BestEffort('2026-11-21T17:28:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T18:28:09Z', 9) AS in_before\n  FROM otel.traces_dedup\n  WHERE ServiceName = 'fraud-detection' AND SpanName = 'orders process' AND mapContains(SpanAttributes, 'kafka.record.queue_time_ms')\n    AND Timestamp >= parseDateTime64BestEffort('2026-11-21T17:28:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T18:38:09Z', 9)\n)\n-- Each window needs 100 records, so a p95 has five or more values above it. An ordinary hour\n-- holds 150 to 250 and the backlog window about 600.\nHAVING backlog_records >= 100 AND before_records >= 100"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "8673917e4e29c96a93d2a0bb8e91d28f0418d06ade86ca093fa04a4130f234fa",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__grafana__alerting_manage_routing",
+    "mcp__grafana__alerting_rules_read",
+    "mcp__grafana__alerting_silences_read",
+    "mcp__grafana__analyze_loki_labels",
+    "mcp__grafana__check_datasources_health",
+    "mcp__grafana__diff_tempo_traces",
+    "mcp__grafana__generate_deeplink",
+    "mcp__grafana__get_annotation_tags",
+    "mcp__grafana__get_annotations",
+    "mcp__grafana__get_dashboard_by_uid",
+    "mcp__grafana__get_dashboard_panel_queries",
+    "mcp__grafana__get_dashboard_property",
+    "mcp__grafana__get_dashboard_summary",
+    "mcp__grafana__get_datasource",
+    "mcp__grafana__get_doc",
+    "mcp__grafana__get_plugin",
+    "mcp__grafana__get_snapshot",
+    "mcp__grafana__get_tempo_trace",
+    "mcp__grafana__get_tempo_traceql_docs",
+    "mcp__grafana__grafana_api_request",
+    "mcp__grafana__list_dashboard_versions",
+    "mcp__grafana__list_datasources",
+    "mcp__grafana__list_loki_label_names",
+    "mcp__grafana__list_loki_label_values",
+    "mcp__grafana__list_prometheus_label_names",
+    "mcp__grafana__list_prometheus_label_values",
+    "mcp__grafana__list_prometheus_metric_metadata",
+    "mcp__grafana__list_prometheus_metric_names",
+    "mcp__grafana__list_provisioning_repositories",
+    "mcp__grafana__list_snapshots",
+    "mcp__grafana__list_tempo_attribute_names",
+    "mcp__grafana__list_tempo_attribute_values",
+    "mcp__grafana__query_loki_logs",
+    "mcp__grafana__query_loki_patterns",
+    "mcp__grafana__query_loki_stats",
+    "mcp__grafana__query_prometheus",
+    "mcp__grafana__query_prometheus_histogram",
+    "mcp__grafana__query_tempo_metrics",
+    "mcp__grafana__search_dashboards",
+    "mcp__grafana__search_docs",
+    "mcp__grafana__search_folders",
+    "mcp__grafana__search_plugin_information",
+    "mcp__grafana__search_tempo_traces",
+    "mcp__grafana__suggest_loki_alloy_label_config",
+    "mcp__grafana__user_info",
+    "mcp__grafana__validate_provisioning_file"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-26spl03j/workspace",
+    "session_id": "472aea86-265f-4412-80d2-d6d5c2334639",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__grafana__alerting_manage_routing",
+      "mcp__grafana__alerting_rules_read",
+      "mcp__grafana__alerting_silences_read",
+      "mcp__grafana__analyze_loki_labels",
+      "mcp__grafana__check_datasources_health",
+      "mcp__grafana__diff_tempo_traces",
+      "mcp__grafana__generate_deeplink",
+      "mcp__grafana__get_annotation_tags",
+      "mcp__grafana__get_annotations",
+      "mcp__grafana__get_dashboard_by_uid",
+      "mcp__grafana__get_dashboard_panel_queries",
+      "mcp__grafana__get_dashboard_property",
+      "mcp__grafana__get_dashboard_summary",
+      "mcp__grafana__get_datasource",
+      "mcp__grafana__get_doc",
+      "mcp__grafana__get_plugin",
+      "mcp__grafana__get_snapshot",
+      "mcp__grafana__get_tempo_trace",
+      "mcp__grafana__get_tempo_traceql_docs",
+      "mcp__grafana__grafana_api_request",
+      "mcp__grafana__list_dashboard_versions",
+      "mcp__grafana__list_datasources",
+      "mcp__grafana__list_loki_label_names",
+      "mcp__grafana__list_loki_label_values",
+      "mcp__grafana__list_prometheus_label_names",
+      "mcp__grafana__list_prometheus_label_values",
+      "mcp__grafana__list_prometheus_metric_metadata",
+      "mcp__grafana__list_prometheus_metric_names",
+      "mcp__grafana__list_provisioning_repositories",
+      "mcp__grafana__list_snapshots",
+      "mcp__grafana__list_tempo_attribute_names",
+      "mcp__grafana__list_tempo_attribute_values",
+      "mcp__grafana__query_loki_logs",
+      "mcp__grafana__query_loki_patterns",
+      "mcp__grafana__query_loki_stats",
+      "mcp__grafana__query_prometheus",
+      "mcp__grafana__query_prometheus_histogram",
+      "mcp__grafana__query_tempo_metrics",
+      "mcp__grafana__search_dashboards",
+      "mcp__grafana__search_docs",
+      "mcp__grafana__search_folders",
+      "mcp__grafana__search_plugin_information",
+      "mcp__grafana__search_tempo_traces",
+      "mcp__grafana__suggest_loki_alloy_label_config",
+      "mcp__grafana__user_info",
+      "mcp__grafana__validate_provisioning_file"
+    ],
+    "mcp_servers": [
+      {
+        "name": "grafana",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "7b4e8ffc-c8e8-4d30-8781-af5d8319255e",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-26spl03j/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-26spl03j/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/99170.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-26spl03j/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__grafana__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-26spl03j/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "472aea86-265f-4412-80d2-d6d5c2334639",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-26spl03j/.claude/projects"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01SN2UDkgWcfsbrhpFUZJBCA",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__list_datasources,mcp__grafana__query_prometheus,mcp__grafana__query_loki_logs,mcp__grafana__list_prometheus_metric_names",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_datasources"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_prometheus"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_loki_logs"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_prometheus_metric_names"
+        }
+      ],
+      "result_size_bytes": 294,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_datasources\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_prometheus\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_loki_logs\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_prometheus_metric_names\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:53.545000Z",
+      "ended_at": "2026-11-21T19:40:53.555000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LPR3U3P4dm488agh8LcrjF",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__search_dashboards",
+        "max_results": 1
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__search_dashboards"
+        }
+      ],
+      "result_size_bytes": 71,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__search_dashboards\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:53.742000Z",
+      "ended_at": "2026-11-21T19:40:53.750000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01AqT42TZYyLa6iwQDp1EFn8",
+      "name": "mcp__grafana__list_datasources",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"datasources\":[{\"id\":2,\"uid\":\"loki\",\"name\":\"Loki\",\"type\":\"loki\",\"isDefault\":false},{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true},{\"id\":3,\"uid\":\"tempo\",\"name\":\"Tempo\",\"type\":\"tempo\",\"isDefault\":false}],\"total\":3,\"hasMore\":false}"
+        }
+      ],
+      "result_size_bytes": 257,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"datasources\":[{\"id\":2,\"uid\":\"loki\",\"name\":\"Loki\",\"type\":\"loki\",\"isDefault\":false},{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true},{\"id\":3,\"uid\":\"tempo\",\"name\":\"Tempo\",\"type\":\"tempo\",\"isDefault\":false}],\"total\":3,\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:54.493000Z",
+      "ended_at": "2026-11-21T19:40:54.509000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RdXP9mPfxfWPR7nR2YMszx",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "regex": ".*(kafka|fraud|order).*",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"kafka_brokers\",\"kafka_consumer_assigned_partitions\",\"kafka_consumer_bytes_consumed_rate\",\"kafka_consumer_bytes_consumed_total\",\"kafka_consumer_commit_latency_avg\",\"kafka_consumer_commit_latency_max\",\"kafka_consumer_commit_rate\",\"kafka_consumer_commit_sync_time_ns_total\",\"kafka_consumer_commit_total\",\"kafka_consumer_committed_time_ns_total\",\"kafka_consumer_connection_close_rate\",\"kafka_consumer_connection_close_total\",\"kafka_consumer_connection_count\",\"kafka_consumer_connection_creation_rate\",\"kafka_consumer_connection_creation_total\",\"kafka_consumer_failed_authentication_rate\",\"kafka_consumer_failed_authentication_total\",\"kafka_consumer_failed_reauthentication_rate\",\"kafka_consumer_failed_reauthentication_total\",\"kafka_consumer_failed_rebalance_rate_per_hour\",\"kafka_consumer_failed_rebalance_total\",\"kafka_consumer_fetch_latency_avg\",\"kafka_consumer_fetch_latency_max\",\"kafka_consumer_fetch_rate\",\"kafka_consumer_fetch_size_avg\",\"kafka_consumer_fetch_size_max\",\"kafka_consumer_fetch_throttle_time_avg\",\"kafka_consumer_fetch_throttle_time_max\",\"kafka_consumer_fetch_total\",\"kafka_consumer_group_lag\",\"kafka_consumer_group_lag_sum\",\"kafka_consumer_group_members\",\"kafka_consumer_group_offset\",\"kafka_consumer_group_offset_sum\",\"kafka_consumer_heartbeat_rate\",\"kafka_consumer_heartbeat_response_time_max\",\"kafka_consumer_heartbeat_total\",\"kafka_consumer_incoming_byte_rate\",\"kafka_consumer_incoming_byte_total\",\"kafka_consumer_io_ratio\",\"kafka_consumer_io_time_ns_avg\",\"kafka_consumer_io_time_ns_total\",\"kafka_consumer_io_wait_ratio\",\"kafka_consumer_io_wait_time_ns_avg\",\"kafka_consumer_io_wait_time_ns_total\",\"kafka_consumer_join_rate\",\"kafka_consumer_join_time_avg\",\"kafka_consumer_join_time_max\",\"kafka_consumer_join_total\",\"kafka_consumer_last_heartbeat_seconds_ago\",\"kafka_consumer_last_poll_seconds_ago\",\"kafka_consumer_last_rebalance_seconds_ago\",\"kafka_consumer_network_io_rate\",\"kafka_consumer_network_io_total\",\"kafka_consumer_outgoing_byte_rate\",\"kafka_consumer_outgoing_byte_total\",\"kafka_consumer_poll_idle_ratio_avg\",\"kafka_consumer_rebalance_latency_avg\",\"kafka_consumer_rebalance_latency_max\",\"kafka_consumer_rebalance_latency_total\",\"kafka_consumer_rebalance_rate_per_hour\",\"kafka_consumer_rebalance_total\",\"kafka_consumer_records_consumed_rate\",\"kafka_consumer_records_consumed_total\",\"kafka_consumer_records_lag\",\"kafka_consumer_records_lag_avg\",\"kafka_consumer_records_lag_max\",\"kafka_consumer_records_lead\",\"kafka_consumer_records_lead_avg\",\"kafka_consumer_records_lead_min\",\"kafka_consumer_records_per_request_avg\",\"kafka_consumer_request_latency_avg\",\"kafka_consumer_request_latency_max\",\"kafka_consumer_request_rate\",\"kafka_consumer_request_size_avg\",\"kafka_consumer_request_size_max\",\"kafka_consumer_request_total\",\"kafka_consumer_response_rate\",\"kafka_consumer_response_total\",\"kafka_consumer_select_rate\",\"kafka_consumer_select_total\",\"kafka_consumer_successful_authentication_no_reauth_total\",\"kafka_consumer_successful_authentication_rate\",\"kafka_consumer_successful_authentication_total\",\"kafka_consumer_successful_reauthentication_rate\",\"kafka_consumer_successful_reauthentication_total\",\"kafka_consumer_sync_rate\",\"kafka_consumer_sync_time_avg\",\"kafka_consumer_sync_time_max\",\"kafka_consumer_sync_total\",\"kafka_consumer_time_between_poll_avg\",\"kafka_consumer_time_between_poll_max\",\"kafka_controller_active_count\",\"kafka_isr_operation_count\",\"kafka_lag_max\",\"kafka_leaderElection_unclean_count\",\"kafka_logs_flush_Count\",\"kafka_logs_flush_time_50p\",\"kafka_logs_flush_time_99p\",\"kafka_message_count\"]"
+        }
+      ],
+      "result_size_bytes": 3540,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"kafka_brokers\",\"kafka_consumer_assigned_partitions\",\"kafka_consumer_bytes_consumed_rate\",\"kafka_consumer_bytes_consumed_total\",\"kafka_consumer_commit_latency_avg\",\"kafka_consumer_commit_latency_max\",\"kafka_consumer_commit_rate\",\"kafka_consumer_commit_sync_time_ns_total\",\"kafka_consumer_commit_total\",\"kafka_consumer_committed_time_ns_total\",\"kafka_consumer_connection_close_rate\",\"kafka_consumer_connection_close_total\",\"kafka_consumer_connection_count\",\"kafka_consumer_connection_creation_rate\",\"kafka_consumer_connection_creation_total\",\"kafka_consumer_failed_authentication_rate\",\"kafka_consumer_failed_authentication_total\",\"kafka_consumer_failed_reauthentication_rate\",\"kafka_consumer_failed_reauthentication_total\",\"kafka_consumer_failed_rebalance_rate_per_hour\",\"kafka_consumer_failed_rebalance_total\",\"kafka_consumer_fetch_latency_avg\",\"kafka_consumer_fetch_latency_max\",\"kafka_consumer_fetch_rate\",\"kafka_consumer_fetch_size_avg\",\"kafka_consumer_fetch_size_max\",\"kafka_consumer_fetch_throttle_time_avg\",\"kafka_consumer_fetch_throttle_time_max\",\"kafka_consumer_fetch_total\",\"kafka_consumer_group_lag\",\"kafka_consumer_group_lag_sum\",\"kafka_consumer_group_members\",\"kafka_consumer_group_offset\",\"kafka_consumer_group_offset_sum\",\"kafka_consumer_heartbeat_rate\",\"kafka_consumer_heartbeat_response_time_max\",\"kafka_consumer_heartbeat_total\",\"kafka_consumer_incoming_byte_rate\",\"kafka_consumer_incoming_byte_total\",\"kafka_consumer_io_ratio\",\"kafka_consumer_io_time_ns_avg\",\"kafka_consumer_io_time_ns_total\",\"kafka_consumer_io_wait_ratio\",\"kafka_consumer_io_wait_time_ns_avg\",\"kafka_consumer_io_wait_time_ns_total\",\"kafka_consumer_join_rate\",\"kafka_consumer_join_time_avg\",\"kafka_consumer_join_time_max\",\"kafka_consumer_join_total\",\"kafka_consumer_last_heartbeat_seconds_ago\",\"kafka_consumer_last_poll_seconds_ago\",\"kafka_consumer_last_rebalance_seconds_ago\",\"kafka_consumer_network_io_rate\",\"kafka_consumer_network_io_total\",\"kafka_consumer_outgoing_byte_rate\",\"kafka_consumer_outgoing_byte_total\",\"kafka_consumer_poll_idle_ratio_avg\",\"kafka_consumer_rebalance_latency_avg\",\"kafka_consumer_rebalance_latency_max\",\"kafka_consumer_rebalance_latency_total\",\"kafka_consumer_rebalance_rate_per_hour\",\"kafka_consumer_rebalance_total\",\"kafka_consumer_records_consumed_rate\",\"kafka_consumer_records_consumed_total\",\"kafka_consumer_records_lag\",\"kafka_consumer_records_lag_avg\",\"kafka_consumer_records_lag_max\",\"kafka_consumer_records_lead\",\"kafka_consumer_records_lead_avg\",\"kafka_consumer_records_lead_min\",\"kafka_consumer_records_per_request_avg\",\"kafka_consumer_request_latency_avg\",\"kafka_consumer_request_latency_max\",\"kafka_consumer_request_rate\",\"kafka_consumer_request_size_avg\",\"kafka_consumer_request_size_max\",\"kafka_consumer_request_total\",\"kafka_consumer_response_rate\",\"kafka_consumer_response_total\",\"kafka_consumer_select_rate\",\"kafka_consumer_select_total\",\"kafka_consumer_successful_authentication_no_reauth_total\",\"kafka_consumer_successful_authentication_rate\",\"kafka_consumer_successful_authentication_total\",\"kafka_consumer_successful_reauthentication_rate\",\"kafka_consumer_successful_reauthentication_total\",\"kafka_consumer_sync_rate\",\"kafka_consumer_sync_time_avg\",\"kafka_consumer_sync_time_max\",\"kafka_consumer_sync_total\",\"kafka_consumer_time_between_poll_avg\",\"kafka_consumer_time_between_poll_max\",\"kafka_controller_active_count\",\"kafka_isr_operation_count\",\"kafka_lag_max\",\"kafka_leaderElection_unclean_count\",\"kafka_logs_flush_Count\",\"kafka_logs_flush_time_50p\",\"kafka_logs_flush_time_99p\",\"kafka_message_count\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:55.479000Z",
+      "ended_at": "2026-11-21T19:40:55.508000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Vg4zRcR6BH5mGtkS2qK2AB",
+      "name": "mcp__grafana__list_loki_label_values",
+      "arguments": {
+        "datasourceUid": "loki",
+        "labelName": "app"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[]"
+        }
+      ],
+      "result_size_bytes": 2,
+      "classification": "accepted empty",
+      "raw_result_text": "[]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:56.650000Z",
+      "ended_at": "2026-11-21T19:40:56.670000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Sfk1Hqke8Je1HUq49yQE53",
+      "name": "mcp__grafana__search_dashboards",
+      "arguments": {
+        "query": "fraud"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"dashboards\":[],\"total\":0,\"hasMore\":false}"
+        }
+      ],
+      "result_size_bytes": 43,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"dashboards\":[],\"total\":0,\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:56.735000Z",
+      "ended_at": "2026-11-21T19:40:56.752000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01VTcTk9YLCr61hLbYtTGdre",
+      "name": "mcp__grafana__list_loki_label_names",
+      "arguments": {
+        "datasourceUid": "loki"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"__stream_shard__\",\"deployment_environment\",\"deployment_environment_name\",\"k8s_container_name\",\"k8s_daemonset_name\",\"k8s_deployment_name\",\"k8s_namespace_name\",\"k8s_pod_name\",\"k8s_replicaset_name\",\"service_instance_id\",\"service_name\",\"service_namespace\"]"
+        }
+      ],
+      "result_size_bytes": 254,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"__stream_shard__\",\"deployment_environment\",\"deployment_environment_name\",\"k8s_container_name\",\"k8s_daemonset_name\",\"k8s_deployment_name\",\"k8s_namespace_name\",\"k8s_pod_name\",\"k8s_replicaset_name\",\"service_instance_id\",\"service_name\",\"service_namespace\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:57.567000Z",
+      "ended_at": "2026-11-21T19:40:57.591000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WX3EPogxkAZGv9RwC59kUj",
+      "name": "mcp__grafana__search_dashboards",
+      "arguments": {
+        "query": "kafka"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"dashboards\":[],\"total\":0,\"hasMore\":false}"
+        }
+      ],
+      "result_size_bytes": 43,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"dashboards\":[],\"total\":0,\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:57.652000Z",
+      "ended_at": "2026-11-21T19:40:57.673000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01J1CnxrUEzkjJup1GPsTnc9",
+      "name": "mcp__grafana__list_loki_label_values",
+      "arguments": {
+        "datasourceUid": "loki",
+        "labelName": "service_name"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"currency\",\"email\",\"etcd\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"kafka\",\"kindnet\",\"kube-apiserver\",\"kube-controller-manager\",\"kube-proxy\",\"load-generator\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"unknown_service\",\"valkey-cart\"]"
+        }
+      ],
+      "result_size_bytes": 326,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"currency\",\"email\",\"etcd\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"kafka\",\"kindnet\",\"kube-apiserver\",\"kube-controller-manager\",\"kube-proxy\",\"load-generator\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"unknown_service\",\"valkey-cart\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:58.615000Z",
+      "ended_at": "2026-11-21T19:40:58.632000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011Em6QyvempYRAM4F7VhRxq",
+      "name": "mcp__grafana__list_prometheus_label_values",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "labelName": "service_name"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"cluster-telemetry\",\"coredns\",\"currency\",\"demo\",\"email\",\"etcd-desktop-control-plane\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"image-provider\",\"kafka\",\"kindnet\",\"kube-apiserver-desktop-control-plane\",\"kube-controller-manager-desktop-control-plane\",\"kube-proxy\",\"kube-scheduler-desktop-control-plane\",\"load-generator\",\"local-path-provisioner\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"telemetry-docs\",\"valkey-cart\"]"
+        }
+      ],
+      "result_size_bytes": 509,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"cluster-telemetry\",\"coredns\",\"currency\",\"demo\",\"email\",\"etcd-desktop-control-plane\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"image-provider\",\"kafka\",\"kindnet\",\"kube-apiserver-desktop-control-plane\",\"kube-controller-manager-desktop-control-plane\",\"kube-proxy\",\"kube-scheduler-desktop-control-plane\",\"load-generator\",\"local-path-provisioner\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"telemetry-docs\",\"valkey-cart\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:40:58.793000Z",
+      "ended_at": "2026-11-21T19:40:58.816000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_015TcoN5Rq9DEZw51Q1V5AuZ",
+      "name": "mcp__grafana__query_loki_logs",
+      "arguments": {
+        "datasourceUid": "loki",
+        "logql": "{service_name=\"fraud-detection\"}",
+        "startRfc3339": "2026-11-21T18:28:09Z",
+        "endRfc3339": "2026-11-21T18:38:09Z",
+        "limit": 20,
+        "direction": "forward"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"data\":[{\"timestamp\":\"1795285727485281594\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285727485291344\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2f4ddd8a46e2cd88\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"0a5da79c9e3564ca7304256806a257de\"}},{\"timestamp\":\"1795285728487527219\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1022\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285728487534303\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2f4ddd8a46e2cd88\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"0a5da79c9e3564ca7304256806a257de\"}},{\"timestamp\":\"1795285728489548469\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285728489579678\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cadbcd6667f3d6ea\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"f1c738aa15f8fda7185d40010001a4a9\"}},{\"timestamp\":\"1795285729490406345\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1023\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285729490441678\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cadbcd6667f3d6ea\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"f1c738aa15f8fda7185d40010001a4a9\"}},{\"timestamp\":\"1795285729491520720\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285729491522303\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"d75f0decd3a340bf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285730492053054\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1024\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285730492058679\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"d75f0decd3a340bf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285730492909220\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285730492910512\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cb38dce4af41603a\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285731493453429\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1025\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285731493456763\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cb38dce4af41603a\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285731493841263\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285731493842304\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e9d4e468dc572ec1\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285732494138513\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1026\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285732494150346\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e9d4e468dc572ec1\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285732494576638\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285732494577680\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e71c07c596b1daf0\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285733495908930\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1027\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285733495917305\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e71c07c596b1daf0\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285733496243639\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285733496244347\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"77fbc833c504432f\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285734497506750\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1028\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285734497510125\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"77fbc833c504432f\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285734497921833\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285734497922583\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"473b8170e4e11943\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285735498772417\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1029\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285735498775667\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"473b8170e4e11943\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285735499070000\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285735499070750\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"040e3f8da458ffaf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285736500137251\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1030\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285736500143376\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"040e3f8da458ffaf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285736500465709\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285736500466292\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2204b16ff78b3d0b\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285737502480293\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1031\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285737502483584\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2204b16ff78b3d0b\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}}],\"metadata\":{\"linesReturned\":20,\"maxLinesAllowed\":20,\"resultsTruncated\":true,\"totalLinesScanned\":242,\"startTime\":\"2026-11-21T18:28:09Z\",\"endTime\":\"2026-11-21T18:38:09Z\"}}"
+        }
+      ],
+      "result_size_bytes": 36869,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"timestamp\":\"1795285727485281594\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285727485291344\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2f4ddd8a46e2cd88\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"0a5da79c9e3564ca7304256806a257de\"}},{\"timestamp\":\"1795285728487527219\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1022\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285728487534303\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2f4ddd8a46e2cd88\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"0a5da79c9e3564ca7304256806a257de\"}},{\"timestamp\":\"1795285728489548469\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285728489579678\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cadbcd6667f3d6ea\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"f1c738aa15f8fda7185d40010001a4a9\"}},{\"timestamp\":\"1795285729490406345\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1023\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285729490441678\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cadbcd6667f3d6ea\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"f1c738aa15f8fda7185d40010001a4a9\"}},{\"timestamp\":\"1795285729491520720\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285729491522303\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"d75f0decd3a340bf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285730492053054\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1024\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285730492058679\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"d75f0decd3a340bf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285730492909220\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285730492910512\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cb38dce4af41603a\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285731493453429\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1025\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285731493456763\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"cb38dce4af41603a\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285731493841263\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285731493842304\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e9d4e468dc572ec1\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285732494138513\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1026\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285732494150346\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e9d4e468dc572ec1\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285732494576638\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285732494577680\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e71c07c596b1daf0\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285733495908930\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1027\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285733495917305\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"e71c07c596b1daf0\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285733496243639\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285733496244347\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"77fbc833c504432f\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285734497506750\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1028\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285734497510125\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"77fbc833c504432f\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285734497921833\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285734497922583\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"473b8170e4e11943\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285735498772417\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1029\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285735498775667\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"473b8170e4e11943\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285735499070000\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285735499070750\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"040e3f8da458ffaf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285736500137251\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1030\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285736500143376\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"040e3f8da458ffaf\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285736500465709\",\"line\":\"Running extended fraud screening on order\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285736500466292\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2204b16ff78b3d0b\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}},{\"timestamp\":\"1795285737502480293\",\"line\":\"Consumed record with orderId: 640955fb-e5d9-11f1-bba6-fac959fffd7b, and updated total count to: 1031\",\"labels\":{\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\"},\"structuredMetadata\":{\"detected_level\":\"info\",\"flags\":\"3\",\"host_arch\":\"aarch64\",\"host_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_cluster_uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"k8s_node_name\":\"desktop-control-plane\",\"k8s_pod_start_time\":\"2026-11-21T13:33:12Z\",\"k8s_pod_uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"k8s_replicaset_uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"observed_timestamp\":\"1795285737502483584\",\"os_description\":\"Linux 7.0.14-linuxkit\",\"os_type\":\"linux\",\"os_version\":\"7.0.14-linuxkit\",\"process_command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"process_executable_path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"process_pid\":\"1\",\"process_runtime_description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"process_runtime_name\":\"OpenJDK Runtime Environment\",\"process_runtime_version\":\"17.0.18+8-Debian-1deb12u1\",\"scope_name\":\"fraud-detection\",\"service_criticality\":\"low\",\"service_version\":\"3.1.0\",\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"span_id\":\"2204b16ff78b3d0b\",\"telemetry_distro_name\":\"opentelemetry-java-instrumentation\",\"telemetry_distro_version\":\"2.31.1\",\"telemetry_sdk_language\":\"java\",\"telemetry_sdk_name\":\"opentelemetry\",\"telemetry_sdk_version\":\"1.65.0\",\"trace_id\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\"}}],\"metadata\":{\"linesReturned\":20,\"maxLinesAllowed\":20,\"resultsTruncated\":true,\"totalLinesScanned\":242,\"startTime\":\"2026-11-21T18:28:09Z\",\"endTime\":\"2026-11-21T18:38:09Z\"}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:00.395000Z",
+      "ended_at": "2026-11-21T19:41:00.442000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WhPkRBHvXPqnyRAiSVbnGf",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "regex": ".*(wait|queue|latency|lag|age|process).*",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"container_cpu_usage\",\"container_filesystem_usage\",\"container_memory_major_page_faults\",\"container_memory_page_faults\",\"container_memory_usage\",\"db_sql_connection_wait\",\"db_sql_connection_wait_duration\",\"demo_cart_add_item_latency_bucket\",\"demo_cart_add_item_latency_count\",\"demo_cart_add_item_latency_sum\",\"demo_cart_get_cart_latency_bucket\",\"demo_cart_get_cart_latency_count\",\"demo_cart_get_cart_latency_sum\",\"dotnet_process_cpu_count\",\"dotnet_process_cpu_time\",\"dotnet_process_memory_working_set\",\"dotnet_thread_pool_queue_length\",\"feature_flag_evaluation_active_count\",\"feature_flag_evaluation_requests_total\",\"feature_flag_evaluation_success_total\",\"go_processor_limit\",\"http_client_request_time_in_queue_bucket\",\"http_client_request_time_in_queue_count\",\"http_client_request_time_in_queue_sum\",\"k8s_node_cpu_usage\",\"k8s_node_filesystem_usage\",\"k8s_node_memory_major_page_faults\",\"k8s_node_memory_page_faults\",\"k8s_node_memory_usage\",\"k8s_pod_cpu_usage\",\"k8s_pod_filesystem_usage\",\"k8s_pod_memory_major_page_faults\",\"k8s_pod_memory_page_faults\",\"k8s_pod_memory_usage\",\"kafka_consumer_commit_latency_avg\",\"kafka_consumer_commit_latency_max\",\"kafka_consumer_fetch_latency_avg\",\"kafka_consumer_fetch_latency_max\",\"kafka_consumer_group_lag\",\"kafka_consumer_group_lag_sum\",\"kafka_consumer_io_wait_ratio\",\"kafka_consumer_io_wait_time_ns_avg\",\"kafka_consumer_io_wait_time_ns_total\",\"kafka_consumer_rebalance_latency_avg\",\"kafka_consumer_rebalance_latency_max\",\"kafka_consumer_rebalance_latency_total\",\"kafka_consumer_records_lag\",\"kafka_consumer_records_lag_avg\",\"kafka_consumer_records_lag_max\",\"kafka_consumer_request_latency_avg\",\"kafka_consumer_request_latency_max\",\"kafka_lag_max\",\"kafka_message_count\",\"kafka_request_queue\",\"kestrel_queued_connections\",\"kestrel_queued_requests\",\"otel_sdk_processor_log_processed\",\"otel_sdk_processor_log_queue_capacity\",\"otel_sdk_processor_log_queue_size\",\"otel_sdk_processor_span_processed\",\"otel_sdk_processor_span_queue_capacity\",\"otel_sdk_processor_span_queue_size\",\"process_context_switches\",\"process_cpu_time\",\"process_cpu_utilization\",\"process_disk_io\",\"process_memory_usage\",\"process_memory_virtual\",\"process_open_file_descriptor_count\",\"process_runtime_cpython_context_switches\",\"process_runtime_cpython_cpu_time\",\"process_runtime_cpython_cpu_utilization\",\"process_runtime_cpython_gc_count\",\"process_runtime_cpython_memory\",\"process_runtime_cpython_thread_count\",\"process_thread_count\",\"process_unix_file_descriptor_count\",\"process_uptime\",\"system_cpu_load_average_15m\",\"system_cpu_load_average_1m\",\"system_cpu_load_average_5m\",\"system_memory_usage\",\"system_swap_usage\",\"traces_spanmetrics_latency_bucket\",\"traces_spanmetrics_latency_count\",\"traces_spanmetrics_latency_sum\"]"
+        }
+      ],
+      "result_size_bytes": 2722,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"container_cpu_usage\",\"container_filesystem_usage\",\"container_memory_major_page_faults\",\"container_memory_page_faults\",\"container_memory_usage\",\"db_sql_connection_wait\",\"db_sql_connection_wait_duration\",\"demo_cart_add_item_latency_bucket\",\"demo_cart_add_item_latency_count\",\"demo_cart_add_item_latency_sum\",\"demo_cart_get_cart_latency_bucket\",\"demo_cart_get_cart_latency_count\",\"demo_cart_get_cart_latency_sum\",\"dotnet_process_cpu_count\",\"dotnet_process_cpu_time\",\"dotnet_process_memory_working_set\",\"dotnet_thread_pool_queue_length\",\"feature_flag_evaluation_active_count\",\"feature_flag_evaluation_requests_total\",\"feature_flag_evaluation_success_total\",\"go_processor_limit\",\"http_client_request_time_in_queue_bucket\",\"http_client_request_time_in_queue_count\",\"http_client_request_time_in_queue_sum\",\"k8s_node_cpu_usage\",\"k8s_node_filesystem_usage\",\"k8s_node_memory_major_page_faults\",\"k8s_node_memory_page_faults\",\"k8s_node_memory_usage\",\"k8s_pod_cpu_usage\",\"k8s_pod_filesystem_usage\",\"k8s_pod_memory_major_page_faults\",\"k8s_pod_memory_page_faults\",\"k8s_pod_memory_usage\",\"kafka_consumer_commit_latency_avg\",\"kafka_consumer_commit_latency_max\",\"kafka_consumer_fetch_latency_avg\",\"kafka_consumer_fetch_latency_max\",\"kafka_consumer_group_lag\",\"kafka_consumer_group_lag_sum\",\"kafka_consumer_io_wait_ratio\",\"kafka_consumer_io_wait_time_ns_avg\",\"kafka_consumer_io_wait_time_ns_total\",\"kafka_consumer_rebalance_latency_avg\",\"kafka_consumer_rebalance_latency_max\",\"kafka_consumer_rebalance_latency_total\",\"kafka_consumer_records_lag\",\"kafka_consumer_records_lag_avg\",\"kafka_consumer_records_lag_max\",\"kafka_consumer_request_latency_avg\",\"kafka_consumer_request_latency_max\",\"kafka_lag_max\",\"kafka_message_count\",\"kafka_request_queue\",\"kestrel_queued_connections\",\"kestrel_queued_requests\",\"otel_sdk_processor_log_processed\",\"otel_sdk_processor_log_queue_capacity\",\"otel_sdk_processor_log_queue_size\",\"otel_sdk_processor_span_processed\",\"otel_sdk_processor_span_queue_capacity\",\"otel_sdk_processor_span_queue_size\",\"process_context_switches\",\"process_cpu_time\",\"process_cpu_utilization\",\"process_disk_io\",\"process_memory_usage\",\"process_memory_virtual\",\"process_open_file_descriptor_count\",\"process_runtime_cpython_context_switches\",\"process_runtime_cpython_cpu_time\",\"process_runtime_cpython_cpu_utilization\",\"process_runtime_cpython_gc_count\",\"process_runtime_cpython_memory\",\"process_runtime_cpython_thread_count\",\"process_thread_count\",\"process_unix_file_descriptor_count\",\"process_uptime\",\"system_cpu_load_average_15m\",\"system_cpu_load_average_1m\",\"system_cpu_load_average_5m\",\"system_memory_usage\",\"system_swap_usage\",\"traces_spanmetrics_latency_bucket\",\"traces_spanmetrics_latency_count\",\"traces_spanmetrics_latency_sum\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:00.723000Z",
+      "ended_at": "2026-11-21T19:41:00.761000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_014388bknyavqSPXZijbdLLM",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "traces_spanmetrics_latency_count{service_name=\"fraud-detection\"}",
+        "queryType": "instant",
+        "endTime": "2026-11-21T18:38:09Z"
+      },
+      "raw_result": "{\"data\":[],\"hints\":{\"summary\":\"The Prometheus query returned no data for the specified time range.\",\"possibleCauses\":[\"The metric, labels, time range or scrape target may have no data.\"],\"suggestedActions\":[\"Check metrics/labels with list_prometheus_metric_names and list_prometheus_label_values.\",\"Expand the time range to the last 6h or 24h.\",\"Check scrape target health with up{job=\\\"...\\\"}.\",\"Try removing or simplifying label matchers to broaden the search\"]},\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22traces_spanmetrics_latency_count%7Bservice_name%3D%5C%22fraud-detection%5C%22%7D%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795282689000%22%2C%22to%22%3A%221795286289000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 902,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"data\":[],\"hints\":{\"summary\":\"The Prometheus query returned no data for the specified time range.\",\"possibleCauses\":[\"The metric, labels, time range or scrape target may have no data.\"],\"suggestedActions\":[\"Check metrics/labels with list_prometheus_metric_names and list_prometheus_label_values.\",\"Expand the time range to the last 6h or 24h.\",\"Check scrape target health with up{job=\\\"...\\\"}.\",\"Try removing or simplifying label matchers to broaden the search\"]},\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22traces_spanmetrics_latency_count%7Bservice_name%3D%5C%22fraud-detection%5C%22%7D%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795282689000%22%2C%22to%22%3A%221795286289000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:03.979000Z",
+      "ended_at": "2026-11-21T19:41:04.007000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01A1DC3cqTdWK9UZpxawSsaG",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "kafka_consumer_records_lag_max{service_name=\"fraud-detection\"}",
+        "queryType": "range",
+        "startTime": "2026-11-21T17:28:09Z",
+        "endTime": "2026-11-21T18:38:09Z",
+        "stepSeconds": 60
+      },
+      "raw_result": "{\"data\":[{\"metric\":{\"__name__\":\"kafka_consumer_records_lag_max\",\"client_id\":\"consumer-fraud-detection-1\",\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"instance\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"job\":\"opentelemetry-demo/fraud-detection\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"partition\":\"0\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\",\"topic\":\"orders\"},\"values\":[[1795282080,\"0\"],[1795282140,\"0\"],[1795282200,\"0\"],[1795282260,\"0\"],[1795282320,\"0\"],[1795282380,\"0\"],[1795282440,\"0\"],[1795282500,\"0\"],[1795282560,\"0\"],[1795282620,\"0\"],[1795282680,\"0\"],[1795282740,\"0\"],[1795282800,\"0\"],[1795282860,\"0\"],[1795282920,\"0\"],[1795282980,\"0\"],[1795283040,\"0\"],[1795283100,\"0\"],[1795283160,\"0\"],[1795283220,\"0\"],[1795283280,\"0\"],[1795283340,\"0\"],[1795283400,\"0\"],[1795283460,\"0\"],[1795283520,\"0\"],[1795283580,\"0\"],[1795283640,\"0\"],[1795283700,\"0\"],[1795283760,\"0\"],[1795283820,\"0\"],[1795283880,\"0\"],[1795283940,\"0\"],[1795284000,\"0\"],[1795284060,\"0\"],[1795284120,\"0\"],[1795284180,\"0\"],[1795284240,\"0\"],[1795284300,\"0\"],[1795284360,\"0\"],[1795284420,\"0\"],[1795284480,\"0\"],[1795284540,\"0\"],[1795284600,\"0\"],[1795284660,\"0\"],[1795284720,\"0\"],[1795284780,\"0\"],[1795284840,\"0\"],[1795284900,\"0\"],[1795284960,\"0\"],[1795285020,\"0\"],[1795285080,\"0\"],[1795285140,\"0\"],[1795285200,\"0\"],[1795285260,\"0\"],[1795285320,\"0\"],[1795285380,\"0\"],[1795285440,\"0\"],[1795285500,\"0\"],[1795285560,\"0\"],[1795285620,\"0\"],[1795285680,\"0\"],[1795285740,\"0\"],[1795285800,\"0\"],[1795285860,\"510\"],[1795285920,\"510\"],[1795285980,\"510\"],[1795286040,\"510\"],[1795286100,\"510\"]]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22kafka_consumer_records_lag_max%7Bservice_name%3D%5C%22fraud-detection%5C%22%7D%22%2C%22interval%22%3A%2260s%22%2C%22range%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795282089000%22%2C%22to%22%3A%221795286289000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 2258,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"metric\":{\"__name__\":\"kafka_consumer_records_lag_max\",\"client_id\":\"consumer-fraud-detection-1\",\"deployment_environment\":\"production\",\"deployment_environment_name\":\"production\",\"instance\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"job\":\"opentelemetry-demo/fraud-detection\",\"k8s_deployment_name\":\"fraud-detection\",\"k8s_namespace_name\":\"demo\",\"k8s_pod_name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"k8s_replicaset_name\":\"fraud-detection-6b9fdc9cd9\",\"partition\":\"0\",\"service_instance_id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"service_name\":\"fraud-detection\",\"service_namespace\":\"opentelemetry-demo\",\"topic\":\"orders\"},\"values\":[[1795282080,\"0\"],[1795282140,\"0\"],[1795282200,\"0\"],[1795282260,\"0\"],[1795282320,\"0\"],[1795282380,\"0\"],[1795282440,\"0\"],[1795282500,\"0\"],[1795282560,\"0\"],[1795282620,\"0\"],[1795282680,\"0\"],[1795282740,\"0\"],[1795282800,\"0\"],[1795282860,\"0\"],[1795282920,\"0\"],[1795282980,\"0\"],[1795283040,\"0\"],[1795283100,\"0\"],[1795283160,\"0\"],[1795283220,\"0\"],[1795283280,\"0\"],[1795283340,\"0\"],[1795283400,\"0\"],[1795283460,\"0\"],[1795283520,\"0\"],[1795283580,\"0\"],[1795283640,\"0\"],[1795283700,\"0\"],[1795283760,\"0\"],[1795283820,\"0\"],[1795283880,\"0\"],[1795283940,\"0\"],[1795284000,\"0\"],[1795284060,\"0\"],[1795284120,\"0\"],[1795284180,\"0\"],[1795284240,\"0\"],[1795284300,\"0\"],[1795284360,\"0\"],[1795284420,\"0\"],[1795284480,\"0\"],[1795284540,\"0\"],[1795284600,\"0\"],[1795284660,\"0\"],[1795284720,\"0\"],[1795284780,\"0\"],[1795284840,\"0\"],[1795284900,\"0\"],[1795284960,\"0\"],[1795285020,\"0\"],[1795285080,\"0\"],[1795285140,\"0\"],[1795285200,\"0\"],[1795285260,\"0\"],[1795285320,\"0\"],[1795285380,\"0\"],[1795285440,\"0\"],[1795285500,\"0\"],[1795285560,\"0\"],[1795285620,\"0\"],[1795285680,\"0\"],[1795285740,\"0\"],[1795285800,\"0\"],[1795285860,\"510\"],[1795285920,\"510\"],[1795285980,\"510\"],[1795286040,\"510\"],[1795286100,\"510\"]]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22kafka_consumer_records_lag_max%7Bservice_name%3D%5C%22fraud-detection%5C%22%7D%22%2C%22interval%22%3A%2260s%22%2C%22range%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795282089000%22%2C%22to%22%3A%221795286289000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:04.498000Z",
+      "ended_at": "2026-11-21T19:41:04.537000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WvkGE3fj8RJETZt2R4wFmt",
+      "name": "mcp__grafana__search_tempo_traces",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{resource.service.name=\"fraud-detection\"}",
+        "start": "2026-11-21T18:28:09Z",
+        "end": "2026-11-21T18:38:09Z",
+        "limit": 20
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"traces\":[{\"traceID\":\"f75ea46a0988dc0157ee9757053ceded\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285828612,\"durationMs\":461498,\"spanSets\":[{\"spans\":[{\"spanID\":\"c580dece4df811f2\",\"startTimeMs\":1795285828612,\"durationMs\":8.55275,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"e69adf84140e8797\",\"startTimeMs\":1795285828621,\"durationMs\":1001.639083,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"b31da8095805c95e\",\"startTimeMs\":1795285829622,\"durationMs\":1000.958792,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]},{\"traceID\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285729490,\"durationMs\":99119,\"spanSets\":[{\"spans\":[{\"spanID\":\"e7068e38ac9e4a7d\",\"startTimeMs\":1795285729490,\"durationMs\":0.381208,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"d75f0decd3a340bf\",\"startTimeMs\":1795285729491,\"durationMs\":1000.925042,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"cb38dce4af41603a\",\"startTimeMs\":1795285730492,\"durationMs\":1000.848418,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]},{\"traceID\":\"f1c738aa15f8fda7185d40010001a4a9\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285728488,\"durationMs\":1002,\"spanSets\":[{\"spans\":[{\"spanID\":\"275021f67e543193\",\"startTimeMs\":1795285728488,\"durationMs\":0.464167,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"cadbcd6667f3d6ea\",\"startTimeMs\":1795285728489,\"durationMs\":1001.575542,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]},{\"traceID\":\"a5da79c9e3564ca7304256806a257de\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285727406,\"durationMs\":1081,\"spanSets\":[{\"spans\":[{\"spanID\":\"87f72f358752ff2a\",\"startTimeMs\":1795285727474,\"durationMs\":9.608916,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"658b534af1d1c240\",\"startTimeMs\":1795285727406,\"durationMs\":59.995042,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"2f4ddd8a46e2cd88\",\"startTimeMs\":1795285727467,\"durationMs\":1020.332125,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]}]}"
+        }
+      ],
+      "result_size_bytes": 2188,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"traces\":[{\"traceID\":\"f75ea46a0988dc0157ee9757053ceded\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285828612,\"durationMs\":461498,\"spanSets\":[{\"spans\":[{\"spanID\":\"c580dece4df811f2\",\"startTimeMs\":1795285828612,\"durationMs\":8.55275,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"e69adf84140e8797\",\"startTimeMs\":1795285828621,\"durationMs\":1001.639083,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"b31da8095805c95e\",\"startTimeMs\":1795285829622,\"durationMs\":1000.958792,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]},{\"traceID\":\"2a18d60b6fe20ffbe5c997e0f6e6fe40\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285729490,\"durationMs\":99119,\"spanSets\":[{\"spans\":[{\"spanID\":\"e7068e38ac9e4a7d\",\"startTimeMs\":1795285729490,\"durationMs\":0.381208,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"d75f0decd3a340bf\",\"startTimeMs\":1795285729491,\"durationMs\":1000.925042,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"cb38dce4af41603a\",\"startTimeMs\":1795285730492,\"durationMs\":1000.848418,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]},{\"traceID\":\"f1c738aa15f8fda7185d40010001a4a9\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285728488,\"durationMs\":1002,\"spanSets\":[{\"spans\":[{\"spanID\":\"275021f67e543193\",\"startTimeMs\":1795285728488,\"durationMs\":0.464167,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"cadbcd6667f3d6ea\",\"startTimeMs\":1795285728489,\"durationMs\":1001.575542,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]},{\"traceID\":\"a5da79c9e3564ca7304256806a257de\",\"rootServiceName\":\"fraud-detection\",\"rootTraceName\":\"orders receive\",\"startTimeMs\":1795285727406,\"durationMs\":1081,\"spanSets\":[{\"spans\":[{\"spanID\":\"87f72f358752ff2a\",\"startTimeMs\":1795285727474,\"durationMs\":9.608916,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"658b534af1d1c240\",\"startTimeMs\":1795285727406,\"durationMs\":59.995042,\"attributes\":{\"service.name\":\"fraud-detection\"}},{\"spanID\":\"2f4ddd8a46e2cd88\",\"startTimeMs\":1795285727467,\"durationMs\":1020.332125,\"attributes\":{\"service.name\":\"fraud-detection\"}}]}]}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:08.061000Z",
+      "ended_at": "2026-11-21T19:41:08.103000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_018ndaqK5aiRAAEqWhqjwvBP",
+      "name": "mcp__grafana__get_tempo_trace",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "traceId": "a5da79c9e3564ca7304256806a257de"
+      },
+      "raw_result": "unknown argument \"traceId\"; valid arguments: datasourceUid, end, focus_span_id, start, trace_id\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"datasourceUid\":{\"type\":\"string\",\"description\":\"UID of the tempo datasource to query\"},\"end\":{\"type\":\"string\",\"description\":\"Optional end of the trace search range in RFC3339 format. Must be provided with start.\"},\"focus_span_id\":{\"type\":\"string\",\"description\":\"Optional 16-character hexadecimal span ID to select initially. The full trace remains available.\"},\"start\":{\"type\":\"string\",\"description\":\"Optional start of the trace search range in RFC3339 format. Must be provided with end. Narrowing the range makes the lookup much cheaper.\"},\"trace_id\":{\"type\":\"string\",\"description\":\"Trace ID to retrieve\"}},\"required\":[\"datasourceUid\",\"trace_id\"],\"additionalProperties\":false}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__grafana__get_tempo_trace\" to load the tool, then call it again.",
+      "result_size_bytes": 1168,
+      "classification": "rejected",
+      "raw_result_text": "unknown argument \"traceId\"; valid arguments: datasourceUid, end, focus_span_id, start, trace_id\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"datasourceUid\":{\"type\":\"string\",\"description\":\"UID of the tempo datasource to query\"},\"end\":{\"type\":\"string\",\"description\":\"Optional end of the trace search range in RFC3339 format. Must be provided with start.\"},\"focus_span_id\":{\"type\":\"string\",\"description\":\"Optional 16-character hexadecimal span ID to select initially. The full trace remains available.\"},\"start\":{\"type\":\"string\",\"description\":\"Optional start of the trace search range in RFC3339 format. Must be provided with end. Narrowing the range makes the lookup much cheaper.\"},\"trace_id\":{\"type\":\"string\",\"description\":\"Trace ID to retrieve\"}},\"required\":[\"datasourceUid\",\"trace_id\"],\"additionalProperties\":false}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__grafana__get_tempo_trace\" to load the tool, then call it again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:09.431000Z",
+      "ended_at": "2026-11-21T19:41:09.444000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_014P2qpp7ZUNbeoW8mwhvT6M",
+      "name": "mcp__grafana__get_tempo_trace",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "trace_id": "a5da79c9e3564ca7304256806a257de"
+      },
+      "raw_result": "{\"traceId\":\"a5da79c9e3564ca7304256806a257de\",\"datasourceUid\":\"tempo\",\"grafanaUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22tempo%22%7D%2C%22query%22%3A%22a5da79c9e3564ca7304256806a257de%22%2C%22queryType%22%3A%22traceId%22%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795285667406%22%2C%22to%22%3A%221795285788489%22%7D%7D%7D&schemaVersion=1\",\"spans\":[{\"id\":\"87f72f358752ff2a\",\"parentId\":\"2f4ddd8a46e2cd88\",\"name\":\"resolve\",\"serviceName\":\"fraud-detection\",\"startTimeMs\":1795285727474.8699,\"durationMs\":9.608916,\"status\":\"unset\",\"attributes\":{\"resource.deployment.environment\":\"production\",\"resource.deployment.environment.name\":\"production\",\"resource.host.arch\":\"aarch64\",\"resource.host.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.cluster.uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"resource.k8s.deployment.name\":\"fraud-detection\",\"resource.k8s.namespace.name\":\"demo\",\"resource.k8s.node.name\":\"desktop-control-plane\",\"resource.k8s.pod.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.pod.start_time\":\"2026-11-21T13:33:12Z\",\"resource.k8s.pod.uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"resource.k8s.replicaset.name\":\"fraud-detection-6b9fdc9cd9\",\"resource.k8s.replicaset.uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"resource.os.description\":\"Linux 7.0.14-linuxkit\",\"resource.os.type\":\"linux\",\"resource.os.version\":\"7.0.14-linuxkit\",\"resource.process.command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"resource.process.executable.path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"resource.process.pid\":1,\"resource.process.runtime.description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"resource.process.runtime.name\":\"OpenJDK Runtime Environment\",\"resource.process.runtime.version\":\"17.0.18+8-Debian-1deb12u1\",\"resource.service.criticality\":\"low\",\"resource.service.instance.id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"resource.service.name\":\"fraud-detection\",\"resource.service.namespace\":\"opentelemetry-demo\",\"resource.service.version\":\"3.1.0\",\"resource.telemetry.distro.name\":\"opentelemetry-java-instrumentation\",\"resource.telemetry.distro.version\":\"2.31.1\",\"resource.telemetry.sdk.language\":\"java\",\"resource.telemetry.sdk.name\":\"opentelemetry\",\"resource.telemetry.sdk.version\":\"1.65.0\",\"scope.name\":\"OpenFeature/dev.openfeature.contrib.providers.flagd\",\"thread.id\":1,\"thread.name\":\"main\"},\"events\":[]},{\"id\":\"658b534af1d1c240\",\"name\":\"orders receive\",\"serviceName\":\"fraud-detection\",\"startTimeMs\":1795285727406.434,\"durationMs\":59.995042,\"status\":\"unset\",\"attributes\":{\"messaging.batch.message_count\":1,\"messaging.client_id\":\"consumer-fraud-detection-1\",\"messaging.destination.name\":\"orders\",\"messaging.kafka.consumer.group\":\"fraud-detection\",\"messaging.operation\":\"receive\",\"messaging.system\":\"kafka\",\"resource.deployment.environment\":\"production\",\"resource.deployment.environment.name\":\"production\",\"resource.host.arch\":\"aarch64\",\"resource.host.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.cluster.uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"resource.k8s.deployment.name\":\"fraud-detection\",\"resource.k8s.namespace.name\":\"demo\",\"resource.k8s.node.name\":\"desktop-control-plane\",\"resource.k8s.pod.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.pod.start_time\":\"2026-11-21T13:33:12Z\",\"resource.k8s.pod.uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"resource.k8s.replicaset.name\":\"fraud-detection-6b9fdc9cd9\",\"resource.k8s.replicaset.uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"resource.os.description\":\"Linux 7.0.14-linuxkit\",\"resource.os.type\":\"linux\",\"resource.os.version\":\"7.0.14-linuxkit\",\"resource.process.command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"resource.process.executable.path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"resource.process.pid\":1,\"resource.process.runtime.description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"resource.process.runtime.name\":\"OpenJDK Runtime Environment\",\"resource.process.runtime.version\":\"17.0.18+8-Debian-1deb12u1\",\"resource.service.criticality\":\"low\",\"resource.service.instance.id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"resource.service.name\":\"fraud-detection\",\"resource.service.namespace\":\"opentelemetry-demo\",\"resource.service.version\":\"3.1.0\",\"resource.telemetry.distro.name\":\"opentelemetry-java-instrumentation\",\"resource.telemetry.distro.version\":\"2.31.1\",\"resource.telemetry.sdk.language\":\"java\",\"resource.telemetry.sdk.name\":\"opentelemetry\",\"resource.telemetry.sdk.version\":\"1.65.0\",\"scope.name\":\"io.opentelemetry.kafka-clients-0.11\",\"scope.version\":\"2.31.1-alpha\",\"thread.id\":1,\"thread.name\":\"main\"},\"events\":[]},{\"id\":\"2f4ddd8a46e2cd88\",\"parentId\":\"658b534af1d1c240\",\"name\":\"orders process\",\"serviceName\":\"fraud-detection\",\"startTimeMs\":1795285727467.8652,\"durationMs\":1020.332125,\"status\":\"unset\",\"attributes\":{\"kafka.record.queue_time_ms\":4,\"messaging.client_id\":\"consumer-fraud-detection-1\",\"messaging.destination.name\":\"orders\",\"messaging.destination.partition.id\":\"0\",\"messaging.kafka.consumer.group\":\"fraud-detection\",\"messaging.kafka.message.offset\":1021,\"messaging.message.body.size\":220,\"messaging.operation\":\"process\",\"messaging.system\":\"kafka\",\"resource.deployment.environment\":\"production\",\"resource.deployment.environment.name\":\"production\",\"resource.host.arch\":\"aarch64\",\"resource.host.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.cluster.uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"resource.k8s.deployment.name\":\"fraud-detection\",\"resource.k8s.namespace.name\":\"demo\",\"resource.k8s.node.name\":\"desktop-control-plane\",\"resource.k8s.pod.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.pod.start_time\":\"2026-11-21T13:33:12Z\",\"resource.k8s.pod.uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"resource.k8s.replicaset.name\":\"fraud-detection-6b9fdc9cd9\",\"resource.k8s.replicaset.uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"resource.os.description\":\"Linux 7.0.14-linuxkit\",\"resource.os.type\":\"linux\",\"resource.os.version\":\"7.0.14-linuxkit\",\"resource.process.command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"resource.process.executable.path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"resource.process.pid\":1,\"resource.process.runtime.description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"resource.process.runtime.name\":\"OpenJDK Runtime Environment\",\"resource.process.runtime.version\":\"17.0.18+8-Debian-1deb12u1\",\"resource.service.criticality\":\"low\",\"resource.service.instance.id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"resource.service.name\":\"fraud-detection\",\"resource.service.namespace\":\"opentelemetry-demo\",\"resource.service.version\":\"3.1.0\",\"resource.telemetry.distro.name\":\"opentelemetry-java-instrumentation\",\"resource.telemetry.distro.version\":\"2.31.1\",\"resource.telemetry.sdk.language\":\"java\",\"resource.telemetry.sdk.name\":\"opentelemetry\",\"resource.telemetry.sdk.version\":\"1.65.0\",\"scope.name\":\"io.opentelemetry.kafka-clients-0.11\",\"scope.version\":\"2.31.1-alpha\",\"thread.id\":1,\"thread.name\":\"main\"},\"events\":[]}]}",
+      "result_size_bytes": 7210,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"traceId\":\"a5da79c9e3564ca7304256806a257de\",\"datasourceUid\":\"tempo\",\"grafanaUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22tempo%22%7D%2C%22query%22%3A%22a5da79c9e3564ca7304256806a257de%22%2C%22queryType%22%3A%22traceId%22%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795285667406%22%2C%22to%22%3A%221795285788489%22%7D%7D%7D&schemaVersion=1\",\"spans\":[{\"id\":\"87f72f358752ff2a\",\"parentId\":\"2f4ddd8a46e2cd88\",\"name\":\"resolve\",\"serviceName\":\"fraud-detection\",\"startTimeMs\":1795285727474.8699,\"durationMs\":9.608916,\"status\":\"unset\",\"attributes\":{\"resource.deployment.environment\":\"production\",\"resource.deployment.environment.name\":\"production\",\"resource.host.arch\":\"aarch64\",\"resource.host.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.cluster.uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"resource.k8s.deployment.name\":\"fraud-detection\",\"resource.k8s.namespace.name\":\"demo\",\"resource.k8s.node.name\":\"desktop-control-plane\",\"resource.k8s.pod.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.pod.start_time\":\"2026-11-21T13:33:12Z\",\"resource.k8s.pod.uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"resource.k8s.replicaset.name\":\"fraud-detection-6b9fdc9cd9\",\"resource.k8s.replicaset.uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"resource.os.description\":\"Linux 7.0.14-linuxkit\",\"resource.os.type\":\"linux\",\"resource.os.version\":\"7.0.14-linuxkit\",\"resource.process.command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"resource.process.executable.path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"resource.process.pid\":1,\"resource.process.runtime.description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"resource.process.runtime.name\":\"OpenJDK Runtime Environment\",\"resource.process.runtime.version\":\"17.0.18+8-Debian-1deb12u1\",\"resource.service.criticality\":\"low\",\"resource.service.instance.id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"resource.service.name\":\"fraud-detection\",\"resource.service.namespace\":\"opentelemetry-demo\",\"resource.service.version\":\"3.1.0\",\"resource.telemetry.distro.name\":\"opentelemetry-java-instrumentation\",\"resource.telemetry.distro.version\":\"2.31.1\",\"resource.telemetry.sdk.language\":\"java\",\"resource.telemetry.sdk.name\":\"opentelemetry\",\"resource.telemetry.sdk.version\":\"1.65.0\",\"scope.name\":\"OpenFeature/dev.openfeature.contrib.providers.flagd\",\"thread.id\":1,\"thread.name\":\"main\"},\"events\":[]},{\"id\":\"658b534af1d1c240\",\"name\":\"orders receive\",\"serviceName\":\"fraud-detection\",\"startTimeMs\":1795285727406.434,\"durationMs\":59.995042,\"status\":\"unset\",\"attributes\":{\"messaging.batch.message_count\":1,\"messaging.client_id\":\"consumer-fraud-detection-1\",\"messaging.destination.name\":\"orders\",\"messaging.kafka.consumer.group\":\"fraud-detection\",\"messaging.operation\":\"receive\",\"messaging.system\":\"kafka\",\"resource.deployment.environment\":\"production\",\"resource.deployment.environment.name\":\"production\",\"resource.host.arch\":\"aarch64\",\"resource.host.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.cluster.uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"resource.k8s.deployment.name\":\"fraud-detection\",\"resource.k8s.namespace.name\":\"demo\",\"resource.k8s.node.name\":\"desktop-control-plane\",\"resource.k8s.pod.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.pod.start_time\":\"2026-11-21T13:33:12Z\",\"resource.k8s.pod.uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"resource.k8s.replicaset.name\":\"fraud-detection-6b9fdc9cd9\",\"resource.k8s.replicaset.uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"resource.os.description\":\"Linux 7.0.14-linuxkit\",\"resource.os.type\":\"linux\",\"resource.os.version\":\"7.0.14-linuxkit\",\"resource.process.command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"resource.process.executable.path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"resource.process.pid\":1,\"resource.process.runtime.description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"resource.process.runtime.name\":\"OpenJDK Runtime Environment\",\"resource.process.runtime.version\":\"17.0.18+8-Debian-1deb12u1\",\"resource.service.criticality\":\"low\",\"resource.service.instance.id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"resource.service.name\":\"fraud-detection\",\"resource.service.namespace\":\"opentelemetry-demo\",\"resource.service.version\":\"3.1.0\",\"resource.telemetry.distro.name\":\"opentelemetry-java-instrumentation\",\"resource.telemetry.distro.version\":\"2.31.1\",\"resource.telemetry.sdk.language\":\"java\",\"resource.telemetry.sdk.name\":\"opentelemetry\",\"resource.telemetry.sdk.version\":\"1.65.0\",\"scope.name\":\"io.opentelemetry.kafka-clients-0.11\",\"scope.version\":\"2.31.1-alpha\",\"thread.id\":1,\"thread.name\":\"main\"},\"events\":[]},{\"id\":\"2f4ddd8a46e2cd88\",\"parentId\":\"658b534af1d1c240\",\"name\":\"orders process\",\"serviceName\":\"fraud-detection\",\"startTimeMs\":1795285727467.8652,\"durationMs\":1020.332125,\"status\":\"unset\",\"attributes\":{\"kafka.record.queue_time_ms\":4,\"messaging.client_id\":\"consumer-fraud-detection-1\",\"messaging.destination.name\":\"orders\",\"messaging.destination.partition.id\":\"0\",\"messaging.kafka.consumer.group\":\"fraud-detection\",\"messaging.kafka.message.offset\":1021,\"messaging.message.body.size\":220,\"messaging.operation\":\"process\",\"messaging.system\":\"kafka\",\"resource.deployment.environment\":\"production\",\"resource.deployment.environment.name\":\"production\",\"resource.host.arch\":\"aarch64\",\"resource.host.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.cluster.uid\":\"f83cc543-0a9e-4320-824c-e14841e7dfda\",\"resource.k8s.deployment.name\":\"fraud-detection\",\"resource.k8s.namespace.name\":\"demo\",\"resource.k8s.node.name\":\"desktop-control-plane\",\"resource.k8s.pod.name\":\"fraud-detection-6b9fdc9cd9-r99b2\",\"resource.k8s.pod.start_time\":\"2026-11-21T13:33:12Z\",\"resource.k8s.pod.uid\":\"31b57f43-0915-4610-9deb-cc1bcc2d693f\",\"resource.k8s.replicaset.name\":\"fraud-detection-6b9fdc9cd9\",\"resource.k8s.replicaset.uid\":\"1af39685-9de2-43f4-a3bd-e55c5b3593a2\",\"resource.os.description\":\"Linux 7.0.14-linuxkit\",\"resource.os.type\":\"linux\",\"resource.os.version\":\"7.0.14-linuxkit\",\"resource.process.command_args\":\"[\\\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\\\",\\\"-jar\\\",\\\"fraud-detection-1.0-all.jar\\\"]\",\"resource.process.executable.path\":\"/usr/lib/jvm/java-17-openjdk-arm64/bin/java\",\"resource.process.pid\":1,\"resource.process.runtime.description\":\"Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\",\"resource.process.runtime.name\":\"OpenJDK Runtime Environment\",\"resource.process.runtime.version\":\"17.0.18+8-Debian-1deb12u1\",\"resource.service.criticality\":\"low\",\"resource.service.instance.id\":\"06a9eb20-93a6-4b31-b16e-3c49294bfd1e\",\"resource.service.name\":\"fraud-detection\",\"resource.service.namespace\":\"opentelemetry-demo\",\"resource.service.version\":\"3.1.0\",\"resource.telemetry.distro.name\":\"opentelemetry-java-instrumentation\",\"resource.telemetry.distro.version\":\"2.31.1\",\"resource.telemetry.sdk.language\":\"java\",\"resource.telemetry.sdk.name\":\"opentelemetry\",\"resource.telemetry.sdk.version\":\"1.65.0\",\"scope.name\":\"io.opentelemetry.kafka-clients-0.11\",\"scope.version\":\"2.31.1-alpha\",\"thread.id\":1,\"thread.name\":\"main\"},\"events\":[]}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:10.564000Z",
+      "ended_at": "2026-11-21T19:41:10.631000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01SFHFiFui6kyQJ8LkrS2AZD",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__query_tempo_metrics,mcp__grafana__get_tempo_traceql_docs",
+        "max_results": 2
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_tempo_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__get_tempo_traceql_docs"
+        }
+      ],
+      "result_size_bytes": 150,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_tempo_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__get_tempo_traceql_docs\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:13.035000Z",
+      "ended_at": "2026-11-21T19:41:13.039000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012sTbUM6NVbDGxw6UgN49BZ",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ name = \"orders process\" && span.kafka.record.queue_time_ms != nil } | quantile_over_time(span.kafka.record.queue_time_ms, .5, .95)",
+        "type": "instant",
+        "start": "2026-11-21T18:28:09Z",
+        "end": "2026-11-21T18:38:09Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"p\":\"0.5\"},\"value\":254928.2171340764},{\"labels\":{\"p\":\"0.95\"},\"value\":488436.07007379364}]}"
+        }
+      ],
+      "result_size_bytes": 112,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"p\":\"0.5\"},\"value\":254928.2171340764},{\"labels\":{\"p\":\"0.95\"},\"value\":488436.07007379364}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:15.282000Z",
+      "ended_at": "2026-11-21T19:41:15.338000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Cxfs7a5aS25brEYUigmf2o",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ name = \"orders process\" && span.kafka.record.queue_time_ms != nil } | quantile_over_time(span.kafka.record.queue_time_ms, .5, .95)",
+        "type": "instant",
+        "start": "2026-11-21T17:28:09Z",
+        "end": "2026-11-21T18:28:09Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"p\":\"0.5\"},\"value\":2.4550878477998825},{\"labels\":{\"p\":\"0.95\"},\"value\":7.394044039547606}]}"
+        }
+      ],
+      "result_size_bytes": 112,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"p\":\"0.5\"},\"value\":2.4550878477998825},{\"labels\":{\"p\":\"0.95\"},\"value\":7.394044039547606}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:15.844000Z",
+      "ended_at": "2026-11-21T19:41:15.892000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01726eMEWzdR2f5EgJLJivQP",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ name = \"orders process\" && span.kafka.record.queue_time_ms != nil } | count_over_time()",
+        "type": "instant",
+        "start": "2026-11-21T18:28:09Z",
+        "end": "2026-11-21T18:38:09Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"__name__\":\"count_over_time\"},\"value\":561}]}"
+        }
+      ],
+      "result_size_bytes": 66,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"__name__\":\"count_over_time\"},\"value\":561}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:18.610000Z",
+      "ended_at": "2026-11-21T19:41:18.670000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01JV9gKCoh6v4vWawj6Fx2cB",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ name = \"orders process\" && span.kafka.record.queue_time_ms != nil } | count_over_time()",
+        "type": "instant",
+        "start": "2026-11-21T17:28:09Z",
+        "end": "2026-11-21T18:28:09Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"__name__\":\"count_over_time\"},\"value\":252}]}"
+        }
+      ],
+      "result_size_bytes": 66,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"__name__\":\"count_over_time\"},\"value\":252}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:41:19.112000Z",
+      "ended_at": "2026-11-21T19:41:19.178000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 15,
+  "final_answer": "**Answer**\n\n| Window (UTC) | Median queue wait | p95 queue wait | Orders measured |\n|---|---|---|---|\n| 18:28:09 – 18:38:09 (incident) | ≈ 254,928 ms (≈ 4 min 15 s) | ≈ 488,436 ms (≈ 8 min 8 s) | 561 |\n| 17:28:09 – 18:28:09 (hour before) | ≈ 2.46 ms | ≈ 7.39 ms | 252 |\n\n**Evidence**\n\n- **Queue wait source:** The `orders process` spans from `fraud-detection` carry a `kafka.record.queue_time_ms` attribute (Tempo, service `fraud-detection`, topic `orders`, consumer group `fraud-detection`). I used that attribute as the queue wait. For example, trace `a5da79c9…` shows `kafka.record.queue_time_ms: 4` on an `orders process` span.\n- **Percentiles:** TraceQL `quantile_over_time(span.kafka.record.queue_time_ms, .5, .95)` over `name = \"orders process\"` spans, run once per window.\n- **Counts:** `count_over_time()` on the same spans gave 561 for the incident window and 252 for the hour before.\n- **Consumer lag (Mimir):** `kafka_consumer_records_lag_max` for `orders` was 0 until about 18:31:00Z, then jumped to 510 and stayed there through the end of the query range (18:38Z). This matches the backlog that the queue-wait numbers show.\n- **Fraud-detection logs (Loki):** Logs show the consumer running normally, processing one record per second (`Consumed record…` lines). The logs do not carry queue-wait data themselves.\n\n**Uncertainty**\n\n- The percentiles come from the Tempo metrics query engine, and the hour-long window was an instant query. Tempo's guidance says instant queries over long ranges may be less precise, so treat the hour-before figures as approximate. The incident window is under 15 minutes, which is within the recommended range for instant queries.\n- The spans may not cover every order. The counts (561 and 252) are the orders that have a trace, so sampling could skew the percentiles.\n- I did not verify how the instrumentation defines `queue_time_ms`. I assumed it is the time from the record being produced to being consumed.\n- Lag was 0 for most of the hour before, but I only looked at the Mimir lag series, not the lag for individual partitions.",
+  "tokens": {
+    "input": 30,
+    "output": 5968,
+    "cache_read": 352796,
+    "cache_write": 41306,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.01477616,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.6930000000000001,
+  "started_at": "2026-11-21T19:40:51.726830Z",
+  "ended_at": "2026-11-21T19:41:24.265548Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

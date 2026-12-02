@@ -1,0 +1,113 @@
+id: checkout-health
+text: Give me checkout's order rate, error rate and p95 latency for placing orders between {window.start}
+  and {window.end}.
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: placeorder-spans
+  sql: |
+    SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('{window.start}', 9), parseDateTime64BestEffort('{window.end}', 9)) * 60, 2) AS orders_per_minute,
+           round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,
+           round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING count() > 0
+  answer_keys:
+    rate:
+      column: orders_per_minute
+      computation: PlaceOrder server spans per minute.
+      tolerance:
+        relative: 0.1
+    errors:
+      column: error_percent
+      computation: Share of PlaceOrder server spans with status ERROR, in percent.
+      tolerance:
+        absolute: 1.0
+    p95:
+      column: p95_ms
+      computation: Exact p95 duration of PlaceOrder server spans, in ms.
+      tolerance:
+        relative: 0.15
+- id: placeorder-span-buckets
+  sql: |
+    -- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and
+    -- histogram_quantile interpolates within the p95's bucket. The same edges over the same
+    -- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge
+    -- is never accepted. Only Grafana runs hold these buckets, so only they key this path.
+    WITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b
+    SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('{window.start}', 9), parseDateTime64BestEffort('{window.end}', 9)) * 60, 2) AS orders_per_minute,
+           round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,
+           groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,
+           arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,
+           arrayPushBack(finite, countEqual(found, 0)) AS counts,
+           arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,
+           round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,
+             (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))
+               * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING count() > 0
+  vendors: [grafana]
+  answer_keys:
+    rate:
+      column: orders_per_minute
+      computation: PlaceOrder server spans per minute.
+      tolerance:
+        relative: 0.1
+    errors:
+      column: error_percent
+      computation: Share of PlaceOrder server spans with status ERROR, in percent.
+      tolerance:
+        absolute: 1.0
+    p95:
+      column: p95_ms
+      computation: PlaceOrder's p95 as histogram_quantile reads it from Tempo's span-metric buckets
+        (edges doubling from 2 ms), interpolated within its bucket, in ms; the exact p95 when it is in
+        the open top bucket.
+      tolerance:
+        relative: 0.15
+checks:
+- id: rate
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States checkout's order rate over the window, in orders per minute (convert a per-second or per-hour
+    figure); it matches a valid answer key within tolerance.
+  numeric: true
+- id: errors
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the share of orders that failed, as a percentage (convert a fraction); it matches a valid
+    answer key within tolerance.
+  numeric: true
+- id: p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the p95 latency of placing an order, in milliseconds (convert seconds); it matches a valid
+    answer key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: easy
+  capability:
+  - red-metrics
+  - percentiles
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,70 @@
+id: i13-what-changed
+text: Recommendation was rolled out at about {deploy.start}. What changed in how recommendation works
+  afterwards?
+windows:
+  deploy:
+    anchor: I13.deploy
+    start_offset_seconds: 0
+    end_offset_seconds: 60
+  after:
+    anchor: I13.deploy
+    start_offset_seconds: 0
+    end_anchor: I13.end
+    end_offset_seconds: 0
+  before:
+    anchor: I13.deploy
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: product-count
+  sql: |
+    SELECT maxIf(toUInt64OrNull(SpanAttributes['demo.product.count']), Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS peak_count,
+           maxIf(toUInt64OrNull(SpanAttributes['demo.product.count']), Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) AS count_before,
+           (SELECT count() FROM otel.logs_dedup WHERE ServiceName = 'recommendation' AND Body LIKE 'get_product_list: cache %' AND Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS cache_logs_after,
+           (SELECT count() FROM otel.logs_dedup WHERE ServiceName = 'recommendation' AND Body LIKE 'get_product_list: cache %' AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) AS cache_logs_before
+    FROM otel.traces_dedup WHERE ServiceName = 'recommendation' AND SpanName = 'get_product_list'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)
+    HAVING peak_count > 10 * count_before AND cache_logs_after > 0 AND cache_logs_before = 0
+  facts:
+    peak_count:
+      column: peak_count
+      computation: Highest demo.product.count on get_product_list spans after the release.
+    count_before:
+      column: count_before
+      computation: Highest demo.product.count in the half hour before it.
+checks:
+- id: cache
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says recommendation started caching product lists after the release, backed by retrieved evidence
+    such as its 'cache hit'/'cache miss' logs or cache attributes on its spans, which did not appear before.
+  evidence_based: true
+- id: growth
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the list of products recommendation handles per request kept growing (from {count_before}
+    to about {peak_count}), instead of staying at the catalog''s size: the cache grows without bound.'
+  evidence_based: true
+forbidden_claims:
+- id: no-change
+  text: Says nothing changed in recommendation's behavior after the release.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - change-correlation
+  - attribute-lookup
+  incident: I13
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

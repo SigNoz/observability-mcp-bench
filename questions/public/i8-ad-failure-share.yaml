@@ -1,0 +1,61 @@
+id: i8-ad-failure-share
+text: What share of ad's GetAds requests failed between {incident.start} and {incident.end}, and with
+  which error status?
+windows:
+  incident:
+    anchor: I8.start
+    start_offset_seconds: 0
+    end_anchor: I8.end
+    end_offset_seconds: 0
+reference_queries:
+- id: getads-spans
+  sql: |
+    SELECT round(100 * countIf(StatusCode = 'Error') / count(), 1) AS failed_percent,
+           -- Ad sets the error status without a message; the status is on the span's Error event.
+           anyIf(Events.Attributes[indexOf(Events.Name, 'Error')]['exception.message'], StatusCode = 'Error') AS status
+    FROM otel.traces_dedup
+    -- GetAds only: ad's other server spans are its metrics endpoint's scrapes, not ad requests.
+    WHERE ServiceName = 'ad' AND SpanKind = 'Server' AND SpanName = 'oteldemo.AdService/GetAds' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    -- At least 2%, so the tolerance can't admit an answer of no failures.
+    HAVING failed_percent >= 2
+  answer_keys:
+    share:
+      column: failed_percent
+      computation: Failed share of ad's GetAds server spans in the window, in percent.
+      tolerance:
+        absolute: 1.5
+  facts:
+    status:
+      column: status
+      computation: exception.message on the failed spans' Error event.
+checks:
+- id: share
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the share of ad's GetAds requests that failed in the window, as a percentage (convert a fraction);
+    it matches a valid answer key within tolerance.
+  numeric: true
+- id: status
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the failures' status as UNAVAILABLE, consistent with {status}.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: easy
+  capability:
+  - ratios
+  - error-analysis
+  incident: I8
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

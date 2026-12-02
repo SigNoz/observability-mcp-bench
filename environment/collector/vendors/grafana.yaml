@@ -1,0 +1,45 @@
+# Grafana OSS: traces to Tempo over OTLP gRPC, logs to Loki and metrics to Mimir over OTLP
+# HTTP (the exporter appends /v1/logs and /v1/metrics to each /otlp endpoint). The backends'
+# configs are in environment/grafana/. No collector-derived span metrics: Tempo's
+# metrics-generator owns that derivation.
+exporters:
+  otlp_grpc/tempo:
+    endpoint: ${env:TEMPO_OTLP_ENDPOINT}
+    tls:
+      insecure: ${env:TEMPO_OTLP_INSECURE:-false}
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch: {}
+  otlp_http/loki:
+    endpoint: ${env:LOKI_OTLP_ENDPOINT}
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch: {}
+  otlp_http/mimir:
+    endpoint: ${env:MIMIR_OTLP_ENDPOINT}
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch: {}
+service:
+  pipelines:
+    traces/grafana:
+      receivers: [forward/traces]
+      exporters: [otlp_grpc/tempo]
+    logs/grafana:
+      receivers: [forward/logs]
+      exporters: [otlp_http/loki]
+    metrics/grafana:
+      receivers: [forward/metrics]
+      exporters: [otlp_http/mimir]

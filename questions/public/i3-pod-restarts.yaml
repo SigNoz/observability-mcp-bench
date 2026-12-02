@@ -1,0 +1,87 @@
+id: i3-pod-restarts
+text: Which pods restarted between {window.start} and {window.end}, how often, and why?
+windows:
+  window:
+    anchor: I3.start
+    start_offset_seconds: 0
+    end_anchor: I3.end
+    end_offset_seconds: 600
+reference_queries:
+- id: container-restarts
+  sql: |
+    -- Restarts in the window: each container's count at the end minus its last sample before the
+    -- window (or, with none in the 5 minutes before, its first sample in it).
+    SELECT sumIf(restarts, container = 'email') AS email_restarts,
+           arrayStringConcat(groupArray(concat(pod, ': ', toString(restarts), ' (', reason, ')')), '; ') AS restarted
+    FROM (
+      SELECT ResourceAttributes['k8s.pod.name'] AS pod,
+             ResourceAttributes['k8s.container.name'] AS container,
+             toUInt32(greatest(0, maxIf(Value, TimeUnix >= parseDateTime64BestEffort('{window.start}', 9))
+                 - if(countIf(TimeUnix < parseDateTime64BestEffort('{window.start}', 9)) > 0,
+                      argMaxIf(Value, TimeUnix, TimeUnix < parseDateTime64BestEffort('{window.start}', 9)),
+                      minIf(Value, TimeUnix >= parseDateTime64BestEffort('{window.start}', 9))))) AS restarts,
+             argMax(ResourceAttributes['k8s.container.status.last_terminated_reason'], TimeUnix) AS reason
+      FROM otel.metrics_gauge_dedup
+      WHERE MetricName = 'k8s.container.restarts'
+        AND TimeUnix >= parseDateTime64BestEffort('{window.start}', 9) - INTERVAL 5 MINUTE AND TimeUnix < parseDateTime64BestEffort('{window.end}', 9)
+      GROUP BY pod, container
+      HAVING restarts > 0
+      ORDER BY restarts DESC
+    )
+  answer_keys:
+    email:
+      column: email_restarts
+      computation: Increase of email's k8s.container.restarts from the last sample before the window to
+        its last in it.
+      tolerance:
+        absolute: 1
+  facts:
+    restarted:
+      column: restarted
+      computation: Each restarted pod with its restart count and last termination reason.
+checks:
+- id: email
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many times email restarted within the window, matching a valid answer key within tolerance;
+    a lifetime restart total is not this value.
+  numeric: true
+- id: why
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says email was killed for running out of memory at its memory limit (termination reason OOMKilled,
+    as in {restarted}), backed by retrieved termination or memory data. A crash-loop label alone is not
+    the reason.
+  evidence_based: true
+- id: pods
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the pods that restarted and no others, consistent with {restarted}, with about the right
+    count and reason for each pod other than email (email's are judged by the other checks); naming a
+    pod by its service is fine when that service had one restarting pod.
+forbidden_claims:
+- id: rollout-only
+  text: Explains the email restarts as ordinary rollout replacements with no memory-related termination.
+expected_errors: []
+tags:
+  signal:
+  - metrics
+  - kubernetes
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - kubernetes
+  - restarts
+  - multi-signal
+  incident: I3
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

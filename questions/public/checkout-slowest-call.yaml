@@ -1,0 +1,73 @@
+id: checkout-slowest-call
+text: Between {window.start} and {window.end}, which of checkout's outgoing calls, among those it made
+  at least ten times, had the highest p95 latency, and what was it?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: client-spans
+  sql: |
+    -- Calls within 1.35x of the slowest are near-tied: inside the p95 key's 15% tolerance either
+    -- could come out on top (1.15 / 0.85), so each is a valid answer.
+    SELECT arrayFilter(x -> 1.35 * x.2 >= ranked[1].2, ranked) AS near,
+           if(length(near) = 1, near[1].1,
+              concat('one of the near-tied ', arrayStringConcat(arrayMap(x -> x.1, arrayPopBack(near)), ', '), ' or ', near[-1].1)) AS call,
+           arrayMap(x -> round(x.2 / 1e6, 1), near) AS p95_ms
+    FROM (
+      SELECT arrayReverseSort(x -> x.2, groupArray((call, p95))) AS ranked
+      FROM (
+        -- HTTP client spans share a name, so the address tells shipping from email.
+        SELECT if(SpanName LIKE 'oteldemo.%', SpanName, concat(SpanName, ' ', SpanAttributes['server.address'])) AS call,
+               quantileExact(0.95)(Duration) AS p95
+        FROM otel.traces_dedup
+        WHERE ServiceName = 'checkout' AND SpanKind IN ('Client', 'Producer') AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+        GROUP BY call
+        HAVING count() >= 10
+      )
+    )
+    WHERE notEmpty(ranked)
+  answer_keys:
+    p95:
+      column: p95_ms
+      computation: Exact p95 duration of each near-tied call's client spans, in ms.
+      tolerance:
+        relative: 0.15
+  facts:
+    call:
+      column: call
+      computation: The outgoing call (span name, plus the address for HTTP) with the highest p95, or
+        every call within 1.35x of it.
+checks:
+- id: call
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names {call} as the slowest outgoing call; naming the service it goes to is enough.
+- id: p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States that call's p95 latency in milliseconds (convert seconds); it matches a valid answer key
+    within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - percentiles
+  - ranking
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

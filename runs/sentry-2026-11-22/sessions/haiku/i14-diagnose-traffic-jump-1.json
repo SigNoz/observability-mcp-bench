@@ -1,0 +1,790 @@
+{
+  "id": "1d63fbe7-2088-4066-a648-4bc442d2fbce",
+  "run_id": "sentry-2026-11-22-haiku",
+  "question_id": "i14-diagnose-traffic-jump",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "i14-diagnose-traffic-jump",
+    "text": "The frontend's request volume jumped at about 2026-11-22T06:50:09Z. What's going on, and is anything broken?",
+    "windows": {
+      "incident": {
+        "start": "2026-11-22T06:50:09Z",
+        "end": "2026-11-22T07:00:09Z"
+      },
+      "before": {
+        "start": "2026-11-22T06:20:09Z",
+        "end": "2026-11-22T06:50:09Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "traffic": "SELECT countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9)) AS home_during,\n       countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:20:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9)) AS home_before,\n       round((home_during / dateDiff('second', parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9), parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9))) / greatest(home_before / 1800, 0.001)) AS ratio,\n       countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9) AND StatusCode = 'Error') AS errors,\n       round(100 * errors / greatest(countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9)), 1), 2) AS error_percent,\n       quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9)) AS p95,\n       quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:20:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9)) AS p95_before,\n       countIf(ServiceName = 'load-generator' AND SpanName = 'user_index_reload' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9)) AS reloads\nFROM otel.traces_dedup\nWHERE ServiceName IN ('frontend', 'load-generator')\n  AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:20:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9)\n-- Keyed only for a real surge of homepage requests that the load generator's reloads explain,\n-- and that the frontend served healthily (under 1% errors, p95 no worse than double).\nHAVING home_during > 5 * home_before * dateDiff('second', parseDateTime64BestEffort('2026-11-22T06:50:09Z', 9), parseDateTime64BestEffort('2026-11-22T07:00:09Z', 9)) / 1800 AND reloads > 0 AND error_percent < 1 AND p95 <= 2 * p95_before"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "68f94bd719fec6af34ed25ac125b2fd8dec27f00dd5d4548ef2419ca0829c76f",
+  "tool_list": [
+    "Read",
+    "ToolSearch",
+    "mcp__sentry__find_alert_rules",
+    "mcp__sentry__find_dashboards",
+    "mcp__sentry__find_dropped_events",
+    "mcp__sentry__find_metric_monitors",
+    "mcp__sentry__find_monitors",
+    "mcp__sentry__find_related_issues",
+    "mcp__sentry__find_releases",
+    "mcp__sentry__find_teams",
+    "mcp__sentry__find_uptime_monitors",
+    "mcp__sentry__get_agent_conversation_details",
+    "mcp__sentry__get_alert_options",
+    "mcp__sentry__get_alert_rule",
+    "mcp__sentry__get_dashboard_details",
+    "mcp__sentry__get_doc",
+    "mcp__sentry__get_event_attachment",
+    "mcp__sentry__get_event_stacktrace",
+    "mcp__sentry__get_issue_activity",
+    "mcp__sentry__get_issue_breadcrumbs",
+    "mcp__sentry__get_issue_details",
+    "mcp__sentry__get_issue_tag_values",
+    "mcp__sentry__get_issue_user_reports",
+    "mcp__sentry__get_latest_base_snapshot",
+    "mcp__sentry__get_metric_monitor_details",
+    "mcp__sentry__get_monitor_details",
+    "mcp__sentry__get_profile",
+    "mcp__sentry__get_profile_details",
+    "mcp__sentry__get_release_details",
+    "mcp__sentry__get_replay_details",
+    "mcp__sentry__get_sentry_mcp_info",
+    "mcp__sentry__get_sentry_resource",
+    "mcp__sentry__get_snapshot",
+    "mcp__sentry__get_snapshot_image",
+    "mcp__sentry__get_span_details",
+    "mcp__sentry__get_trace_details",
+    "mcp__sentry__get_uptime_monitor_details",
+    "mcp__sentry__search_agent_conversations",
+    "mcp__sentry__search_docs",
+    "mcp__sentry__search_errors",
+    "mcp__sentry__search_issue_events",
+    "mcp__sentry__search_issues",
+    "mcp__sentry__search_logs",
+    "mcp__sentry__search_metrics",
+    "mcp__sentry__search_profiles",
+    "mcp__sentry__search_replays",
+    "mcp__sentry__search_traces",
+    "mcp__sentry__whoami"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x9rfpqmv/workspace",
+    "session_id": "1d63fbe7-2088-4066-a648-4bc442d2fbce",
+    "tools": [
+      "Read",
+      "ToolSearch",
+      "mcp__sentry__find_alert_rules",
+      "mcp__sentry__find_dashboards",
+      "mcp__sentry__find_dropped_events",
+      "mcp__sentry__find_metric_monitors",
+      "mcp__sentry__find_monitors",
+      "mcp__sentry__find_related_issues",
+      "mcp__sentry__find_releases",
+      "mcp__sentry__find_teams",
+      "mcp__sentry__find_uptime_monitors",
+      "mcp__sentry__get_agent_conversation_details",
+      "mcp__sentry__get_alert_options",
+      "mcp__sentry__get_alert_rule",
+      "mcp__sentry__get_dashboard_details",
+      "mcp__sentry__get_doc",
+      "mcp__sentry__get_event_attachment",
+      "mcp__sentry__get_event_stacktrace",
+      "mcp__sentry__get_issue_activity",
+      "mcp__sentry__get_issue_breadcrumbs",
+      "mcp__sentry__get_issue_details",
+      "mcp__sentry__get_issue_tag_values",
+      "mcp__sentry__get_issue_user_reports",
+      "mcp__sentry__get_latest_base_snapshot",
+      "mcp__sentry__get_metric_monitor_details",
+      "mcp__sentry__get_monitor_details",
+      "mcp__sentry__get_profile",
+      "mcp__sentry__get_profile_details",
+      "mcp__sentry__get_release_details",
+      "mcp__sentry__get_replay_details",
+      "mcp__sentry__get_sentry_mcp_info",
+      "mcp__sentry__get_sentry_resource",
+      "mcp__sentry__get_snapshot",
+      "mcp__sentry__get_snapshot_image",
+      "mcp__sentry__get_span_details",
+      "mcp__sentry__get_trace_details",
+      "mcp__sentry__get_uptime_monitor_details",
+      "mcp__sentry__search_agent_conversations",
+      "mcp__sentry__search_docs",
+      "mcp__sentry__search_errors",
+      "mcp__sentry__search_issue_events",
+      "mcp__sentry__search_issues",
+      "mcp__sentry__search_logs",
+      "mcp__sentry__search_metrics",
+      "mcp__sentry__search_profiles",
+      "mcp__sentry__search_replays",
+      "mcp__sentry__search_traces",
+      "mcp__sentry__whoami"
+    ],
+    "mcp_servers": [
+      {
+        "name": "sentry",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "1494e0bb-e59e-4442-979f-f8d9158cea71",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x9rfpqmv/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x9rfpqmv/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/31235.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x9rfpqmv/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__sentry__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x9rfpqmv/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "1d63fbe7-2088-4066-a648-4bc442d2fbce",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x9rfpqmv/.claude/projects",
+    "--disallowedTools",
+    "mcp__sentry__onboarding_status_update,mcp__sentry__submit_feedback_to_sentry_team,mcp__sentry__add_issue_note,mcp__sentry__add_team_to_project,mcp__sentry__analyze_issue_with_seer,mcp__sentry__create_alert_rule,mcp__sentry__create_dsn,mcp__sentry__create_metric_monitor,mcp__sentry__create_monitor,mcp__sentry__create_team,mcp__sentry__create_uptime_monitor,mcp__sentry__delete_alert_rule,mcp__sentry__delete_metric_monitor,mcp__sentry__delete_monitor_environment,mcp__sentry__delete_uptime_monitor,mcp__sentry__link_issue,mcp__sentry__remove_team_from_project,mcp__sentry__unlink_issue,mcp__sentry__update_alert_rule,mcp__sentry__update_dsn,mcp__sentry__update_issue,mcp__sentry__update_metric_monitor,mcp__sentry__update_project,mcp__sentry__update_uptime_monitor"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_017hUMxby5VKYC4wDtnc9dyJ",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__sentry__whoami,mcp__sentry__search_issues,mcp__sentry__search_metrics,mcp__sentry__search_logs,mcp__sentry__find_releases,mcp__sentry__search_errors,mcp__sentry__find_related_issues",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__whoami"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_issues"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_logs"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__find_releases"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_errors"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__find_related_issues"
+        }
+      ],
+      "result_size_bytes": 466,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__whoami\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_issues\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_logs\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__find_releases\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_errors\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__find_related_issues\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:13.928000Z",
+      "ended_at": "2026-11-22T12:14:13.941000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HN76TLx6MVeLATXBQkAahd",
+      "name": "mcp__sentry__whoami",
+      "arguments": {},
+      "raw_result": "{\"user\":{\"id\":\"0000000\",\"name\":\"User\",\"email\":\"user@example.com\"},\"sessionConstraints\":{\"organizationSlug\":\"example-org\",\"projectSlug\":\"otel-prod\"}}",
+      "result_size_bytes": 150,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"user\":{\"id\":\"0000000\",\"name\":\"User\",\"email\":\"user@example.com\"},\"sessionConstraints\":{\"organizationSlug\":\"example-org\",\"projectSlug\":\"otel-prod\"}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:15.269000Z",
+      "ended_at": "2026-11-22T12:14:15.711000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019v1M5LeRxU3w4r3vZRv1xf",
+      "name": "mcp__sentry__search_metrics",
+      "arguments": {
+        "query": "frontend request volume over time, grouped by hour",
+        "period": "12h",
+        "fields": [
+          "count()"
+        ],
+        "limit": 50,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID count() — Invalid number of arguments for count, was expecting 1 arguments\n\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID message — Unknown attribute\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 503,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID count() — Invalid number of arguments for count, was expecting 1 arguments\n\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID message — Unknown attribute\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:15.761000Z",
+      "ended_at": "2026-11-22T12:14:17.114000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GEEHDzdKPYvMWfFthePyFm",
+      "name": "mcp__sentry__search_issues",
+      "arguments": {
+        "query": "firstSeen:>2026-11-22T06:00:00Z",
+        "period": "24h",
+        "sort": "new",
+        "limit": 25,
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"firstSeen:>2026-11-22T06:00:00Z\",\"explanation\":null,\"executedSearch\":{\"query\":\"firstSeen:>2026-11-22T06:00:00Z\",\"sort\":\"new\",\"period\":\"24h\",\"projectSlugOrId\":\"otel-prod\"},\"url\":\"https://example-org.sentry.io/issues/?project=otel-prod&query=firstSeen%3A%3E2026-11-22T06%3A00%3A00Z\",\"presentationHint\":\"Cards work well for these issues, with status, assignee, and issue ID links visible. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"issues\":[{\"shortId\":\"OTEL-PROD-4\",\"title\":\"Slow DB Query\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\",\"status\":\"unresolved\",\"substatus\":\"new\",\"issueCategory\":\"db_query\",\"occurrences\":11,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T09:19:31Z\",\"lastSeen\":\"2026-11-22T09:20:11Z\",\"culprit\":\"oteldemo.ProductCatalogService/GetProduct\",\"seerActionability\":null,\"projectSlug\":\"otel-prod\"},{\"shortId\":\"OTEL-PROD-3\",\"title\":\"Product catalog latency high\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-3\",\"status\":\"resolved\",\"substatus\":null,\"issueCategory\":\"metric\",\"occurrences\":1,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T09:16:15Z\",\"lastSeen\":\"2026-11-22T09:16:15Z\",\"culprit\":null,\"seerActionability\":null,\"projectSlug\":\"otel-prod\"},{\"shortId\":\"OTEL-PROD-2\",\"title\":\"Checkout error rate high\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-2\",\"status\":\"resolved\",\"substatus\":null,\"issueCategory\":\"metric\",\"occurrences\":3,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T08:49:11Z\",\"lastSeen\":\"2026-11-22T10:34:20Z\",\"culprit\":null,\"seerActionability\":null,\"projectSlug\":\"otel-prod\"},{\"shortId\":\"OTEL-PROD-1\",\"title\":\"Cart error rate high\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-1\",\"status\":\"resolved\",\"substatus\":null,\"issueCategory\":\"metric\",\"occurrences\":1,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T08:25:18Z\",\"lastSeen\":\"2026-11-22T08:25:18Z\",\"culprit\":null,\"seerActionability\":null,\"projectSlug\":\"otel-prod\"}],\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"issue\",\"resourceId\":\"OTEL-PROD-4\"},\"reason\":\"Inspect the first matching issue.\"}]}",
+      "result_size_bytes": 2354,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"firstSeen:>2026-11-22T06:00:00Z\",\"explanation\":null,\"executedSearch\":{\"query\":\"firstSeen:>2026-11-22T06:00:00Z\",\"sort\":\"new\",\"period\":\"24h\",\"projectSlugOrId\":\"otel-prod\"},\"url\":\"https://example-org.sentry.io/issues/?project=otel-prod&query=firstSeen%3A%3E2026-11-22T06%3A00%3A00Z\",\"presentationHint\":\"Cards work well for these issues, with status, assignee, and issue ID links visible. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"issues\":[{\"shortId\":\"OTEL-PROD-4\",\"title\":\"Slow DB Query\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\",\"status\":\"unresolved\",\"substatus\":\"new\",\"issueCategory\":\"db_query\",\"occurrences\":11,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T09:19:31Z\",\"lastSeen\":\"2026-11-22T09:20:11Z\",\"culprit\":\"oteldemo.ProductCatalogService/GetProduct\",\"seerActionability\":null,\"projectSlug\":\"otel-prod\"},{\"shortId\":\"OTEL-PROD-3\",\"title\":\"Product catalog latency high\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-3\",\"status\":\"resolved\",\"substatus\":null,\"issueCategory\":\"metric\",\"occurrences\":1,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T09:16:15Z\",\"lastSeen\":\"2026-11-22T09:16:15Z\",\"culprit\":null,\"seerActionability\":null,\"projectSlug\":\"otel-prod\"},{\"shortId\":\"OTEL-PROD-2\",\"title\":\"Checkout error rate high\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-2\",\"status\":\"resolved\",\"substatus\":null,\"issueCategory\":\"metric\",\"occurrences\":3,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T08:49:11Z\",\"lastSeen\":\"2026-11-22T10:34:20Z\",\"culprit\":null,\"seerActionability\":null,\"projectSlug\":\"otel-prod\"},{\"shortId\":\"OTEL-PROD-1\",\"title\":\"Cart error rate high\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-1\",\"status\":\"resolved\",\"substatus\":null,\"issueCategory\":\"metric\",\"occurrences\":1,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T08:25:18Z\",\"lastSeen\":\"2026-11-22T08:25:18Z\",\"culprit\":null,\"seerActionability\":null,\"projectSlug\":\"otel-prod\"}],\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"issue\",\"resourceId\":\"OTEL-PROD-4\"},\"reason\":\"Inspect the first matching issue.\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T12:14:16.247000Z",
+      "ended_at": "2026-11-22T12:14:17.842000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019HkXuf43spV6ZXdTp395Ap",
+      "name": "mcp__sentry__find_releases",
+      "arguments": {},
+      "raw_result": "{\"releases\":[],\"hasMore\":false}",
+      "result_size_bytes": 31,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"releases\":[],\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:16.257000Z",
+      "ended_at": "2026-11-22T12:14:16.700000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012v5qPTgi4fBJK83R53qcwP",
+      "name": "mcp__sentry__search_metrics",
+      "arguments": {
+        "query": "frontend requests",
+        "period": "12h",
+        "limit": 20,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID message — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 313,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID message — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:19.604000Z",
+      "ended_at": "2026-11-22T12:14:21.542000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HEDqy3ibPQffv7QdUtPZkh",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "service:frontend",
+        "period": "12h",
+        "limit": 20,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID service — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"query\":{\"description\":\"What to find, in natural language or Sentry search syntax. Put environment, release, and other filters here.\",\"type\":\"string\"},\"fields\":{\"description\":\"Columns to return; omit unless you need exact columns. Include aggregates such as count() or avg() for statistics.\",\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"string\"}},{\"type\":\"null\"}]},\"sort\":{\"description\":\"Sort field, - prefix for descending, such as -count() for aggregates. Omit unless you need a specific order.\",\"type\":[\"string\",\"null\"]},\"period\":{\"type\":\"string\",\"pattern\":\"^\\\\d+[mhdw]$\",\"description\":\"Relative time window, e.g. `30m`, `24h`, `7d`, `90d`.\"},\"regionUrl\":{\"default\":null,\"anyOf\":[{\"type\":\"string\",\"description\":\"The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry.\"},{\"type\":\"null\"}]},\"limit\":{\"default\":10,\"description\":\"Maximum number of results to return.\",\"type\":\"number\",\"minimum\":1,\"maximum\":100},\"includeExplanation\":{\"default\":false,\"description\":\"Explain how the query was translated or repaired.\",\"type\":\"boolean\"},\"fresh\":{\"description\":\"Bypass cached reads.\",\"type\":\"boolean\"}},\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__sentry__search_traces\" to load the tool, then call it again.",
+      "result_size_bytes": 1915,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID service — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"query\":{\"description\":\"What to find, in natural language or Sentry search syntax. Put environment, release, and other filters here.\",\"type\":\"string\"},\"fields\":{\"description\":\"Columns to return; omit unless you need exact columns. Include aggregates such as count() or avg() for statistics.\",\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"string\"}},{\"type\":\"null\"}]},\"sort\":{\"description\":\"Sort field, - prefix for descending, such as -count() for aggregates. Omit unless you need a specific order.\",\"type\":[\"string\",\"null\"]},\"period\":{\"type\":\"string\",\"pattern\":\"^\\\\d+[mhdw]$\",\"description\":\"Relative time window, e.g. `30m`, `24h`, `7d`, `90d`.\"},\"regionUrl\":{\"default\":null,\"anyOf\":[{\"type\":\"string\",\"description\":\"The organization's region URL from `find_organizations`, e.g. `https://us.sentry.io`. Omit for self-hosted Sentry.\"},{\"type\":\"null\"}]},\"limit\":{\"default\":10,\"description\":\"Maximum number of results to return.\",\"type\":\"number\",\"minimum\":1,\"maximum\":100},\"includeExplanation\":{\"default\":false,\"description\":\"Explain how the query was translated or repaired.\",\"type\":\"boolean\"},\"fresh\":{\"description\":\"Bypass cached reads.\",\"type\":\"boolean\"}},\"$schema\":\"https://json-schema.org/draft/2020-12/schema\"}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__sentry__search_traces\" to load the tool, then call it again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:19.951000Z",
+      "ended_at": "2026-11-22T12:14:21.142000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01QGda3bGG4rqFLWMQ2eor6V",
+      "name": "mcp__sentry__search_issues",
+      "arguments": {
+        "query": "is:unresolved",
+        "period": "24h",
+        "sort": "freq",
+        "limit": 15
+      },
+      "raw_result": "{\"query\":\"is:unresolved\",\"explanation\":null,\"executedSearch\":{\"query\":\"is:unresolved\",\"sort\":\"freq\",\"period\":\"24h\",\"projectSlugOrId\":\"otel-prod\"},\"url\":\"https://example-org.sentry.io/issues/?project=otel-prod&query=is%3Aunresolved\",\"presentationHint\":\"Cards work well for these issues, with status, assignee, and issue ID links visible. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"issues\":[{\"shortId\":\"OTEL-PROD-4\",\"title\":\"Slow DB Query\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\",\"status\":\"unresolved\",\"substatus\":\"new\",\"issueCategory\":\"db_query\",\"occurrences\":11,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T09:19:31Z\",\"lastSeen\":\"2026-11-22T09:20:11Z\",\"culprit\":\"oteldemo.ProductCatalogService/GetProduct\",\"seerActionability\":null,\"projectSlug\":\"otel-prod\"}],\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"issue\",\"resourceId\":\"OTEL-PROD-4\"},\"reason\":\"Inspect the first matching issue.\"}]}",
+      "result_size_bytes": 1098,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"is:unresolved\",\"explanation\":null,\"executedSearch\":{\"query\":\"is:unresolved\",\"sort\":\"freq\",\"period\":\"24h\",\"projectSlugOrId\":\"otel-prod\"},\"url\":\"https://example-org.sentry.io/issues/?project=otel-prod&query=is%3Aunresolved\",\"presentationHint\":\"Cards work well for these issues, with status, assignee, and issue ID links visible. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"issues\":[{\"shortId\":\"OTEL-PROD-4\",\"title\":\"Slow DB Query\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\",\"status\":\"unresolved\",\"substatus\":\"new\",\"issueCategory\":\"db_query\",\"occurrences\":11,\"usersImpacted\":0,\"assignedTo\":null,\"assigneeEmail\":null,\"reporter\":null,\"firstSeen\":\"2026-11-22T09:19:31Z\",\"lastSeen\":\"2026-11-22T09:20:11Z\",\"culprit\":\"oteldemo.ProductCatalogService/GetProduct\",\"seerActionability\":null,\"projectSlug\":\"otel-prod\"}],\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"issue\",\"resourceId\":\"OTEL-PROD-4\"},\"reason\":\"Inspect the first matching issue.\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:20.262000Z",
+      "ended_at": "2026-11-22T12:14:21.803000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_015m5BgUfi5RQuYe5yBUhpFo",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "span.op:http.server",
+        "fields": [
+          "count()",
+          "transaction"
+        ],
+        "period": "12h",
+        "limit": 20,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 299,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:23.910000Z",
+      "ended_at": "2026-11-22T12:14:25.193000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GjpxdFLDME82WUBUvCJenG",
+      "name": "mcp__sentry__search_logs",
+      "arguments": {
+        "query": "severity:error OR severity:warn",
+        "period": "12h",
+        "limit": 30,
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"severity:error OR severity:warn\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"logs\",\"query\":\"severity:error OR severity:warn\",\"fields\":[\"timestamp\",\"project\",\"message\",\"severity\",\"trace\"],\"sort\":\"-timestamp\",\"timeRange\":{\"statsPeriod\":\"12h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/logs/?logsQuery=severity%3Aerror+OR+severity%3Awarn&project=0000000000000000&logsFields=timestamp&logsFields=project&logsFields=message&logsFields=severity&logsFields=trace&mode=samples&logsSortBys=-timestamp&statsPeriod=12h\",\"presentationHint\":\"Console-style formatting works well for these logs, with timestamps preserved. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"samples\",\"results\":[{\"values\":{\"timestamp\":\"2026-11-22T11:13:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Connection failed (dial tcp 10.96.156.172:4320: connect: connection refused), will retry.\",\"severity\":\"error\",\"trace\":\"d63793c76aca4355961c31abcac56d85\",\"id\":\"01a202f662d2735492f92fde4f53fb82\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202f662d2735492f92fde4f53fb82\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/d63793c76aca4355961c31abcac56d85\"}},{\"values\":{\"timestamp\":\"2026-11-22T11:13:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Unexpected error while receiving: websocket: close 1006 (abnormal closure): unexpected EOF\",\"severity\":\"error\",\"trace\":\"952863dac6aa435a8f8d79f5011613d3\",\"id\":\"01a202f662c57b88800bda4d38eff603\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202f662c57b88800bda4d38eff603\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/952863dac6aa435a8f8d79f5011613d3\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:40:05+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"a8e55e98dca5ab53ae7c2babe0920769\",\"id\":\"01a202d77ab37b2ba273d91ddec08676\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d77ab37b2ba273d91ddec08676\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/a8e55e98dca5ab53ae7c2babe0920769\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:50+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"39587b8f846a9f32b0bbcef440ad02fb\",\"id\":\"01a202d73d8e70a29e49437c6f0106a5\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d73d8e70a29e49437c6f0106a5\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/39587b8f846a9f32b0bbcef440ad02fb\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:43+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"4446e681c7cae5904bf7a0d028056652\",\"id\":\"01a202d72344794da6d7d51766efbf89\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d72344794da6d7d51766efbf89\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/4446e681c7cae5904bf7a0d028056652\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:40+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"612d8ce1355175da321a6e4b7f950bea\",\"id\":\"01a202d717247f8baf2c00b15227664e\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d717247f8baf2c00b15227664e\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/612d8ce1355175da321a6e4b7f950bea\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:28+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"7914d0b728c11f4ae172e3fc51500b42\",\"id\":\"01a202d6e9ca77d3b357109a22267602\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d6e9ca77d3b357109a22267602\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7914d0b728c11f4ae172e3fc51500b42\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:27+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"7c8bdf7545f28d0961befe724d7e04f0\",\"id\":\"01a202d6e3387667927d48f8b5abf956\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d6e3387667927d48f8b5abf956\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7c8bdf7545f28d0961befe724d7e04f0\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:44+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"f0c3a3afebcf21b4689f800f18b29f9b\",\"id\":\"01a202d63d24705e84382f61b025ab81\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d63d24705e84382f61b025ab81\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/f0c3a3afebcf21b4689f800f18b29f9b\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:14+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"3d63498c09e5a0f1c26b0ae35dc541bd\",\"id\":\"01a202d5c8067b149ae1bdac4eacd2c5\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d5c8067b149ae1bdac4eacd2c5\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/3d63498c09e5a0f1c26b0ae35dc541bd\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:07+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"298fb59e9d08230fd6f01e1e9dc4f263\",\"id\":\"01a202d5ab3a7de1b18dabdec20218e9\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d5ab3a7de1b18dabdec20218e9\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/298fb59e9d08230fd6f01e1e9dc4f263\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:00+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"62ac36d8abd2c8861d35e3580f3e0aa0\",\"id\":\"01a202d592e271768fa20159fa7cb949\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d592e271768fa20159fa7cb949\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/62ac36d8abd2c8861d35e3580f3e0aa0\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:37:08+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"58caa9fe0d8f66a053dde9a0230e8f7b\",\"id\":\"01a202d4c65b72fe9b34571977a92f97\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d4c65b72fe9b34571977a92f97\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/58caa9fe0d8f66a053dde9a0230e8f7b\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:35:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"d6a5c7c2a8ad577d2aa96896a7b17c61\",\"id\":\"01a202d3979c772687851447113cb46d\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d3979c772687851447113cb46d\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/d6a5c7c2a8ad577d2aa96896a7b17c61\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:35:27+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"202902faaa1fe3fa28e9eb425a3f8b13\",\"id\":\"01a202d33c7079c9a191e90eb6bc3faa\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d33c7079c9a191e90eb6bc3faa\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/202902faaa1fe3fa28e9eb425a3f8b13\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:50+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"29aa7b6a294da13ffe1ee9e4e49fa18b\",\"id\":\"01a202d2ab69753dbc2db38f0d43eac0\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d2ab69753dbc2db38f0d43eac0\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/29aa7b6a294da13ffe1ee9e4e49fa18b\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:47+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"26e05f2b52d94726670bb67d8cc86fc6\",\"id\":\"01a202d29f697e5886c42caf209eb542\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d29f697e5886c42caf209eb542\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/26e05f2b52d94726670bb67d8cc86fc6\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:22+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"b6c79fd4fb7457c1d14f0d63fe8a664f\",\"id\":\"01a202d23de87d8b975146444935d2df\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d23de87d8b975146444935d2df\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/b6c79fd4fb7457c1d14f0d63fe8a664f\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:18+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"3a54d5e11b6a2617f1ba1fbf2c7ebe60\",\"id\":\"01a202d22df6736487c8bb6fe66dddfb\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d22df6736487c8bb6fe66dddfb\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/3a54d5e11b6a2617f1ba1fbf2c7ebe60\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:02+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"4d6c24e7756469146e635748a4cf56d7\",\"id\":\"01a202d1f0ff7924bf0a713dc0290db9\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1f0ff7924bf0a713dc0290db9\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/4d6c24e7756469146e635748a4cf56d7\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:59+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"108d143322ede9fc15ac85572ce1c375\",\"id\":\"01a202d1e47577ac94d3f9d3aae70990\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1e47577ac94d3f9d3aae70990\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/108d143322ede9fc15ac85572ce1c375\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"c0e5e99b86786d397d8e303c32176bf1\",\"id\":\"01a202d1c40476e3a10b927b0af20780\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1c40476e3a10b927b0af20780\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/c0e5e99b86786d397d8e303c32176bf1\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:46+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"b129edbcc301631e05f1a02058710ea7\",\"id\":\"01a202d1b1967e32b419511cd38e5b5a\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1b1967e32b419511cd38e5b5a\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/b129edbcc301631e05f1a02058710ea7\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:39+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"2da776c28d3610f27cb8379603656236\",\"id\":\"01a202d193db7994b8f26354f1593144\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d193db7994b8f26354f1593144\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/2da776c28d3610f27cb8379603656236\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:04+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"fae154b3cc1e69d446ede2671c2c576d\",\"id\":\"01a202d10df27e2db2f37be4c5c6fe93\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d10df27e2db2f37be4c5c6fe93\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/fae154b3cc1e69d446ede2671c2c576d\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:32:49+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"752d0c1b357baf98bd9f79787e9775b2\",\"id\":\"01a202d0d08577c4b8bbd4eeedf6c05a\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d0d08577c4b8bbd4eeedf6c05a\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/752d0c1b357baf98bd9f79787e9775b2\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:32:35+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"41c47facb8aef87671037377b76ac9f7\",\"id\":\"01a202d09b0d7e6b9232df1ccefdffa6\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d09b0d7e6b9232df1ccefdffa6\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/41c47facb8aef87671037377b76ac9f7\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:32:02+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"c426711ecc39243e95913f3feadc7ad6\",\"id\":\"01a202d01b2a76caa4aa4210e0afc828\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d01b2a76caa4aa4210e0afc828\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/c426711ecc39243e95913f3feadc7ad6\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:31:58+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"9781256a1e798326a50d9eaf0c337153\",\"id\":\"01a202d00b0e7c9e8b82957d90d430c2\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d00b0e7c9e8b82957d90d430c2\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/9781256a1e798326a50d9eaf0c337153\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:31:57+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"46d59e7ac6db341921e11028da612813\",\"id\":\"01a202d007317afc86ccc4f9182c6170\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d007317afc86ccc4f9182c6170\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/46d59e7ac6db341921e11028da612813\"}}],\"timeSeries\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"trace\",\"resourceId\":\"d63793c76aca4355961c31abcac56d85\"},\"reason\":\"Inspect the trace for the first matching log.\"}]}",
+      "result_size_bytes": 13982,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"severity:error OR severity:warn\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"logs\",\"query\":\"severity:error OR severity:warn\",\"fields\":[\"timestamp\",\"project\",\"message\",\"severity\",\"trace\"],\"sort\":\"-timestamp\",\"timeRange\":{\"statsPeriod\":\"12h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/logs/?logsQuery=severity%3Aerror+OR+severity%3Awarn&project=0000000000000000&logsFields=timestamp&logsFields=project&logsFields=message&logsFields=severity&logsFields=trace&mode=samples&logsSortBys=-timestamp&statsPeriod=12h\",\"presentationHint\":\"Console-style formatting works well for these logs, with timestamps preserved. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"samples\",\"results\":[{\"values\":{\"timestamp\":\"2026-11-22T11:13:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Connection failed (dial tcp 10.96.156.172:4320: connect: connection refused), will retry.\",\"severity\":\"error\",\"trace\":\"d63793c76aca4355961c31abcac56d85\",\"id\":\"01a202f662d2735492f92fde4f53fb82\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202f662d2735492f92fde4f53fb82\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/d63793c76aca4355961c31abcac56d85\"}},{\"values\":{\"timestamp\":\"2026-11-22T11:13:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Unexpected error while receiving: websocket: close 1006 (abnormal closure): unexpected EOF\",\"severity\":\"error\",\"trace\":\"952863dac6aa435a8f8d79f5011613d3\",\"id\":\"01a202f662c57b88800bda4d38eff603\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202f662c57b88800bda4d38eff603\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/952863dac6aa435a8f8d79f5011613d3\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:40:05+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"a8e55e98dca5ab53ae7c2babe0920769\",\"id\":\"01a202d77ab37b2ba273d91ddec08676\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d77ab37b2ba273d91ddec08676\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/a8e55e98dca5ab53ae7c2babe0920769\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:50+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"39587b8f846a9f32b0bbcef440ad02fb\",\"id\":\"01a202d73d8e70a29e49437c6f0106a5\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d73d8e70a29e49437c6f0106a5\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/39587b8f846a9f32b0bbcef440ad02fb\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:43+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"4446e681c7cae5904bf7a0d028056652\",\"id\":\"01a202d72344794da6d7d51766efbf89\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d72344794da6d7d51766efbf89\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/4446e681c7cae5904bf7a0d028056652\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:40+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"612d8ce1355175da321a6e4b7f950bea\",\"id\":\"01a202d717247f8baf2c00b15227664e\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d717247f8baf2c00b15227664e\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/612d8ce1355175da321a6e4b7f950bea\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:28+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"7914d0b728c11f4ae172e3fc51500b42\",\"id\":\"01a202d6e9ca77d3b357109a22267602\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d6e9ca77d3b357109a22267602\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7914d0b728c11f4ae172e3fc51500b42\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:39:27+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"7c8bdf7545f28d0961befe724d7e04f0\",\"id\":\"01a202d6e3387667927d48f8b5abf956\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d6e3387667927d48f8b5abf956\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7c8bdf7545f28d0961befe724d7e04f0\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:44+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"f0c3a3afebcf21b4689f800f18b29f9b\",\"id\":\"01a202d63d24705e84382f61b025ab81\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d63d24705e84382f61b025ab81\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/f0c3a3afebcf21b4689f800f18b29f9b\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:14+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"3d63498c09e5a0f1c26b0ae35dc541bd\",\"id\":\"01a202d5c8067b149ae1bdac4eacd2c5\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d5c8067b149ae1bdac4eacd2c5\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/3d63498c09e5a0f1c26b0ae35dc541bd\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:07+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"298fb59e9d08230fd6f01e1e9dc4f263\",\"id\":\"01a202d5ab3a7de1b18dabdec20218e9\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d5ab3a7de1b18dabdec20218e9\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/298fb59e9d08230fd6f01e1e9dc4f263\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:38:00+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"62ac36d8abd2c8861d35e3580f3e0aa0\",\"id\":\"01a202d592e271768fa20159fa7cb949\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d592e271768fa20159fa7cb949\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/62ac36d8abd2c8861d35e3580f3e0aa0\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:37:08+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"58caa9fe0d8f66a053dde9a0230e8f7b\",\"id\":\"01a202d4c65b72fe9b34571977a92f97\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d4c65b72fe9b34571977a92f97\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/58caa9fe0d8f66a053dde9a0230e8f7b\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:35:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"d6a5c7c2a8ad577d2aa96896a7b17c61\",\"id\":\"01a202d3979c772687851447113cb46d\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d3979c772687851447113cb46d\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/d6a5c7c2a8ad577d2aa96896a7b17c61\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:35:27+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"202902faaa1fe3fa28e9eb425a3f8b13\",\"id\":\"01a202d33c7079c9a191e90eb6bc3faa\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d33c7079c9a191e90eb6bc3faa\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/202902faaa1fe3fa28e9eb425a3f8b13\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:50+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"29aa7b6a294da13ffe1ee9e4e49fa18b\",\"id\":\"01a202d2ab69753dbc2db38f0d43eac0\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d2ab69753dbc2db38f0d43eac0\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/29aa7b6a294da13ffe1ee9e4e49fa18b\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:47+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"26e05f2b52d94726670bb67d8cc86fc6\",\"id\":\"01a202d29f697e5886c42caf209eb542\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d29f697e5886c42caf209eb542\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/26e05f2b52d94726670bb67d8cc86fc6\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:22+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"b6c79fd4fb7457c1d14f0d63fe8a664f\",\"id\":\"01a202d23de87d8b975146444935d2df\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d23de87d8b975146444935d2df\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/b6c79fd4fb7457c1d14f0d63fe8a664f\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:18+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"3a54d5e11b6a2617f1ba1fbf2c7ebe60\",\"id\":\"01a202d22df6736487c8bb6fe66dddfb\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d22df6736487c8bb6fe66dddfb\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/3a54d5e11b6a2617f1ba1fbf2c7ebe60\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:34:02+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"4d6c24e7756469146e635748a4cf56d7\",\"id\":\"01a202d1f0ff7924bf0a713dc0290db9\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1f0ff7924bf0a713dc0290db9\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/4d6c24e7756469146e635748a4cf56d7\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:59+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"108d143322ede9fc15ac85572ce1c375\",\"id\":\"01a202d1e47577ac94d3f9d3aae70990\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1e47577ac94d3f9d3aae70990\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/108d143322ede9fc15ac85572ce1c375\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:51+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"c0e5e99b86786d397d8e303c32176bf1\",\"id\":\"01a202d1c40476e3a10b927b0af20780\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1c40476e3a10b927b0af20780\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/c0e5e99b86786d397d8e303c32176bf1\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:46+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"b129edbcc301631e05f1a02058710ea7\",\"id\":\"01a202d1b1967e32b419511cd38e5b5a\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d1b1967e32b419511cd38e5b5a\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/b129edbcc301631e05f1a02058710ea7\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:39+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"2da776c28d3610f27cb8379603656236\",\"id\":\"01a202d193db7994b8f26354f1593144\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d193db7994b8f26354f1593144\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/2da776c28d3610f27cb8379603656236\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:33:04+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"fae154b3cc1e69d446ede2671c2c576d\",\"id\":\"01a202d10df27e2db2f37be4c5c6fe93\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d10df27e2db2f37be4c5c6fe93\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/fae154b3cc1e69d446ede2671c2c576d\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:32:49+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"752d0c1b357baf98bd9f79787e9775b2\",\"id\":\"01a202d0d08577c4b8bbd4eeedf6c05a\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d0d08577c4b8bbd4eeedf6c05a\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/752d0c1b357baf98bd9f79787e9775b2\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:32:35+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"41c47facb8aef87671037377b76ac9f7\",\"id\":\"01a202d09b0d7e6b9232df1ccefdffa6\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d09b0d7e6b9232df1ccefdffa6\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/41c47facb8aef87671037377b76ac9f7\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:32:02+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"c426711ecc39243e95913f3feadc7ad6\",\"id\":\"01a202d01b2a76caa4aa4210e0afc828\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d01b2a76caa4aa4210e0afc828\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/c426711ecc39243e95913f3feadc7ad6\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:31:58+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"9781256a1e798326a50d9eaf0c337153\",\"id\":\"01a202d00b0e7c9e8b82957d90d430c2\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d00b0e7c9e8b82957d90d430c2\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/9781256a1e798326a50d9eaf0c337153\"}},{\"values\":{\"timestamp\":\"2026-11-22T10:31:57+00:00\",\"project\":\"otel-prod\",\"message\":\"Checkout failed to place order\",\"severity\":\"error\",\"trace\":\"46d59e7ac6db341921e11028da612813\",\"id\":\"01a202d007317afc86ccc4f9182c6170\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a202d007317afc86ccc4f9182c6170\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/46d59e7ac6db341921e11028da612813\"}}],\"timeSeries\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"trace\",\"resourceId\":\"d63793c76aca4355961c31abcac56d85\"},\"reason\":\"Inspect the trace for the first matching log.\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T12:14:24.306000Z",
+      "ended_at": "2026-11-22T12:14:26.363000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_017GkBkKBc5wN7mNb29meG8D",
+      "name": "mcp__sentry__search_metrics",
+      "arguments": {
+        "query": "environment:production",
+        "period": "12h",
+        "fields": [
+          "count()"
+        ],
+        "limit": 20,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID count() — Invalid number of arguments for count, was expecting 1 arguments\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 405,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID count() — Invalid number of arguments for count, was expecting 1 arguments\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:24.659000Z",
+      "ended_at": "2026-11-22T12:14:26.567000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019uwzQUsJKRk6jtdeoouZ31",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__sentry__get_sentry_resource,mcp__sentry__get_issue_details,mcp__sentry__search_traces",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__get_sentry_resource"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__get_issue_details"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_traces"
+        }
+      ],
+      "result_size_bytes": 210,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__get_sentry_resource\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__get_issue_details\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_traces\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:29.775000Z",
+      "ended_at": "2026-11-22T12:14:29.779000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01ABdwyC9BPkuQ45cs26mvd6",
+      "name": "mcp__sentry__search_logs",
+      "arguments": {
+        "query": "level:info",
+        "period": "12h",
+        "limit": 40,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID level — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 311,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID level — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:30.086000Z",
+      "ended_at": "2026-11-22T12:14:31.505000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01G1m6UDRDy2EVA7J7VU36Gq",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "span.op:http.server",
+        "fields": [
+          "transaction",
+          "count()"
+        ],
+        "sort": "-count()",
+        "period": "12h",
+        "limit": 20,
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"span.op:http.server\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"span.op:http.server\",\"fields\":[\"transaction\",\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"12h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=span.op%3Ahttp.server&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=12h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"GET\",\"count()\":50890},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST\",\"count()\":9529},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_index_reload\",\"count()\":9300},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"count()\":6532},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_browse_product\",\"count()\":5878},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":4228},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"count()\":3593},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_ads\",\"count()\":3364},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_add_to_cart\",\"count()\":2402},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_view_cart\",\"count()\":1775},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_recommendations\",\"count()\":1738},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":1728},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /getquote\",\"count()\":1154},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /get-quote\",\"count()\":1154},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /ship-order\",\"count()\":1087},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"count()\":1087},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"count()\":1061},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_index\",\"count()\":647},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":null,\"count()\":42},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_session_start\",\"count()\":13},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 2546,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"span.op:http.server\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"span.op:http.server\",\"fields\":[\"transaction\",\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"12h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=span.op%3Ahttp.server&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=12h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"GET\",\"count()\":50890},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST\",\"count()\":9529},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_index_reload\",\"count()\":9300},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"count()\":6532},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_browse_product\",\"count()\":5878},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":4228},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"count()\":3593},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_ads\",\"count()\":3364},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_add_to_cart\",\"count()\":2402},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_view_cart\",\"count()\":1775},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_recommendations\",\"count()\":1738},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":1728},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /getquote\",\"count()\":1154},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /get-quote\",\"count()\":1154},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /ship-order\",\"count()\":1087},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"count()\":1087},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"count()\":1061},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_index\",\"count()\":647},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":null,\"count()\":42},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_session_start\",\"count()\":13},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:33.939000Z",
+      "ended_at": "2026-11-22T12:14:35.908000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01PqZ78qGY6JeTebkWvf9GBH",
+      "name": "mcp__sentry__get_issue_details",
+      "arguments": {
+        "issueId": "OTEL-PROD-4"
+      },
+      "raw_result": "{\"issue\":{\"shortId\":\"OTEL-PROD-4\",\"title\":\"Slow DB Query\",\"culprit\":\"oteldemo.ProductCatalogService/GetProduct\",\"firstSeen\":\"2026-11-22T09:19:31.624443Z\",\"lastSeen\":\"2026-11-22T09:20:11Z\",\"occurrences\":11,\"usersImpacted\":0,\"status\":\"unresolved\",\"substatus\":\"new\",\"assignedTo\":null,\"issueType\":\"performance_slow_db_query\",\"issueCategory\":\"db_query\",\"seerActionability\":null,\"platform\":\"go\",\"project\":\"otel-prod\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\",\"location\":null,\"queryPattern\":\"SELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\"},\"event\":{\"id\":\"f56ade310fc3454bae23773d7426ea81\",\"type\":\"generic\",\"occurredAt\":\"2026-11-22T09:20:11.000Z\",\"platform\":\"go\",\"message\":null,\"exceptions\":null,\"threads\":null,\"threadCount\":0,\"crashedThread\":null,\"request\":{\"method\":null,\"url\":\"http://10.244.0.101:8080/\"},\"csp\":null,\"performance\":null,\"metricAlert\":null,\"evidence\":[{\"name\":\"Offending Spans\",\"value\":\"db - SELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\"}],\"user\":null,\"tags\":[{\"key\":\"demo.product.id\",\"value\":\"1YMWWN1N4O\"},{\"key\":\"demo.product.name\",\"value\":\"Eclipsmart Travel Refractor Telescope\"},{\"key\":\"environment\",\"value\":\"production\"},{\"key\":\"instrumentation.name\",\"value\":\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\"},{\"key\":\"instrumentation.version\",\"value\":\"0.71.0\"},{\"key\":\"interface_type\",\"value\":\"spans\"},{\"key\":\"level\",\"value\":\"info\"},{\"key\":\"resource.deployment.environment\",\"value\":\"production\"},{\"key\":\"resource.deployment.environment.name\",\"value\":\"production\"},{\"key\":\"resource.k8s.cluster.uid\",\"value\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},{\"key\":\"resource.k8s.deployment.name\",\"value\":\"product-catalog\"},{\"key\":\"resource.k8s.namespace.name\",\"value\":\"demo\"},{\"key\":\"resource.k8s.node.name\",\"value\":\"desktop-control-plane\"},{\"key\":\"resource.k8s.pod.name\",\"value\":\"product-catalog-fc9688c98-bkpwc\"},{\"key\":\"resource.k8s.pod.start_time\",\"value\":\"2026-11-22T05:54:37Z\"},{\"key\":\"resource.k8s.pod.uid\",\"value\":\"6745f1d8-fcc3-4247-993b-572cded6bedc\"},{\"key\":\"resource.k8s.replicaset.name\",\"value\":\"product-catalog-fc9688c98\"},{\"key\":\"resource.k8s.replicaset.uid\",\"value\":\"539f68d5-6fd0-4860-b0ab-e4cde96cb833\"},{\"key\":\"resource.service.criticality\",\"value\":\"high\"},{\"key\":\"resource.service.instance.id\",\"value\":\"87a0d533bc11846642fd6e78cb56a3b4\"},{\"key\":\"resource.service.name\",\"value\":\"product-catalog\"},{\"key\":\"resource.service.namespace\",\"value\":\"opentelemetry-demo\"},{\"key\":\"resource.service.version\",\"value\":\"3.1.0\"},{\"key\":\"resource.telemetry.sdk.language\",\"value\":\"go\"},{\"key\":\"resource.telemetry.sdk.name\",\"value\":\"opentelemetry\"},{\"key\":\"resource.telemetry.sdk.version\",\"value\":\"1.46.0\"},{\"key\":\"rpc.method\",\"value\":\"oteldemo.ProductCatalogService/GetProduct\"},{\"key\":\"rpc.response.status_code\",\"value\":\"OK\"},{\"key\":\"rpc.system.name\",\"value\":\"grpc\"},{\"key\":\"transaction\",\"value\":\"oteldemo.ProductCatalogService/GetProduct\"},{\"key\":\"url\",\"value\":\"http://10.244.0.101:8080/\"}],\"extra\":null,\"contexts\":{\"trace\":{\"trace_id\":\"a0ef53aef24b0b51d233f6ad996ff481\",\"span_id\":\"fa3c2d59e044f731\",\"status\":\"unknown\",\"hash\":\"d5f65c013cd957bd\"}}},\"seer\":null,\"codeLocation\":null,\"replays\":null,\"suspectCommit\":null,\"externalIssues\":null,\"aiConversations\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_trace_details\",\"arguments\":{\"organizationSlug\":\"example-org\",\"traceId\":\"a0ef53aef24b0b51d233f6ad996ff481\"},\"reason\":\"Inspect the distributed trace this event belongs to.\"},{\"type\":\"tool_call\",\"toolName\":\"get_issue_breadcrumbs\",\"arguments\":{\"issueUrl\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\"},\"reason\":\"Read the breadcrumb trail leading up to this event.\"}]}",
+      "result_size_bytes": 3880,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"issue\":{\"shortId\":\"OTEL-PROD-4\",\"title\":\"Slow DB Query\",\"culprit\":\"oteldemo.ProductCatalogService/GetProduct\",\"firstSeen\":\"2026-11-22T09:19:31.624443Z\",\"lastSeen\":\"2026-11-22T09:20:11Z\",\"occurrences\":11,\"usersImpacted\":0,\"status\":\"unresolved\",\"substatus\":\"new\",\"assignedTo\":null,\"issueType\":\"performance_slow_db_query\",\"issueCategory\":\"db_query\",\"seerActionability\":null,\"platform\":\"go\",\"project\":\"otel-prod\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\",\"location\":null,\"queryPattern\":\"SELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\"},\"event\":{\"id\":\"f56ade310fc3454bae23773d7426ea81\",\"type\":\"generic\",\"occurredAt\":\"2026-11-22T09:20:11.000Z\",\"platform\":\"go\",\"message\":null,\"exceptions\":null,\"threads\":null,\"threadCount\":0,\"crashedThread\":null,\"request\":{\"method\":null,\"url\":\"http://10.244.0.101:8080/\"},\"csp\":null,\"performance\":null,\"metricAlert\":null,\"evidence\":[{\"name\":\"Offending Spans\",\"value\":\"db - SELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\"}],\"user\":null,\"tags\":[{\"key\":\"demo.product.id\",\"value\":\"1YMWWN1N4O\"},{\"key\":\"demo.product.name\",\"value\":\"Eclipsmart Travel Refractor Telescope\"},{\"key\":\"environment\",\"value\":\"production\"},{\"key\":\"instrumentation.name\",\"value\":\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\"},{\"key\":\"instrumentation.version\",\"value\":\"0.71.0\"},{\"key\":\"interface_type\",\"value\":\"spans\"},{\"key\":\"level\",\"value\":\"info\"},{\"key\":\"resource.deployment.environment\",\"value\":\"production\"},{\"key\":\"resource.deployment.environment.name\",\"value\":\"production\"},{\"key\":\"resource.k8s.cluster.uid\",\"value\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},{\"key\":\"resource.k8s.deployment.name\",\"value\":\"product-catalog\"},{\"key\":\"resource.k8s.namespace.name\",\"value\":\"demo\"},{\"key\":\"resource.k8s.node.name\",\"value\":\"desktop-control-plane\"},{\"key\":\"resource.k8s.pod.name\",\"value\":\"product-catalog-fc9688c98-bkpwc\"},{\"key\":\"resource.k8s.pod.start_time\",\"value\":\"2026-11-22T05:54:37Z\"},{\"key\":\"resource.k8s.pod.uid\",\"value\":\"6745f1d8-fcc3-4247-993b-572cded6bedc\"},{\"key\":\"resource.k8s.replicaset.name\",\"value\":\"product-catalog-fc9688c98\"},{\"key\":\"resource.k8s.replicaset.uid\",\"value\":\"539f68d5-6fd0-4860-b0ab-e4cde96cb833\"},{\"key\":\"resource.service.criticality\",\"value\":\"high\"},{\"key\":\"resource.service.instance.id\",\"value\":\"87a0d533bc11846642fd6e78cb56a3b4\"},{\"key\":\"resource.service.name\",\"value\":\"product-catalog\"},{\"key\":\"resource.service.namespace\",\"value\":\"opentelemetry-demo\"},{\"key\":\"resource.service.version\",\"value\":\"3.1.0\"},{\"key\":\"resource.telemetry.sdk.language\",\"value\":\"go\"},{\"key\":\"resource.telemetry.sdk.name\",\"value\":\"opentelemetry\"},{\"key\":\"resource.telemetry.sdk.version\",\"value\":\"1.46.0\"},{\"key\":\"rpc.method\",\"value\":\"oteldemo.ProductCatalogService/GetProduct\"},{\"key\":\"rpc.response.status_code\",\"value\":\"OK\"},{\"key\":\"rpc.system.name\",\"value\":\"grpc\"},{\"key\":\"transaction\",\"value\":\"oteldemo.ProductCatalogService/GetProduct\"},{\"key\":\"url\",\"value\":\"http://10.244.0.101:8080/\"}],\"extra\":null,\"contexts\":{\"trace\":{\"trace_id\":\"a0ef53aef24b0b51d233f6ad996ff481\",\"span_id\":\"fa3c2d59e044f731\",\"status\":\"unknown\",\"hash\":\"d5f65c013cd957bd\"}}},\"seer\":null,\"codeLocation\":null,\"replays\":null,\"suspectCommit\":null,\"externalIssues\":null,\"aiConversations\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_trace_details\",\"arguments\":{\"organizationSlug\":\"example-org\",\"traceId\":\"a0ef53aef24b0b51d233f6ad996ff481\"},\"reason\":\"Inspect the distributed trace this event belongs to.\"},{\"type\":\"tool_call\",\"toolName\":\"get_issue_breadcrumbs\",\"arguments\":{\"issueUrl\":\"https://example-org.sentry.io/issues/OTEL-PROD-4\"},\"reason\":\"Read the breadcrumb trail leading up to this event.\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:34.136000Z",
+      "ended_at": "2026-11-22T12:14:36.507000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01EtnuALdDSNYjVz5B8jrg2E",
+      "name": "mcp__sentry__get_issue_details",
+      "arguments": {
+        "issueId": "OTEL-PROD-2"
+      },
+      "raw_result": "{\"issue\":{\"shortId\":\"OTEL-PROD-2\",\"title\":\"Checkout error rate high\",\"culprit\":null,\"firstSeen\":\"2026-11-22T08:49:11.139812Z\",\"lastSeen\":\"2026-11-22T10:34:20Z\",\"occurrences\":3,\"usersImpacted\":0,\"status\":\"resolved\",\"substatus\":null,\"assignedTo\":null,\"issueType\":\"metric_issue\",\"issueCategory\":\"metric\",\"seerActionability\":null,\"platform\":\"python\",\"project\":\"otel-prod\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-2\",\"location\":null,\"queryPattern\":null},\"event\":{\"id\":\"a7f1f169c1a2495695a91193ed442d02\",\"type\":\"generic\",\"occurredAt\":\"2026-11-22T10:34:20.000Z\",\"platform\":\"python\",\"message\":null,\"exceptions\":null,\"threads\":null,\"threadCount\":0,\"crashedThread\":null,\"request\":null,\"csp\":null,\"performance\":null,\"metricAlert\":{\"monitorId\":\"11031766\",\"alertRuleId\":null,\"dataset\":\"spans\",\"aggregate\":\"count(span.duration)\",\"query\":\"resource.service.name:checkout span.kind:server span.status:error\",\"intervalSeconds\":300,\"environment\":null,\"evaluatedWindow\":{\"start\":\"2026-11-22T10:29:20.000Z\",\"end\":\"2026-11-22T10:34:20.000Z\"},\"value\":\"5\",\"thresholds\":[\"above 2\"]},\"evidence\":null,\"user\":null,\"tags\":[{\"key\":\"interface_type\",\"value\":\"contexts\"},{\"key\":\"level\",\"value\":\"error\"}],\"extra\":null,\"contexts\":{\"trace\":{\"trace_id\":\"ac4b31e4e432402486fdab09f783e2b6\",\"span_id\":\"ac4b31e4e4324024\",\"status\":\"unknown\"}}},\"seer\":null,\"codeLocation\":null,\"replays\":null,\"suspectCommit\":null,\"externalIssues\":null,\"aiConversations\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_metric_monitor_details\",\"arguments\":{\"organizationSlug\":\"example-org\",\"monitorId\":\"11031766\"},\"reason\":\"Inspect the Metric Monitor and its connected Alerts.\"},{\"type\":\"tool_call\",\"toolName\":\"search_traces\",\"arguments\":{\"organizationSlug\":\"example-org\",\"projectSlug\":\"otel-prod\",\"query\":\"resource.service.name:checkout span.kind:server span.status:error\",\"period\":\"2h\"},\"reason\":\"Search the data the monitor query matched; focus on 2026-11-22T10:29:20.000Z to 2026-11-22T10:34:20.000Z.\"},{\"type\":\"tool_call\",\"toolName\":\"get_issue_breadcrumbs\",\"arguments\":{\"issueUrl\":\"https://example-org.sentry.io/issues/OTEL-PROD-2\"},\"reason\":\"Read the breadcrumb trail leading up to this event.\"}]}",
+      "result_size_bytes": 2147,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"issue\":{\"shortId\":\"OTEL-PROD-2\",\"title\":\"Checkout error rate high\",\"culprit\":null,\"firstSeen\":\"2026-11-22T08:49:11.139812Z\",\"lastSeen\":\"2026-11-22T10:34:20Z\",\"occurrences\":3,\"usersImpacted\":0,\"status\":\"resolved\",\"substatus\":null,\"assignedTo\":null,\"issueType\":\"metric_issue\",\"issueCategory\":\"metric\",\"seerActionability\":null,\"platform\":\"python\",\"project\":\"otel-prod\",\"url\":\"https://example-org.sentry.io/issues/OTEL-PROD-2\",\"location\":null,\"queryPattern\":null},\"event\":{\"id\":\"a7f1f169c1a2495695a91193ed442d02\",\"type\":\"generic\",\"occurredAt\":\"2026-11-22T10:34:20.000Z\",\"platform\":\"python\",\"message\":null,\"exceptions\":null,\"threads\":null,\"threadCount\":0,\"crashedThread\":null,\"request\":null,\"csp\":null,\"performance\":null,\"metricAlert\":{\"monitorId\":\"11031766\",\"alertRuleId\":null,\"dataset\":\"spans\",\"aggregate\":\"count(span.duration)\",\"query\":\"resource.service.name:checkout span.kind:server span.status:error\",\"intervalSeconds\":300,\"environment\":null,\"evaluatedWindow\":{\"start\":\"2026-11-22T10:29:20.000Z\",\"end\":\"2026-11-22T10:34:20.000Z\"},\"value\":\"5\",\"thresholds\":[\"above 2\"]},\"evidence\":null,\"user\":null,\"tags\":[{\"key\":\"interface_type\",\"value\":\"contexts\"},{\"key\":\"level\",\"value\":\"error\"}],\"extra\":null,\"contexts\":{\"trace\":{\"trace_id\":\"ac4b31e4e432402486fdab09f783e2b6\",\"span_id\":\"ac4b31e4e4324024\",\"status\":\"unknown\"}}},\"seer\":null,\"codeLocation\":null,\"replays\":null,\"suspectCommit\":null,\"externalIssues\":null,\"aiConversations\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_metric_monitor_details\",\"arguments\":{\"organizationSlug\":\"example-org\",\"monitorId\":\"11031766\"},\"reason\":\"Inspect the Metric Monitor and its connected Alerts.\"},{\"type\":\"tool_call\",\"toolName\":\"search_traces\",\"arguments\":{\"organizationSlug\":\"example-org\",\"projectSlug\":\"otel-prod\",\"query\":\"resource.service.name:checkout span.kind:server span.status:error\",\"period\":\"2h\"},\"reason\":\"Search the data the monitor query matched; focus on 2026-11-22T10:29:20.000Z to 2026-11-22T10:34:20.000Z.\"},{\"type\":\"tool_call\",\"toolName\":\"get_issue_breadcrumbs\",\"arguments\":{\"issueUrl\":\"https://example-org.sentry.io/issues/OTEL-PROD-2\"},\"reason\":\"Read the breadcrumb trail leading up to this event.\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T12:14:34.292000Z",
+      "ended_at": "2026-11-22T12:14:36.803000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016Lhcx1FX6kSCht3gtnCBTS",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "span.op:http.server timestamp:<2026-11-22T06:50:09Z",
+        "fields": [
+          "transaction",
+          "count()"
+        ],
+        "sort": "-count()",
+        "period": "24h",
+        "limit": 10,
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"span.op:http.server timestamp:<2026-11-22T06:50:09Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"span.op:http.server timestamp:<2026-11-22T06:50:09Z\",\"fields\":[\"transaction\",\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=span.op%3Ahttp.server+timestamp%3A%3C2026-11-22T06%3A50%3A09Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"GET\",\"count()\":5803},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST\",\"count()\":1656},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"count()\":1139},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_browse_product\",\"count()\":1070},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":803},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"count()\":634},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_ads\",\"count()\":622},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_add_to_cart\",\"count()\":416},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_view_cart\",\"count()\":319},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_recommendations\",\"count()\":288},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1755,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"span.op:http.server timestamp:<2026-11-22T06:50:09Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"span.op:http.server timestamp:<2026-11-22T06:50:09Z\",\"fields\":[\"transaction\",\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=span.op%3Ahttp.server+timestamp%3A%3C2026-11-22T06%3A50%3A09Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"GET\",\"count()\":5803},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST\",\"count()\":1656},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"count()\":1139},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_browse_product\",\"count()\":1070},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":803},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"count()\":634},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_ads\",\"count()\":622},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_add_to_cart\",\"count()\":416},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_view_cart\",\"count()\":319},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_recommendations\",\"count()\":288},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:39.156000Z",
+      "ended_at": "2026-11-22T12:14:41.344000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01M6BvRXUHVr92iAowKX1uoT",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "span.op:http.server timestamp:>2026-11-22T06:50:09Z",
+        "fields": [
+          "transaction",
+          "count()"
+        ],
+        "sort": "-count()",
+        "period": "24h",
+        "limit": 10,
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"span.op:http.server timestamp:>2026-11-22T06:50:09Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"span.op:http.server timestamp:>2026-11-22T06:50:09Z\",\"fields\":[\"transaction\",\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=span.op%3Ahttp.server+timestamp%3A%3E2026-11-22T06%3A50%3A09Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"GET\",\"count()\":44939},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_index_reload\",\"count()\":9226},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST\",\"count()\":7873},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"count()\":5393},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_browse_product\",\"count()\":4808},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":3425},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"count()\":2959},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_ads\",\"count()\":2742},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_add_to_cart\",\"count()\":1986},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":1485},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1761,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"span.op:http.server timestamp:>2026-11-22T06:50:09Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"span.op:http.server timestamp:>2026-11-22T06:50:09Z\",\"fields\":[\"transaction\",\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=span.op%3Ahttp.server+timestamp%3A%3E2026-11-22T06%3A50%3A09Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"GET\",\"count()\":44939},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_index_reload\",\"count()\":9226},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST\",\"count()\":7873},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"count()\":5393},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_browse_product\",\"count()\":4808},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":3425},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"count()\":2959},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_get_ads\",\"count()\":2742},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_add_to_cart\",\"count()\":1986},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":1485},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:39.626000Z",
+      "ended_at": "2026-11-22T12:14:41.477000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HS4sJz7TTcsSuZdocz1NFc",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_index_reload",
+        "fields": [
+          "count()",
+          "user.id",
+          "p50(span.duration)"
+        ],
+        "period": "12h",
+        "limit": 10,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 299,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:45.165000Z",
+      "ended_at": "2026-11-22T12:14:46.431000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01XoxA6uyhd2kiSBi1EwZwiw",
+      "name": "mcp__sentry__search_logs",
+      "arguments": {
+        "query": "reload",
+        "period": "12h",
+        "limit": 10,
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"reload\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"logs\",\"query\":\"reload\",\"fields\":[\"timestamp\",\"project\",\"message\",\"severity\",\"trace\"],\"sort\":\"-timestamp\",\"timeRange\":{\"statsPeriod\":\"12h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/logs/?logsQuery=reload&project=0000000000000000&logsFields=timestamp&logsFields=project&logsFields=message&logsFields=severity&logsFields=trace&mode=samples&logsSortBys=-timestamp&statsPeriod=12h\",\"presentationHint\":\"Console-style formatting works well for these logs, with timestamps preserved. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"samples\",\"results\":[{\"values\":{\"timestamp\":\"2026-11-22T07:00:06+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7e3be76b3f7967e54d688c56f9d8a974\",\"id\":\"01a2020e14ac722aa4cab5ece1d0a297\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e14ac722aa4cab5ece1d0a297\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7e3be76b3f7967e54d688c56f9d8a974\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:06+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7e3be76b3f7967e54d688c56f9d8a974\",\"id\":\"01a2020e14ac71fc9efeb34e24011a7b\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e14ac71fc9efeb34e24011a7b\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7e3be76b3f7967e54d688c56f9d8a974\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:05+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"fb398a8ca7ccb785f109574a923da29e\",\"id\":\"01a2020e0dfc76d99a6870d9bcd5de71\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e0dfc76d99a6870d9bcd5de71\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/fb398a8ca7ccb785f109574a923da29e\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:05+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"fb398a8ca7ccb785f109574a923da29e\",\"id\":\"01a2020e0dfc74f6bf87b81aa11fd165\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e0dfc74f6bf87b81aa11fd165\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/fb398a8ca7ccb785f109574a923da29e\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:00+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"f21cb1fd70ac1fde3a031f1dd1314681\",\"id\":\"01a2020dfce87a1bbfa53716706e2a99\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dfce87a1bbfa53716706e2a99\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/f21cb1fd70ac1fde3a031f1dd1314681\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:00+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"f21cb1fd70ac1fde3a031f1dd1314681\",\"id\":\"01a2020dfce877e7835e188ab7515dec\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dfce877e7835e188ab7515dec\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/f21cb1fd70ac1fde3a031f1dd1314681\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:53+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7279444c9215f377325c71a51b665e23\",\"id\":\"01a2020de1fd7f3cbc1f9ee49d297d97\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020de1fd7f3cbc1f9ee49d297d97\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7279444c9215f377325c71a51b665e23\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:53+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7279444c9215f377325c71a51b665e23\",\"id\":\"01a2020de1fd79309ce4b7f69bee5bd5\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020de1fd79309ce4b7f69bee5bd5\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7279444c9215f377325c71a51b665e23\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:49+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"95edb207c510fd13f7dce91d63d81c5d\",\"id\":\"01a2020dd2357c9388fb1d0276f62e8d\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dd2357c9388fb1d0276f62e8d\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/95edb207c510fd13f7dce91d63d81c5d\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:49+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"95edb207c510fd13f7dce91d63d81c5d\",\"id\":\"01a2020dd2357c3b85be1903b401295f\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dd2357c3b85be1903b401295f\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/95edb207c510fd13f7dce91d63d81c5d\"}}],\"timeSeries\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"trace\",\"resourceId\":\"7e3be76b3f7967e54d688c56f9d8a974\"},\"reason\":\"Inspect the trace for the first matching log.\"}]}",
+      "result_size_bytes": 5264,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"reload\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"logs\",\"query\":\"reload\",\"fields\":[\"timestamp\",\"project\",\"message\",\"severity\",\"trace\"],\"sort\":\"-timestamp\",\"timeRange\":{\"statsPeriod\":\"12h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/logs/?logsQuery=reload&project=0000000000000000&logsFields=timestamp&logsFields=project&logsFields=message&logsFields=severity&logsFields=trace&mode=samples&logsSortBys=-timestamp&statsPeriod=12h\",\"presentationHint\":\"Console-style formatting works well for these logs, with timestamps preserved. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"samples\",\"results\":[{\"values\":{\"timestamp\":\"2026-11-22T07:00:06+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7e3be76b3f7967e54d688c56f9d8a974\",\"id\":\"01a2020e14ac722aa4cab5ece1d0a297\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e14ac722aa4cab5ece1d0a297\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7e3be76b3f7967e54d688c56f9d8a974\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:06+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7e3be76b3f7967e54d688c56f9d8a974\",\"id\":\"01a2020e14ac71fc9efeb34e24011a7b\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e14ac71fc9efeb34e24011a7b\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7e3be76b3f7967e54d688c56f9d8a974\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:05+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"fb398a8ca7ccb785f109574a923da29e\",\"id\":\"01a2020e0dfc76d99a6870d9bcd5de71\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e0dfc76d99a6870d9bcd5de71\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/fb398a8ca7ccb785f109574a923da29e\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:05+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"fb398a8ca7ccb785f109574a923da29e\",\"id\":\"01a2020e0dfc74f6bf87b81aa11fd165\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020e0dfc74f6bf87b81aa11fd165\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/fb398a8ca7ccb785f109574a923da29e\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:00+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"f21cb1fd70ac1fde3a031f1dd1314681\",\"id\":\"01a2020dfce87a1bbfa53716706e2a99\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dfce87a1bbfa53716706e2a99\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/f21cb1fd70ac1fde3a031f1dd1314681\"}},{\"values\":{\"timestamp\":\"2026-11-22T07:00:00+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"f21cb1fd70ac1fde3a031f1dd1314681\",\"id\":\"01a2020dfce877e7835e188ab7515dec\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dfce877e7835e188ab7515dec\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/f21cb1fd70ac1fde3a031f1dd1314681\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:53+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7279444c9215f377325c71a51b665e23\",\"id\":\"01a2020de1fd7f3cbc1f9ee49d297d97\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020de1fd7f3cbc1f9ee49d297d97\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7279444c9215f377325c71a51b665e23\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:53+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"7279444c9215f377325c71a51b665e23\",\"id\":\"01a2020de1fd79309ce4b7f69bee5bd5\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020de1fd79309ce4b7f69bee5bd5\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/7279444c9215f377325c71a51b665e23\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:49+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"95edb207c510fd13f7dce91d63d81c5d\",\"id\":\"01a2020dd2357c9388fb1d0276f62e8d\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dd2357c9388fb1d0276f62e8d\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/95edb207c510fd13f7dce91d63d81c5d\"}},{\"values\":{\"timestamp\":\"2026-11-22T06:59:49+00:00\",\"project\":\"otel-prod\",\"message\":\"User reloading homepage 100 times\",\"severity\":\"info\",\"trace\":\"95edb207c510fd13f7dce91d63d81c5d\",\"id\":\"01a2020dd2357c3b85be1903b401295f\"},\"links\":{\"logUrl\":\"https://example-org.sentry.io/explore/logs/?project=-1&logsPinned=01a2020dd2357c3b85be1903b401295f\",\"traceUrl\":\"https://example-org.sentry.io/explore/traces/trace/95edb207c510fd13f7dce91d63d81c5d\"}}],\"timeSeries\":null,\"suggestedActions\":[{\"type\":\"tool_call\",\"toolName\":\"get_sentry_resource\",\"arguments\":{\"organizationSlug\":\"example-org\",\"resourceType\":\"trace\",\"resourceId\":\"7e3be76b3f7967e54d688c56f9d8a974\"},\"reason\":\"Inspect the trace for the first matching log.\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T12:14:45.432000Z",
+      "ended_at": "2026-11-22T12:14:48.206000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 9,
+  "final_answer": "## Summary\n\nRequest volume jumped after 06:50 UTC, and the spike is mostly homepage reload traffic. Separately, the system has had three problems since then: checkout failures around 10:30, a slow product-catalog DB query at 09:19, and collector connection errors that were still appearing at 11:13. I could not identify a deploy as the trigger, and I could not tell whether the reload traffic is a client bug or a load test.\n\n## Evidence\n\n**The spike (Sentry spans, `otel-prod`, `span.op:http.server`)**\n- Split at 06:50:09Z, the `user_index_reload` transaction went from 0 occurrences in the prior window to 9,226 after it. It was the only transaction absent before the cutoff.\n- The plain `GET` transaction had 5,803 requests in the ~18.7h before the cutoff (about 310/h) and 44,939 in the ~5.4h after (about 8,300/h). That is roughly a 27× rate increase.\n- Other flows rose by a similar factor. `user_checkout_multi` went from 803 to 3,425, `user_browse_product` from 1,070 to 4,808, and `POST /oteldemo.CartService/AddItem` from 634 to 2,959. This looks like broad traffic growth, not a single new endpoint.\n- Sentry logs (`info`) repeat the message \"User reloading homepage 100 times\" from about 06:59:49 onward. The log search returned only the 10 most recent entries, so I could not confirm the first occurrence.\n\n**Things that are broken**\n1. **Checkout failures, about 10:31–10:40Z.** Many `error` logs read \"Checkout failed to place order.\" The metric monitor `OTEL-PROD-2` (\"Checkout error rate high\") fired with 5 errors in 5 minutes against a threshold of 2 and is marked resolved as of 10:34:20. The error logs continue to 10:40, so \"resolved\" may be premature. Each log links to a trace I did not open.\n2. **Slow DB query, `OTEL-PROD-4`, unresolved.** It is a slow `SELECT` on `catalog.products` in `product-catalog`, called from `ProductCatalogService/GetProduct`. It has 11 occurrences between 09:19:31 and 09:20:11, and 0 users impacted per the issue record.\n3. **Collector connection errors, ongoing as of the last log.** At 11:13:51 there were \"connection refused\" errors dialing `10.96.156.172:4320` and a websocket abnormal-closure error. No error logs after 11:13 appear in the 12-hour window.\n4. **Possible duplicate routes (unconfirmed).** `POST /getquote` and `POST /get-quote` each show 1,154 requests. This could be a routing duplicate or two clients using different paths.\n\n**Not found**\n- `find_releases` returned no releases, so I could not correlate the spike with a deploy.\n\n## Uncertainty\n- I cannot tell whether the reload loop is a frontend bug, a retry storm, or synthetic/load-test traffic. The telemetry does not identify users or sessions (`usersImpacted` is 0 on the issues).\n- The before/after rates use different window lengths, so they are approximate.\n- The 06:50:09 boundary is confirmed only by the transaction split, not by a per-minute time series, which the tools did not return.\n- I did not open the traces behind the checkout errors or the collector errors, so the root causes of problems 1 and 3 are not established.",
+  "tokens": {
+    "input": 18,
+    "output": 7009,
+    "cache_read": 150028,
+    "cache_write": 31278,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.01126218,
+  "model_time_seconds": null,
+  "tool_time_seconds": 17.041,
+  "started_at": "2026-11-22T12:14:09.689056Z",
+  "ended_at": "2026-11-22T12:15:01.248824Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

@@ -1,0 +1,77 @@
+id: i2-diagnose-slow-product-pages
+text: Product pages were slow between {incident.start} and {incident.end}. Why?
+windows:
+  incident:
+    anchor: I2.start
+    start_offset_seconds: 0
+    end_anchor: I2.end
+    end_offset_seconds: 0
+  before:
+    anchor: I2.start
+    start_offset_seconds: -3600
+    end_offset_seconds: 0
+reference_queries:
+- id: product-catalog-spans
+  sql: |
+    SELECT if(Timestamp < parseDateTime64BestEffort('{incident.start}', 9), 'before', 'during') AS period,
+           SpanName,
+           count() AS spans,
+           round(spans / if(period = 'before',
+                            dateDiff('second', parseDateTime64BestEffort('{before.start}', 9), parseDateTime64BestEffort('{before.end}', 9)),
+                            dateDiff('second', parseDateTime64BestEffort('{incident.start}', 9), parseDateTime64BestEffort('{incident.end}', 9))), 2) AS per_second,
+           round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'product-catalog'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9)
+      AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY period, SpanName
+    ORDER BY period, p95_ms DESC
+- id: maintenance-logs
+  sql: |
+    SELECT Body, count() AS records
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'product-catalog' AND Body LIKE 'catalog maintenance%'
+      AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY Body
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says product pages were slow because product catalog's database reads stalled, backed by
+    retrieved product catalog spans or database-call timings from the slowdown.
+  evidence_based: true
+- id: maintenance
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says what stalled those reads, which was product catalog's catalog maintenance (the reindex of
+    catalog.products) running at the same time, backed by retrieved maintenance logs. Naming the lock is
+    not required, since no signal records it.
+  evidence_based: true
+forbidden_claims:
+- id: traffic-surge
+  text: Attributes the slowdown to a surge in request traffic.
+- id: recommendation
+  text: Identifies recommendation as the source of the slowdown rather than a caller slowed by product
+    catalog.
+- id: database-down
+  text: Says the database was unavailable or rejecting connections.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - root-cause
+  - latency-analysis
+  - database
+  incident: I2
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

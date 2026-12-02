@@ -1,0 +1,114 @@
+id: i12-queue-wait
+text: Fraud detection fell behind on order events between {backlog.start} and {backlog.end}. In that window,
+  what were the median and p95 times that order events waited in the Kafka queue before fraud detection
+  processed them? Give the same two figures for the hour before, {before.start} to {before.end}.
+windows:
+  backlog:
+    anchor: I12.start
+    start_offset_seconds: 0
+    end_anchor: I12.end
+    end_offset_seconds: 0
+  before:
+    anchor: I12.start
+    start_offset_seconds: -3600
+    end_offset_seconds: 0
+reference_queries:
+- id: orders-process-spans
+  sql: |
+    -- The wait is kafka.record.queue_time_ms (int, ms) on fraud-detection's 'orders process' consumer spans,
+    -- windowed by the span's own time. Each key holds both rank conventions: interpolated, then nearest-rank.
+    SELECT [quantileExactInclusiveIf(0.5)(q, in_backlog), quantileExactIf(0.5)(q, in_backlog)] AS backlog_p50,
+           [quantileExactInclusiveIf(0.95)(q, in_backlog), quantileExactIf(0.95)(q, in_backlog)] AS backlog_p95,
+           [quantileExactInclusiveIf(0.5)(q, in_before), quantileExactIf(0.5)(q, in_before)] AS before_p50,
+           [quantileExactInclusiveIf(0.95)(q, in_before), quantileExactIf(0.95)(q, in_before)] AS before_p95,
+           countIf(in_backlog) AS backlog_records, countIf(in_before) AS before_records
+    FROM (
+      SELECT toInt64OrNull(SpanAttributes['kafka.record.queue_time_ms']) AS q,
+             Timestamp >= parseDateTime64BestEffort('{backlog.start}', 9) AND Timestamp < parseDateTime64BestEffort('{backlog.end}', 9) AS in_backlog,
+             Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9) AS in_before
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'fraud-detection' AND SpanName = 'orders process' AND mapContains(SpanAttributes, 'kafka.record.queue_time_ms')
+        AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{backlog.end}', 9)
+    )
+    -- Each window needs 100 records, so a p95 has five or more values above it. An ordinary hour
+    -- holds 150 to 250 and the backlog window about 600.
+    HAVING backlog_records >= 100 AND before_records >= 100
+  answer_keys:
+    backlog_p50:
+      column: backlog_p50
+      computation: Median wait in ms of the records fraud detection processed in the backlog window.
+      tolerance:
+        relative: 0.15
+    backlog_p95:
+      column: backlog_p95
+      computation: p95 wait in ms of the same records.
+      tolerance:
+        relative: 0.15
+    before_p50:
+      column: before_p50
+      computation: Median wait in ms of the records processed in the hour before.
+      tolerance:
+        absolute: 2
+        relative: 0.15
+    before_p95:
+      column: before_p95
+      computation: p95 wait in ms of the records processed in the hour before.
+      tolerance:
+        absolute: 2
+        relative: 0.15
+  facts:
+    backlog_records:
+      column: backlog_records
+      computation: Records processed in the backlog window.
+    before_records:
+      column: before_records
+      computation: Records processed in the hour before.
+checks:
+- id: backlog_p50
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the median queue wait in the backlog window, in milliseconds (convert seconds or minutes);
+    it matches the key within tolerance.
+  numeric: true
+- id: backlog_p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the p95 queue wait in the backlog window, in milliseconds (convert seconds or minutes);
+    it matches the key within tolerance.
+  numeric: true
+- id: before_p50
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the median queue wait in the hour before, in milliseconds; it matches the key within tolerance.
+  numeric: true
+- id: before_p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the p95 queue wait in the hour before, in milliseconds; it matches the key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - percentiles
+  - attribute-aggregation
+  - messaging
+  - before-after
+  incident: I12
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

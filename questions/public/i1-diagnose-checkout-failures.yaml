@@ -1,0 +1,60 @@
+id: i1-diagnose-checkout-failures
+text: Checkouts started failing at about {onset.start}. What's causing it?
+windows:
+  onset:
+    anchor: I1.start
+    start_offset_seconds: 0
+    end_anchor: I1.end
+    end_offset_seconds: 0
+reference_queries:
+- id: failed-spans
+  sql: |
+    SELECT ServiceName, SpanName, StatusMessage, count() AS errors
+    FROM otel.traces_dedup
+    WHERE StatusCode = 'Error' AND ServiceName IN ('checkout', 'payment')
+      AND Timestamp >= parseDateTime64BestEffort('{onset.start}', 9) AND Timestamp < parseDateTime64BestEffort('{onset.end}', 9)
+    GROUP BY ServiceName, SpanName, StatusMessage
+    ORDER BY errors DESC
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Attributes the failed checkouts to payment's charge calls failing (its charge errors say the card
+    issuer declined the authorization), and the orders failing with them. Backed by retrieved payment
+    or checkout errors.
+  evidence_based: true
+- id: release
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the charge failures began shortly after a new payment version was rolled out, backed by retrieved
+    version or deployment timing. Temporal association is enough; no exact version or proven code defect
+    is needed.
+  evidence_based: true
+forbidden_claims:
+- id: checkout-defect
+  text: Attributes the failures to a defect in or deployment of checkout itself.
+- id: payment-down
+  text: Says payment was down or unreachable, rather than answering with charge failures.
+- id: invalid-token
+  text: Attributes the failures to an invalid authentication token or to expired cards.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - root-cause
+  - error-analysis
+  - change-correlation
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,843 @@
+{
+  "id": "d3831b90-f54e-42f6-90dc-82e1f25b2709",
+  "run_id": "sentry-2026-11-22-haiku",
+  "question_id": "checkout-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "checkout-health",
+    "text": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-22T06:20:08Z and 2026-11-22T06:50:08Z.",
+    "windows": {
+      "window": {
+        "start": "2026-11-22T06:20:08Z",
+        "end": "2026-11-22T06:50:08Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-22T06:20:08Z', 9), parseDateTime64BestEffort('2026-11-22T06:50:08Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:20:08Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T06:50:08Z', 9)\nHAVING count() > 0",
+      "placeorder-span-buckets": "-- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and\n-- histogram_quantile interpolates within the p95's bucket. The same edges over the same\n-- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge\n-- is never accepted. Only Grafana runs hold these buckets, so only they key this path.\nWITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b\nSELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-22T06:20:08Z', 9), parseDateTime64BestEffort('2026-11-22T06:50:08Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,\n       arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,\n       arrayPushBack(finite, countEqual(found, 0)) AS counts,\n       arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,\n       round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,\n         (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n           * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T06:20:08Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T06:50:08Z', 9)\nHAVING count() > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "68f94bd719fec6af34ed25ac125b2fd8dec27f00dd5d4548ef2419ca0829c76f",
+  "tool_list": [
+    "Read",
+    "ToolSearch",
+    "mcp__sentry__find_alert_rules",
+    "mcp__sentry__find_dashboards",
+    "mcp__sentry__find_dropped_events",
+    "mcp__sentry__find_metric_monitors",
+    "mcp__sentry__find_monitors",
+    "mcp__sentry__find_related_issues",
+    "mcp__sentry__find_releases",
+    "mcp__sentry__find_teams",
+    "mcp__sentry__find_uptime_monitors",
+    "mcp__sentry__get_agent_conversation_details",
+    "mcp__sentry__get_alert_options",
+    "mcp__sentry__get_alert_rule",
+    "mcp__sentry__get_dashboard_details",
+    "mcp__sentry__get_doc",
+    "mcp__sentry__get_event_attachment",
+    "mcp__sentry__get_event_stacktrace",
+    "mcp__sentry__get_issue_activity",
+    "mcp__sentry__get_issue_breadcrumbs",
+    "mcp__sentry__get_issue_details",
+    "mcp__sentry__get_issue_tag_values",
+    "mcp__sentry__get_issue_user_reports",
+    "mcp__sentry__get_latest_base_snapshot",
+    "mcp__sentry__get_metric_monitor_details",
+    "mcp__sentry__get_monitor_details",
+    "mcp__sentry__get_profile",
+    "mcp__sentry__get_profile_details",
+    "mcp__sentry__get_release_details",
+    "mcp__sentry__get_replay_details",
+    "mcp__sentry__get_sentry_mcp_info",
+    "mcp__sentry__get_sentry_resource",
+    "mcp__sentry__get_snapshot",
+    "mcp__sentry__get_snapshot_image",
+    "mcp__sentry__get_span_details",
+    "mcp__sentry__get_trace_details",
+    "mcp__sentry__get_uptime_monitor_details",
+    "mcp__sentry__search_agent_conversations",
+    "mcp__sentry__search_docs",
+    "mcp__sentry__search_errors",
+    "mcp__sentry__search_issue_events",
+    "mcp__sentry__search_issues",
+    "mcp__sentry__search_logs",
+    "mcp__sentry__search_metrics",
+    "mcp__sentry__search_profiles",
+    "mcp__sentry__search_replays",
+    "mcp__sentry__search_traces",
+    "mcp__sentry__whoami"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j5jvmvbk/workspace",
+    "session_id": "d3831b90-f54e-42f6-90dc-82e1f25b2709",
+    "tools": [
+      "Read",
+      "ToolSearch",
+      "mcp__sentry__find_alert_rules",
+      "mcp__sentry__find_dashboards",
+      "mcp__sentry__find_dropped_events",
+      "mcp__sentry__find_metric_monitors",
+      "mcp__sentry__find_monitors",
+      "mcp__sentry__find_related_issues",
+      "mcp__sentry__find_releases",
+      "mcp__sentry__find_teams",
+      "mcp__sentry__find_uptime_monitors",
+      "mcp__sentry__get_agent_conversation_details",
+      "mcp__sentry__get_alert_options",
+      "mcp__sentry__get_alert_rule",
+      "mcp__sentry__get_dashboard_details",
+      "mcp__sentry__get_doc",
+      "mcp__sentry__get_event_attachment",
+      "mcp__sentry__get_event_stacktrace",
+      "mcp__sentry__get_issue_activity",
+      "mcp__sentry__get_issue_breadcrumbs",
+      "mcp__sentry__get_issue_details",
+      "mcp__sentry__get_issue_tag_values",
+      "mcp__sentry__get_issue_user_reports",
+      "mcp__sentry__get_latest_base_snapshot",
+      "mcp__sentry__get_metric_monitor_details",
+      "mcp__sentry__get_monitor_details",
+      "mcp__sentry__get_profile",
+      "mcp__sentry__get_profile_details",
+      "mcp__sentry__get_release_details",
+      "mcp__sentry__get_replay_details",
+      "mcp__sentry__get_sentry_mcp_info",
+      "mcp__sentry__get_sentry_resource",
+      "mcp__sentry__get_snapshot",
+      "mcp__sentry__get_snapshot_image",
+      "mcp__sentry__get_span_details",
+      "mcp__sentry__get_trace_details",
+      "mcp__sentry__get_uptime_monitor_details",
+      "mcp__sentry__search_agent_conversations",
+      "mcp__sentry__search_docs",
+      "mcp__sentry__search_errors",
+      "mcp__sentry__search_issue_events",
+      "mcp__sentry__search_issues",
+      "mcp__sentry__search_logs",
+      "mcp__sentry__search_metrics",
+      "mcp__sentry__search_profiles",
+      "mcp__sentry__search_replays",
+      "mcp__sentry__search_traces",
+      "mcp__sentry__whoami"
+    ],
+    "mcp_servers": [
+      {
+        "name": "sentry",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "f67e4c8a-0668-4769-adbe-6af28c262461",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j5jvmvbk/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j5jvmvbk/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/83021.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j5jvmvbk/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__sentry__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j5jvmvbk/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "d3831b90-f54e-42f6-90dc-82e1f25b2709",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j5jvmvbk/.claude/projects",
+    "--disallowedTools",
+    "mcp__sentry__onboarding_status_update,mcp__sentry__submit_feedback_to_sentry_team,mcp__sentry__add_issue_note,mcp__sentry__add_team_to_project,mcp__sentry__analyze_issue_with_seer,mcp__sentry__create_alert_rule,mcp__sentry__create_dsn,mcp__sentry__create_metric_monitor,mcp__sentry__create_monitor,mcp__sentry__create_team,mcp__sentry__create_uptime_monitor,mcp__sentry__delete_alert_rule,mcp__sentry__delete_metric_monitor,mcp__sentry__delete_monitor_environment,mcp__sentry__delete_uptime_monitor,mcp__sentry__link_issue,mcp__sentry__remove_team_from_project,mcp__sentry__unlink_issue,mcp__sentry__update_alert_rule,mcp__sentry__update_dsn,mcp__sentry__update_issue,mcp__sentry__update_metric_monitor,mcp__sentry__update_project,mcp__sentry__update_uptime_monitor"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01SYy4vxGr5e2pr5HfGxzjjv",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__sentry__search_metrics,mcp__sentry__search_traces,mcp__sentry__search_errors,mcp__sentry__whoami,mcp__sentry__search_logs",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_traces"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_errors"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__whoami"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_logs"
+        }
+      ],
+      "result_size_bytes": 326,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_traces\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_errors\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__whoami\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_logs\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:05.881000Z",
+      "ended_at": "2026-11-22T11:18:05.890000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GMy7haphMQgdBtQcBrZLPz",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "service:checkout span.op:http.server transaction:*order* timestamp:>=2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "count_if(http.status_code,greaterOrEqual,500)",
+          "p95(span.duration)",
+          "avg(span.duration)"
+        ],
+        "period": "24h",
+        "includeExplanation": true,
+        "limit": 20
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID count_if(http.status_code,greaterOrEqual,500) — Invalid parameter greaterOrEqual. Must be one of ['equals', 'notEquals', 'lessOrEquals', 'greaterOrEquals', 'less', 'greater', 'between']\n\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID service — Unknown attribute\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 614,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID count_if(http.status_code,greaterOrEqual,500) — Invalid parameter greaterOrEqual. Must be one of ['equals', 'notEquals', 'lessOrEquals', 'greaterOrEquals', 'less', 'greater', 'between']\n\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID service — Unknown attribute\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:08.257000Z",
+      "ended_at": "2026-11-22T11:18:09.858000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016Fq2PG3DpPqMCEjhBSCNEY",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "checkout place order requests between 2026-11-22T06:20:08Z and 2026-11-22T06:50:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "includeExplanation": true,
+        "limit": 20
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID 2026-11-22T06 — Unknown attribute\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 403,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Query:\n- INVALID query — Unknown attribute\n  - INVALID 2026-11-22T06 — Unknown attribute\n\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:11.309000Z",
+      "ended_at": "2026-11-22T11:18:12.594000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RnMsAH6FpKVBybHt8eVXRJ",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "checkout order",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "6h",
+        "limit": 20
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 299,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:14.627000Z",
+      "ended_at": "2026-11-22T11:18:15.872000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01PDWKN6mzj7hC9NK8BmFmtk",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "checkout order",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "6h",
+        "limit": 20,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"checkout order\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"checkout order\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"6h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=checkout+order&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=6h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"**Note:** `query` was not translated from natural language because no embedded agent or Seer translation was available, so Sentry searched for it as literal text and found nothing. Retry with Sentry search syntax, such as `environment:production`, and use `period` for the time range.\",\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1191,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"query\":\"checkout order\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"checkout order\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"6h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=checkout+order&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=6h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"**Note:** `query` was not translated from natural language because no embedded agent or Seer translation was available, so Sentry searched for it as literal text and found nothing. Retry with Sentry search syntax, such as `environment:production`, and use `period` for the time range.\",\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:17.116000Z",
+      "ended_at": "2026-11-22T11:18:19.356000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_014xbQqR288WzixRPnBPFsoi",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:*checkout*",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:*checkout*\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:*checkout*\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3A*checkout*&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":15096,\"p95()\":89.52209,\"failure_rate()\":0.008015368309485956},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":6336,\"p95()\":102.936455,\"failure_rate()\":0.024305555555555556},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1141,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:*checkout*\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:*checkout*\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3A*checkout*&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":15096,\"p95()\":89.52209,\"failure_rate()\":0.008015368309485956},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":6336,\"p95()\":102.936455,\"failure_rate()\":0.024305555555555556},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:20.758000Z",
+      "ended_at": "2026-11-22T11:18:22.695000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01H17SphMNP4bEzDxteMiRYR",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:*order*",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()"
+      },
+      "raw_result": "{\"query\":\"transaction:*order*\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:*order*\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3A*order*&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"order-consumed\",\"count()\":16714,\"p95()\":4343.7407,\"failure_rate()\":0.26929520162737824},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"orders receive\",\"count()\":7145,\"p95()\":1000.8113,\"failure_rate()\":0},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /ship-order\",\"count()\":1087,\"p95()\":1.9773958,\"failure_rate()\":0},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1225,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:*order*\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:*order*\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3A*order*&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"order-consumed\",\"count()\":16714,\"p95()\":4343.7407,\"failure_rate()\":0.26929520162737824},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"orders receive\",\"count()\":7145,\"p95()\":1000.8113,\"failure_rate()\":0},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"POST /ship-order\",\"count()\":1087,\"p95()\":1.9773958,\"failure_rate()\":0},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:23.978000Z",
+      "ended_at": "2026-11-22T11:18:26.006000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01SH75PmargvtoGL6hr4aUGS",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:*place*",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()"
+      },
+      "raw_result": "{\"query\":\"transaction:*place*\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:*place*\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3A*place*&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 923,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"query\":\"transaction:*place*\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:*place*\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3A*place*&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:24.395000Z",
+      "ended_at": "2026-11-22T11:18:26.162000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WRwaMKrpVkdoWvgRaXDCAP",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()",
+          "avg(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\",\"avg(span.duration)\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+OR+transaction%3Auser_checkout_single+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%2C%22avg%28span.duration%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":15096,\"p95()\":89.49803,\"failure_rate()\":0.008015368309485956,\"avg(span.duration)\":60.261397968932165},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":594,\"p95()\":92.53549,\"failure_rate()\":0,\"avg(span.duration)\":30.518492865319864},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1596,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\",\"avg(span.duration)\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+OR+transaction%3Auser_checkout_single+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%2C%22avg%28span.duration%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":15096,\"p95()\":89.49803,\"failure_rate()\":0.008015368309485956,\"avg(span.duration)\":60.261397968932165},\"links\":{\"traceUrl\":null}},{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":594,\"p95()\":92.53549,\"failure_rate()\":0,\"avg(span.duration)\":30.518492865319864},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:28.550000Z",
+      "ended_at": "2026-11-22T11:18:30.540000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011eCGTPtUnbgkzgDFJAEQeC",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:<2026-11-22T06:20:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 299,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:33.934000Z",
+      "ended_at": "2026-11-22T11:18:35.149000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019UMSS1XG734S9kvo9bgbkg",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 299,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:34.439000Z",
+      "ended_at": "2026-11-22T11:18:35.669000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DWFo2vr4xiLu7gFQwwqsVR",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:<2026-11-22T06:20:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_multi timestamp:<2026-11-22T06:20:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:<2026-11-22T06:20:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3C2026-11-22T06%3A20%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":1421,\"p95()\":91.64552,\"failure_rate()\":0.01055594651653765},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1122,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_multi timestamp:<2026-11-22T06:20:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:<2026-11-22T06:20:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3C2026-11-22T06%3A20%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":1421,\"p95()\":91.64552,\"failure_rate()\":0.01055594651653765},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:36.917000Z",
+      "ended_at": "2026-11-22T11:18:38.999000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01JCByZiLS1UwXx5PXsrfyHS",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3E2026-11-22T06%3A20%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":13675,\"p95()\":89.32813,\"failure_rate()\":0.007751371115173674},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1124,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3E2026-11-22T06%3A20%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":13675,\"p95()\":89.32813,\"failure_rate()\":0.007751371115173674},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:37.462000Z",
+      "ended_at": "2026-11-22T11:18:39.461000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012fZxMoYHssC2jr1Vz7yhyE",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()",
+          "p50()",
+          "avg(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\",\"p50()\",\"avg(span.duration)\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%2C%22p50%28%29%22%2C%22avg%28span.duration%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":1446,\"p95()\":88.61001,\"failure_rate()\":0,\"p50()\":6.47985,\"avg(span.duration)\":18.954077688105116},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1342,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\",\"p50()\",\"avg(span.duration)\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%2C%22p50%28%29%22%2C%22avg%28span.duration%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_multi\",\"count()\":1446,\"p95()\":88.61001,\"failure_rate()\":0,\"p50()\":6.47985,\"avg(span.duration)\":18.954077688105116},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:42.688000Z",
+      "ended_at": "2026-11-22T11:18:44.644000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012jyZkNG2ZCXUGiCzSTvN9u",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()",
+          "failure_rate()",
+          "p50()",
+          "avg(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 50,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\",\"p50()\",\"avg(span.duration)\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_single+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%2C%22p50%28%29%22%2C%22avg%28span.duration%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":594,\"p95()\":92.53549,\"failure_rate()\":0,\"p50()\":12.488608,\"avg(span.duration)\":30.518492865319864},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1347,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"transaction\",\"count()\",\"p95()\",\"failure_rate()\",\"p50()\",\"avg(span.duration)\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_single+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%2C%22failure_rate%28%29%22%2C%22p50%28%29%22%2C%22avg%28span.duration%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"transaction\":\"user_checkout_single\",\"count()\":594,\"p95()\":92.53549,\"failure_rate()\":0,\"p50()\":12.488608,\"avg(span.duration)\":30.518492865319864},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:43.299000Z",
+      "ended_at": "2026-11-22T11:18:45.191000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_017xq7JkpFzW7ZvjjRfFbfmG",
+      "name": "mcp__sentry__search_errors",
+      "arguments": {
+        "query": "transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z",
+        "fields": [
+          "count()"
+        ],
+        "period": "24h",
+        "limit": 10,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nThere was an HTTP 400 error with your request to the Sentry API.\n\nAPI error (400): Cannot sort by a field that is not selected.\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 226,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nThere was an HTTP 400 error with your request to the Sentry API.\n\nAPI error (400): Cannot sort by a field that is not selected.\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:48.741000Z",
+      "ended_at": "2026-11-22T11:18:50.622000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01V7dvrJg7YAa6D2B63Ybrvc",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z span.status_code:[500,501,502,503,504,505,506,507,508,509,510,511]",
+        "fields": [
+          "transaction",
+          "count()"
+        ],
+        "period": "24h",
+        "limit": 10,
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 299,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Order By:\n- INVALID -timestamp — Orderby must also be a selected field\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:49.617000Z",
+      "ended_at": "2026-11-22T11:18:50.943000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01QkSBs8eWTygyw3j83iYuyo",
+      "name": "mcp__sentry__search_errors",
+      "arguments": {
+        "query": "transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z",
+        "fields": [
+          "count()"
+        ],
+        "period": "24h",
+        "limit": 10,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"errors\",\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/discover/homepage/?dataset=errors&queryDataset=error-events&query=transaction%3Auser_checkout_multi+OR+transaction%3Auser_checkout_single+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&field=count%28%29&sort=-count%28%29&statsPeriod=24h&mode=aggregate&yAxis=count%28%29\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":0},\"links\":{\"issueUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1123,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"errors\",\"query\":\"transaction:user_checkout_multi OR transaction:user_checkout_single timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z\",\"fields\":[\"count()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/discover/homepage/?dataset=errors&queryDataset=error-events&query=transaction%3Auser_checkout_multi+OR+transaction%3Auser_checkout_single+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z&project=0000000000000000&field=count%28%29&sort=-count%28%29&statsPeriod=24h&mode=aggregate&yAxis=count%28%29\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":0},\"links\":{\"issueUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T11:18:52.257000Z",
+      "ended_at": "2026-11-22T11:18:54.639000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DPE1iRLqRdKgC7naGPU9s6",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z http.status_code:>=500",
+        "fields": [
+          "transaction",
+          "count()",
+          "p95()"
+        ],
+        "period": "24h",
+        "limit": 10,
+        "sort": "-count()",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z http.status_code:>=500\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z http.status_code:>=500\",\"fields\":[\"transaction\",\"count()\",\"p95()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z+http.status_code%3A%3E%3D500&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1198,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z http.status_code:>=500\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"transaction:user_checkout_multi timestamp:>2026-11-22T06:20:08Z timestamp:<2026-11-22T06:50:08Z http.status_code:>=500\",\"fields\":[\"transaction\",\"count()\",\"p95()\"],\"sort\":\"-count()\",\"timeRange\":{\"statsPeriod\":\"24h\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=transaction%3Auser_checkout_multi+timestamp%3A%3E2026-11-22T06%3A20%3A08Z+timestamp%3A%3C2026-11-22T06%3A50%3A08Z+http.status_code%3A%3E%3D500&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28%29%22%5D%7D&mode=aggregate&sort=-count%28%29&statsPeriod=24h&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T11:18:52.848000Z",
+      "ended_at": "2026-11-22T11:18:54.798000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 14,
+  "final_answer": "**Answer (2026-11-22 06:20:08Z to 06:50:08Z, Sentry spans):**\n\n- **Order rate:** about **68 orders/min** (≈1.13/s). That is 2,040 checkout transactions over 30 minutes.\n- **Error rate:** **0%**. Span failure rate was 0 for both checkout transactions, and the error-event count for them was 0.\n- **p95 latency:** **~89–93 ms**. The two transactions have p95s of 88.6 ms (multi) and 92.5 ms (single). I could not compute a combined p95 from the tools, so the exact blended value is somewhere in that range.\n\n**Evidence**\n\n| Transaction | Count (window) | p95 | p50 | Failure rate |\n|---|---|---|---|---|\n| `user_checkout_multi` | 1,446 | 88.61 ms | 6.48 ms | 0% |\n| `user_checkout_single` | 594 | 92.54 ms | 12.49 ms | 0% |\n| **Total** | **2,040** | ~89–93 ms | | **0%** |\n\n- Error events matching these transactions in the window: 0 (`search_errors`).\n- Spans with `http.status_code >= 500` for `user_checkout_multi` in the window: none.\n\n**Uncertainty and assumptions**\n\n- **Which transactions count as \"placing orders\":** I used `user_checkout_multi` and `user_checkout_single`. Other order-related transactions exist (`order-consumed`, `orders receive`, `POST /ship-order`), but they look like async or downstream work, not checkout. `order-consumed` had a 27% failure rate over the last 24 hours, which is outside this window. If you meant a different definition, these numbers would change.\n- **Time window:** the Sentry search tools only take relative periods. I used a 24h period with absolute `timestamp:>` and `timestamp:<` filters. The filters behaved consistently in testing: the pre-06:20 and post-06:20 splits summed to the full-day count. Boundary inclusivity is not verified.\n- **Order rate:** this is a count of checkout transactions, not confirmed completed orders. It may include attempts that failed in ways not captured as span errors.\n- **Error rate:** this is based on span failure status and error events. It does not cover client-side failures or failures that never reached the service.\n- **Latency units:** I assumed span durations are in milliseconds, which matches the magnitudes returned.",
+  "tokens": {
+    "input": 28,
+    "output": 7150,
+    "cache_read": 167891,
+    "cache_write": 18309,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.00891851,
+  "model_time_seconds": null,
+  "tool_time_seconds": 24.016000000000002,
+  "started_at": "2026-11-22T11:18:01.907658Z",
+  "ended_at": "2026-11-22T11:18:59.854367Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

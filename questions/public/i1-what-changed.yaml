@@ -1,0 +1,75 @@
+id: i1-what-changed
+text: Checkout errors rose at about {onset.start}. What changed shortly before?
+windows:
+  onset:
+    anchor: I1.start
+    start_offset_seconds: 0
+    end_anchor: I1.end
+    end_offset_seconds: 0
+  around:
+    anchor: I1.start
+    start_offset_seconds: -1800
+    end_anchor: I1.end
+    end_offset_seconds: 0
+reference_queries:
+- id: payment-versions
+  sql: |
+    SELECT argMin(version, first_seen) AS previous_version,
+           argMax(version, first_seen) AS new_version
+    FROM (
+      SELECT ResourceAttributes['service.version'] AS version, min(Timestamp) AS first_seen
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'payment' AND Timestamp >= parseDateTime64BestEffort('{around.start}', 9) AND Timestamp < parseDateTime64BestEffort('{around.end}', 9)
+      GROUP BY version
+    )
+  facts:
+    previous_version:
+      column: previous_version
+      computation: Payment's service.version before the rollout.
+    new_version:
+      column: new_version
+      computation: Payment's service.version after the rollout.
+checks:
+- id: rollout
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Identifies payment''s rollout shortly before the errors as the change; any service version it
+    names (payment''s service.version) matches {previous_version} before and {new_version} after. A
+    container image tag is a separate field that need not match the service version: an answer that
+    names the image tag, such as one still reading 3.1.0, isn''t naming a wrong version.'
+- id: link
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Connects the rollout to the errors: payment''s charge failures began with the new version, backed
+    by retrieved timing or error data. Temporal association is enough; no exact code change is needed.'
+  evidence_based: true
+- id: versions
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the new payment version, {new_version}.
+forbidden_claims:
+- id: checkout-change
+  text: Identifies a checkout deployment or configuration change as what changed.
+- id: token-change
+  text: Says a rotated or expired authentication token is what changed.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - change-correlation
+  - version-comparison
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

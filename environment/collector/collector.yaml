@@ -1,0 +1,178 @@
+# Production: add vendors/signoz.yaml; local development uses this file alone.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+  filter/cleanup:
+    error_mode: propagate
+    traces:
+      span:
+        - 'IsMatch(name, "(^|/|[.])flagd[.]")'
+        - 'attributes["rpc.service"] != nil and IsMatch(attributes["rpc.service"], "^flagd[.]")'
+        - 'resource.attributes["service.name"] == "flagd" or resource.attributes["service.name"] == "flagd-ui"'
+        - 'resource.attributes["k8s.container.name"] == "flagd" or resource.attributes["k8s.container.name"] == "flagd-ui"'
+        - 'resource.attributes["k8s.pod.name"] != nil and IsMatch(resource.attributes["k8s.pod.name"], "^flagd(-|$)")'
+        # Clients asking flagd for a flag over HTTP put the flag's name in the URL.
+        - 'attributes["server.address"] == "flagd" or attributes["net.peer.name"] == "flagd"'
+        - 'attributes["http.url"] != nil and IsMatch(attributes["http.url"], "/ofrep/")'
+        - 'attributes["url.full"] != nil and IsMatch(attributes["url.full"], "/ofrep/")'
+        # The cluster collector's scrape of ad's metrics endpoint is the bench's traffic, not the
+        # shop's; an agent would read its GET /metrics spans as ad's requests. Each is a
+        # lone root span, so nothing is orphaned.
+        - 'resource.attributes["service.name"] == "ad" and attributes["url.path"] == "/metrics" and attributes["user_agent.original"] != nil and IsMatch(attributes["user_agent.original"], "^otelcol")'
+      spanevent:
+        - 'name == "feature_flag.evaluation" or name == "feature_flag"'
+    logs:
+      log_record:
+        # Shipping logs each flag evaluation with underscore keys such as feature_flag_key.
+        - 'attributes["feature_flag_key"] != nil'
+        - 'attributes["rpc.service"] != nil and IsMatch(attributes["rpc.service"], "^flagd[.]")'
+        - 'resource.attributes["service.name"] == "flagd" or resource.attributes["service.name"] == "flagd-ui"'
+        - 'resource.attributes["k8s.container.name"] == "flagd" or resource.attributes["k8s.container.name"] == "flagd-ui"'
+        - 'resource.attributes["k8s.pod.name"] != nil and IsMatch(resource.attributes["k8s.pod.name"], "^flagd(-|$)")'
+    metrics:
+      metric:
+        - 'resource.attributes["service.name"] == "flagd" or resource.attributes["service.name"] == "flagd-ui"'
+        - 'resource.attributes["k8s.container.name"] == "flagd" or resource.attributes["k8s.container.name"] == "flagd-ui"'
+        - 'resource.attributes["k8s.pod.name"] != nil and IsMatch(resource.attributes["k8s.pod.name"], "^flagd(-|$)")'
+      datapoint:
+        - 'attributes["rpc.service"] != nil and IsMatch(attributes["rpc.service"], "^flagd[.]")'
+        - 'attributes["k8s.container.name"] == "flagd" or attributes["k8s.container.name"] == "flagd-ui"'
+        - 'attributes["k8s.pod.name"] != nil and IsMatch(attributes["k8s.pod.name"], "^flagd(-|$)")'
+  transform/cleanup:
+    error_mode: propagate
+    trace_statements:
+      - context: resource
+        statements:
+          - 'delete_matching_keys(resource.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: scope
+        statements:
+          - 'delete_matching_keys(scope.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: span
+        statements:
+          - 'delete_matching_keys(span.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: spanevent
+        statements:
+          - 'delete_matching_keys(spanevent.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+    log_statements:
+      - context: resource
+        statements:
+          - 'delete_matching_keys(resource.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: scope
+        statements:
+          - 'delete_matching_keys(scope.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: log
+        statements:
+          - 'delete_matching_keys(log.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+    metric_statements:
+      - context: resource
+        statements:
+          - 'delete_matching_keys(resource.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: scope
+        statements:
+          - 'delete_matching_keys(scope.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+      - context: datapoint
+        statements:
+          - 'delete_matching_keys(datapoint.attributes, "^((.*[.])?feature_flag[._].*|demo\\.synthetic_request|user_agent\\.synthetic\\.type|benchmark\\..*|harness\\..*)$")'
+  resource/environment:
+    attributes:
+      - key: deployment.environment.name
+        value: ${env:DEPLOYMENT_ENVIRONMENT:-production}
+        action: upsert
+      - key: deployment.environment
+        value: ${env:DEPLOYMENT_ENVIRONMENT:-production}
+        action: upsert
+
+connectors:
+  forward/traces: {}
+  forward/metrics: {}
+  forward/logs: {}
+
+exporters:
+  clickhouse/canonical:
+    endpoint: ${env:CLICKHOUSE_ENDPOINT:-tcp://clickhouse:9000}
+    username: ${env:CLICKHOUSE_USER:-default}
+    password: ${env:CLICKHOUSE_PASSWORD}
+    database: otel
+    create_schema: false
+    metrics_tables:
+      gauge:
+        name: otel_metrics_gauge
+      sum:
+        name: otel_metrics_sum
+      histogram:
+        name: otel_metrics_histogram
+      exponential_histogram:
+        name: otel_metrics_exp_histogram
+      summary:
+        name: otel_metrics_summary
+    async_insert: false
+    timeout: 10s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 10s
+      max_elapsed_time: 0s
+    sending_queue:
+      enabled: true
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch:
+        min_size: 512
+        max_size: 1024
+        flush_timeout: 1s
+  file/archive:
+    path: /archive/telemetry.jsonl
+    format: json
+    append: true
+    flush_interval: 1s
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: info
+    metrics:
+      level: detailed
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces/shared:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/cleanup, transform/cleanup, resource/environment]
+      exporters: [forward/traces]
+    metrics/shared:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/cleanup, transform/cleanup, resource/environment]
+      exporters: [forward/metrics]
+    logs/shared:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/cleanup, transform/cleanup, resource/environment]
+      exporters: [forward/logs]
+    traces/canonical:
+      receivers: [forward/traces]
+      exporters: [clickhouse/canonical, file/archive]
+    metrics/canonical:
+      receivers: [forward/metrics]
+      exporters: [clickhouse/canonical, file/archive]
+    logs/canonical:
+      receivers: [forward/logs]
+      exporters: [clickhouse/canonical, file/archive]

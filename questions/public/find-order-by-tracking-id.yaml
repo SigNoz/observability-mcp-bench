@@ -1,0 +1,53 @@
+id: find-order-by-tracking-id
+text: Which order and which user does shipping tracking ID {tracking_id} belong to?
+windows:
+  at:
+    anchor: S1.order
+    start_offset_seconds: 0
+    end_offset_seconds: 300
+values:
+  tracking_id: S1.order.shipping_tracking_id
+reference_queries:
+- id: placeorder-span
+  sql: |
+    SELECT SpanAttributes['demo.order.id'] AS order_id, SpanAttributes['user.id'] AS user_id
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND SpanAttributes['demo.shipping.tracking.id'] = '{tracking_id}'
+      AND Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+    LIMIT 1
+  facts:
+    order_id:
+      column: order_id
+      computation: demo.order.id on the PlaceOrder span with that tracking ID.
+    user_id:
+      column: user_id
+      computation: user.id on the same span.
+checks:
+- id: order
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Gives the order ID {order_id}.
+- id: user
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Gives the user who placed it, {user_id}.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - identifier-search
+  incident: S1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

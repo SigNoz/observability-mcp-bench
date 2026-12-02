@@ -1,0 +1,605 @@
+{
+  "id": "3b299f08-c3de-463b-b43e-9bf1eafef925",
+  "run_id": "grafana-2026-11-21-sonnet",
+  "question_id": "i12-queue-wait",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "i12-queue-wait",
+    "text": "Fraud detection fell behind on order events between 2026-11-21T18:28:09Z and 2026-11-21T18:38:09Z. In that window, what were the median and p95 times that order events waited in the Kafka queue before fraud detection processed them? Give the same two figures for the hour before, 2026-11-21T17:28:09Z to 2026-11-21T18:28:09Z.",
+    "windows": {
+      "backlog": {
+        "start": "2026-11-21T18:28:09Z",
+        "end": "2026-11-21T18:38:09Z"
+      },
+      "before": {
+        "start": "2026-11-21T17:28:09Z",
+        "end": "2026-11-21T18:28:09Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "orders-process-spans": "-- The wait is kafka.record.queue_time_ms (int, ms) on fraud-detection's 'orders process' consumer spans,\n-- windowed by the span's own time. Each key holds both rank conventions: interpolated, then nearest-rank.\nSELECT [quantileExactInclusiveIf(0.5)(q, in_backlog), quantileExactIf(0.5)(q, in_backlog)] AS backlog_p50,\n       [quantileExactInclusiveIf(0.95)(q, in_backlog), quantileExactIf(0.95)(q, in_backlog)] AS backlog_p95,\n       [quantileExactInclusiveIf(0.5)(q, in_before), quantileExactIf(0.5)(q, in_before)] AS before_p50,\n       [quantileExactInclusiveIf(0.95)(q, in_before), quantileExactIf(0.95)(q, in_before)] AS before_p95,\n       countIf(in_backlog) AS backlog_records, countIf(in_before) AS before_records\nFROM (\n  SELECT toInt64OrNull(SpanAttributes['kafka.record.queue_time_ms']) AS q,\n         Timestamp >= parseDateTime64BestEffort('2026-11-21T18:28:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T18:38:09Z', 9) AS in_backlog,\n         Timestamp >= parseDateTime64BestEffort('2026-11-21T17:28:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T18:28:09Z', 9) AS in_before\n  FROM otel.traces_dedup\n  WHERE ServiceName = 'fraud-detection' AND SpanName = 'orders process' AND mapContains(SpanAttributes, 'kafka.record.queue_time_ms')\n    AND Timestamp >= parseDateTime64BestEffort('2026-11-21T17:28:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T18:38:09Z', 9)\n)\n-- Each window needs 100 records, so a p95 has five or more values above it. An ordinary hour\n-- holds 150 to 250 and the backlog window about 600.\nHAVING backlog_records >= 100 AND before_records >= 100"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "8673917e4e29c96a93d2a0bb8e91d28f0418d06ade86ca093fa04a4130f234fa",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__grafana__alerting_manage_routing",
+    "mcp__grafana__alerting_rules_read",
+    "mcp__grafana__alerting_silences_read",
+    "mcp__grafana__analyze_loki_labels",
+    "mcp__grafana__check_datasources_health",
+    "mcp__grafana__diff_tempo_traces",
+    "mcp__grafana__generate_deeplink",
+    "mcp__grafana__get_annotation_tags",
+    "mcp__grafana__get_annotations",
+    "mcp__grafana__get_dashboard_by_uid",
+    "mcp__grafana__get_dashboard_panel_queries",
+    "mcp__grafana__get_dashboard_property",
+    "mcp__grafana__get_dashboard_summary",
+    "mcp__grafana__get_datasource",
+    "mcp__grafana__get_doc",
+    "mcp__grafana__get_plugin",
+    "mcp__grafana__get_snapshot",
+    "mcp__grafana__get_tempo_trace",
+    "mcp__grafana__get_tempo_traceql_docs",
+    "mcp__grafana__grafana_api_request",
+    "mcp__grafana__list_dashboard_versions",
+    "mcp__grafana__list_datasources",
+    "mcp__grafana__list_loki_label_names",
+    "mcp__grafana__list_loki_label_values",
+    "mcp__grafana__list_prometheus_label_names",
+    "mcp__grafana__list_prometheus_label_values",
+    "mcp__grafana__list_prometheus_metric_metadata",
+    "mcp__grafana__list_prometheus_metric_names",
+    "mcp__grafana__list_provisioning_repositories",
+    "mcp__grafana__list_snapshots",
+    "mcp__grafana__list_tempo_attribute_names",
+    "mcp__grafana__list_tempo_attribute_values",
+    "mcp__grafana__query_loki_logs",
+    "mcp__grafana__query_loki_patterns",
+    "mcp__grafana__query_loki_stats",
+    "mcp__grafana__query_prometheus",
+    "mcp__grafana__query_prometheus_histogram",
+    "mcp__grafana__query_tempo_metrics",
+    "mcp__grafana__search_dashboards",
+    "mcp__grafana__search_docs",
+    "mcp__grafana__search_folders",
+    "mcp__grafana__search_plugin_information",
+    "mcp__grafana__search_tempo_traces",
+    "mcp__grafana__suggest_loki_alloy_label_config",
+    "mcp__grafana__user_info",
+    "mcp__grafana__validate_provisioning_file"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-c5iq_cgk/workspace",
+    "session_id": "3b299f08-c3de-463b-b43e-9bf1eafef925",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__grafana__alerting_manage_routing",
+      "mcp__grafana__alerting_rules_read",
+      "mcp__grafana__alerting_silences_read",
+      "mcp__grafana__analyze_loki_labels",
+      "mcp__grafana__check_datasources_health",
+      "mcp__grafana__diff_tempo_traces",
+      "mcp__grafana__generate_deeplink",
+      "mcp__grafana__get_annotation_tags",
+      "mcp__grafana__get_annotations",
+      "mcp__grafana__get_dashboard_by_uid",
+      "mcp__grafana__get_dashboard_panel_queries",
+      "mcp__grafana__get_dashboard_property",
+      "mcp__grafana__get_dashboard_summary",
+      "mcp__grafana__get_datasource",
+      "mcp__grafana__get_doc",
+      "mcp__grafana__get_plugin",
+      "mcp__grafana__get_snapshot",
+      "mcp__grafana__get_tempo_trace",
+      "mcp__grafana__get_tempo_traceql_docs",
+      "mcp__grafana__grafana_api_request",
+      "mcp__grafana__list_dashboard_versions",
+      "mcp__grafana__list_datasources",
+      "mcp__grafana__list_loki_label_names",
+      "mcp__grafana__list_loki_label_values",
+      "mcp__grafana__list_prometheus_label_names",
+      "mcp__grafana__list_prometheus_label_values",
+      "mcp__grafana__list_prometheus_metric_metadata",
+      "mcp__grafana__list_prometheus_metric_names",
+      "mcp__grafana__list_provisioning_repositories",
+      "mcp__grafana__list_snapshots",
+      "mcp__grafana__list_tempo_attribute_names",
+      "mcp__grafana__list_tempo_attribute_values",
+      "mcp__grafana__query_loki_logs",
+      "mcp__grafana__query_loki_patterns",
+      "mcp__grafana__query_loki_stats",
+      "mcp__grafana__query_prometheus",
+      "mcp__grafana__query_prometheus_histogram",
+      "mcp__grafana__query_tempo_metrics",
+      "mcp__grafana__search_dashboards",
+      "mcp__grafana__search_docs",
+      "mcp__grafana__search_folders",
+      "mcp__grafana__search_plugin_information",
+      "mcp__grafana__search_tempo_traces",
+      "mcp__grafana__suggest_loki_alloy_label_config",
+      "mcp__grafana__user_info",
+      "mcp__grafana__validate_provisioning_file"
+    ],
+    "mcp_servers": [
+      {
+        "name": "grafana",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "117f0440-555c-4b2b-97ea-fab5378ccff8",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-c5iq_cgk/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-c5iq_cgk/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/94612.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-c5iq_cgk/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__grafana__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-c5iq_cgk/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "3b299f08-c3de-463b-b43e-9bf1eafef925",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-c5iq_cgk/.claude/projects"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01HVV7z2HQUmAcivYT6wX1xt",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__list_prometheus_metric_names,mcp__grafana__query_prometheus,mcp__grafana__query_prometheus_histogram,mcp__grafana__list_datasources",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_prometheus_metric_names"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_prometheus"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_prometheus_histogram"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_datasources"
+        }
+      ],
+      "result_size_bytes": 305,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_prometheus_metric_names\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_prometheus\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_prometheus_histogram\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_datasources\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:42.893000Z",
+      "ended_at": "2026-11-21T19:34:42.908000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_014ZJfSW1WtrdjxpngmhZH8Q",
+      "name": "mcp__grafana__list_datasources",
+      "arguments": {
+        "type": "prometheus"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"datasources\":[{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true}],\"total\":1,\"hasMore\":false}"
+        }
+      ],
+      "result_size_bytes": 118,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"datasources\":[{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true}],\"total\":1,\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:44.322000Z",
+      "ended_at": "2026-11-21T19:34:44.350000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01REuWWPbTXJbNhTyqwsfK3f",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "regex": "(?i).*(kafka|fraud|queue|lag).*",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"dotnet_thread_pool_queue_length\",\"feature_flag_evaluation_active_count\",\"feature_flag_evaluation_requests_total\",\"feature_flag_evaluation_success_total\",\"http_client_request_time_in_queue_bucket\",\"http_client_request_time_in_queue_count\",\"http_client_request_time_in_queue_sum\",\"kafka_brokers\",\"kafka_consumer_assigned_partitions\",\"kafka_consumer_bytes_consumed_rate\",\"kafka_consumer_bytes_consumed_total\",\"kafka_consumer_commit_latency_avg\",\"kafka_consumer_commit_latency_max\",\"kafka_consumer_commit_rate\",\"kafka_consumer_commit_sync_time_ns_total\",\"kafka_consumer_commit_total\",\"kafka_consumer_committed_time_ns_total\",\"kafka_consumer_connection_close_rate\",\"kafka_consumer_connection_close_total\",\"kafka_consumer_connection_count\",\"kafka_consumer_connection_creation_rate\",\"kafka_consumer_connection_creation_total\",\"kafka_consumer_failed_authentication_rate\",\"kafka_consumer_failed_authentication_total\",\"kafka_consumer_failed_reauthentication_rate\",\"kafka_consumer_failed_reauthentication_total\",\"kafka_consumer_failed_rebalance_rate_per_hour\",\"kafka_consumer_failed_rebalance_total\",\"kafka_consumer_fetch_latency_avg\",\"kafka_consumer_fetch_latency_max\",\"kafka_consumer_fetch_rate\",\"kafka_consumer_fetch_size_avg\",\"kafka_consumer_fetch_size_max\",\"kafka_consumer_fetch_throttle_time_avg\",\"kafka_consumer_fetch_throttle_time_max\",\"kafka_consumer_fetch_total\",\"kafka_consumer_group_lag\",\"kafka_consumer_group_lag_sum\",\"kafka_consumer_group_members\",\"kafka_consumer_group_offset\",\"kafka_consumer_group_offset_sum\",\"kafka_consumer_heartbeat_rate\",\"kafka_consumer_heartbeat_response_time_max\",\"kafka_consumer_heartbeat_total\",\"kafka_consumer_incoming_byte_rate\",\"kafka_consumer_incoming_byte_total\",\"kafka_consumer_io_ratio\",\"kafka_consumer_io_time_ns_avg\",\"kafka_consumer_io_time_ns_total\",\"kafka_consumer_io_wait_ratio\",\"kafka_consumer_io_wait_time_ns_avg\",\"kafka_consumer_io_wait_time_ns_total\",\"kafka_consumer_join_rate\",\"kafka_consumer_join_time_avg\",\"kafka_consumer_join_time_max\",\"kafka_consumer_join_total\",\"kafka_consumer_last_heartbeat_seconds_ago\",\"kafka_consumer_last_poll_seconds_ago\",\"kafka_consumer_last_rebalance_seconds_ago\",\"kafka_consumer_network_io_rate\",\"kafka_consumer_network_io_total\",\"kafka_consumer_outgoing_byte_rate\",\"kafka_consumer_outgoing_byte_total\",\"kafka_consumer_poll_idle_ratio_avg\",\"kafka_consumer_rebalance_latency_avg\",\"kafka_consumer_rebalance_latency_max\",\"kafka_consumer_rebalance_latency_total\",\"kafka_consumer_rebalance_rate_per_hour\",\"kafka_consumer_rebalance_total\",\"kafka_consumer_records_consumed_rate\",\"kafka_consumer_records_consumed_total\",\"kafka_consumer_records_lag\",\"kafka_consumer_records_lag_avg\",\"kafka_consumer_records_lag_max\",\"kafka_consumer_records_lead\",\"kafka_consumer_records_lead_avg\",\"kafka_consumer_records_lead_min\",\"kafka_consumer_records_per_request_avg\",\"kafka_consumer_request_latency_avg\",\"kafka_consumer_request_latency_max\",\"kafka_consumer_request_rate\",\"kafka_consumer_request_size_avg\",\"kafka_consumer_request_size_max\",\"kafka_consumer_request_total\",\"kafka_consumer_response_rate\",\"kafka_consumer_response_total\",\"kafka_consumer_select_rate\",\"kafka_consumer_select_total\",\"kafka_consumer_successful_authentication_no_reauth_total\",\"kafka_consumer_successful_authentication_rate\",\"kafka_consumer_successful_authentication_total\",\"kafka_consumer_successful_reauthentication_rate\",\"kafka_consumer_successful_reauthentication_total\",\"kafka_consumer_sync_rate\",\"kafka_consumer_sync_time_avg\",\"kafka_consumer_sync_time_max\",\"kafka_consumer_sync_total\",\"kafka_consumer_time_between_poll_avg\",\"kafka_consumer_time_between_poll_max\",\"kafka_controller_active_count\"]"
+        }
+      ],
+      "result_size_bytes": 3635,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"dotnet_thread_pool_queue_length\",\"feature_flag_evaluation_active_count\",\"feature_flag_evaluation_requests_total\",\"feature_flag_evaluation_success_total\",\"http_client_request_time_in_queue_bucket\",\"http_client_request_time_in_queue_count\",\"http_client_request_time_in_queue_sum\",\"kafka_brokers\",\"kafka_consumer_assigned_partitions\",\"kafka_consumer_bytes_consumed_rate\",\"kafka_consumer_bytes_consumed_total\",\"kafka_consumer_commit_latency_avg\",\"kafka_consumer_commit_latency_max\",\"kafka_consumer_commit_rate\",\"kafka_consumer_commit_sync_time_ns_total\",\"kafka_consumer_commit_total\",\"kafka_consumer_committed_time_ns_total\",\"kafka_consumer_connection_close_rate\",\"kafka_consumer_connection_close_total\",\"kafka_consumer_connection_count\",\"kafka_consumer_connection_creation_rate\",\"kafka_consumer_connection_creation_total\",\"kafka_consumer_failed_authentication_rate\",\"kafka_consumer_failed_authentication_total\",\"kafka_consumer_failed_reauthentication_rate\",\"kafka_consumer_failed_reauthentication_total\",\"kafka_consumer_failed_rebalance_rate_per_hour\",\"kafka_consumer_failed_rebalance_total\",\"kafka_consumer_fetch_latency_avg\",\"kafka_consumer_fetch_latency_max\",\"kafka_consumer_fetch_rate\",\"kafka_consumer_fetch_size_avg\",\"kafka_consumer_fetch_size_max\",\"kafka_consumer_fetch_throttle_time_avg\",\"kafka_consumer_fetch_throttle_time_max\",\"kafka_consumer_fetch_total\",\"kafka_consumer_group_lag\",\"kafka_consumer_group_lag_sum\",\"kafka_consumer_group_members\",\"kafka_consumer_group_offset\",\"kafka_consumer_group_offset_sum\",\"kafka_consumer_heartbeat_rate\",\"kafka_consumer_heartbeat_response_time_max\",\"kafka_consumer_heartbeat_total\",\"kafka_consumer_incoming_byte_rate\",\"kafka_consumer_incoming_byte_total\",\"kafka_consumer_io_ratio\",\"kafka_consumer_io_time_ns_avg\",\"kafka_consumer_io_time_ns_total\",\"kafka_consumer_io_wait_ratio\",\"kafka_consumer_io_wait_time_ns_avg\",\"kafka_consumer_io_wait_time_ns_total\",\"kafka_consumer_join_rate\",\"kafka_consumer_join_time_avg\",\"kafka_consumer_join_time_max\",\"kafka_consumer_join_total\",\"kafka_consumer_last_heartbeat_seconds_ago\",\"kafka_consumer_last_poll_seconds_ago\",\"kafka_consumer_last_rebalance_seconds_ago\",\"kafka_consumer_network_io_rate\",\"kafka_consumer_network_io_total\",\"kafka_consumer_outgoing_byte_rate\",\"kafka_consumer_outgoing_byte_total\",\"kafka_consumer_poll_idle_ratio_avg\",\"kafka_consumer_rebalance_latency_avg\",\"kafka_consumer_rebalance_latency_max\",\"kafka_consumer_rebalance_latency_total\",\"kafka_consumer_rebalance_rate_per_hour\",\"kafka_consumer_rebalance_total\",\"kafka_consumer_records_consumed_rate\",\"kafka_consumer_records_consumed_total\",\"kafka_consumer_records_lag\",\"kafka_consumer_records_lag_avg\",\"kafka_consumer_records_lag_max\",\"kafka_consumer_records_lead\",\"kafka_consumer_records_lead_avg\",\"kafka_consumer_records_lead_min\",\"kafka_consumer_records_per_request_avg\",\"kafka_consumer_request_latency_avg\",\"kafka_consumer_request_latency_max\",\"kafka_consumer_request_rate\",\"kafka_consumer_request_size_avg\",\"kafka_consumer_request_size_max\",\"kafka_consumer_request_total\",\"kafka_consumer_response_rate\",\"kafka_consumer_response_total\",\"kafka_consumer_select_rate\",\"kafka_consumer_select_total\",\"kafka_consumer_successful_authentication_no_reauth_total\",\"kafka_consumer_successful_authentication_rate\",\"kafka_consumer_successful_authentication_total\",\"kafka_consumer_successful_reauthentication_rate\",\"kafka_consumer_successful_reauthentication_total\",\"kafka_consumer_sync_rate\",\"kafka_consumer_sync_time_avg\",\"kafka_consumer_sync_time_max\",\"kafka_consumer_sync_total\",\"kafka_consumer_time_between_poll_avg\",\"kafka_consumer_time_between_poll_max\",\"kafka_controller_active_count\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:46.249000Z",
+      "ended_at": "2026-11-21T19:34:46.289000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01YYavGoNe7HqdSnrrxYvrwg",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "regex": "(?i).*(fraud|order|queue_time|queue_duration|messaging|process).*",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"dotnet_process_cpu_count\",\"dotnet_process_cpu_time\",\"dotnet_process_memory_working_set\",\"go_processor_limit\",\"otel_sdk_processor_log_processed\",\"otel_sdk_processor_log_queue_capacity\",\"otel_sdk_processor_log_queue_size\",\"otel_sdk_processor_span_processed\",\"otel_sdk_processor_span_queue_capacity\",\"otel_sdk_processor_span_queue_size\",\"process_context_switches\",\"process_cpu_time\",\"process_cpu_utilization\",\"process_disk_io\",\"process_memory_usage\",\"process_memory_virtual\",\"process_open_file_descriptor_count\",\"process_runtime_cpython_context_switches\",\"process_runtime_cpython_cpu_time\",\"process_runtime_cpython_cpu_utilization\",\"process_runtime_cpython_gc_count\",\"process_runtime_cpython_memory\",\"process_runtime_cpython_thread_count\",\"process_thread_count\",\"process_unix_file_descriptor_count\",\"process_uptime\"]"
+        }
+      ],
+      "result_size_bytes": 815,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"dotnet_process_cpu_count\",\"dotnet_process_cpu_time\",\"dotnet_process_memory_working_set\",\"go_processor_limit\",\"otel_sdk_processor_log_processed\",\"otel_sdk_processor_log_queue_capacity\",\"otel_sdk_processor_log_queue_size\",\"otel_sdk_processor_span_processed\",\"otel_sdk_processor_span_queue_capacity\",\"otel_sdk_processor_span_queue_size\",\"process_context_switches\",\"process_cpu_time\",\"process_cpu_utilization\",\"process_disk_io\",\"process_memory_usage\",\"process_memory_virtual\",\"process_open_file_descriptor_count\",\"process_runtime_cpython_context_switches\",\"process_runtime_cpython_cpu_time\",\"process_runtime_cpython_cpu_utilization\",\"process_runtime_cpython_gc_count\",\"process_runtime_cpython_memory\",\"process_runtime_cpython_thread_count\",\"process_thread_count\",\"process_unix_file_descriptor_count\",\"process_uptime\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:48.603000Z",
+      "ended_at": "2026-11-21T19:34:48.628000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DPWqcaAByDQ9JbF6z5BCju",
+      "name": "mcp__grafana__list_datasources",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"datasources\":[{\"id\":2,\"uid\":\"loki\",\"name\":\"Loki\",\"type\":\"loki\",\"isDefault\":false},{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true},{\"id\":3,\"uid\":\"tempo\",\"name\":\"Tempo\",\"type\":\"tempo\",\"isDefault\":false}],\"total\":3,\"hasMore\":false}"
+        }
+      ],
+      "result_size_bytes": 257,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"datasources\":[{\"id\":2,\"uid\":\"loki\",\"name\":\"Loki\",\"type\":\"loki\",\"isDefault\":false},{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true},{\"id\":3,\"uid\":\"tempo\",\"name\":\"Tempo\",\"type\":\"tempo\",\"isDefault\":false}],\"total\":3,\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:50.672000Z",
+      "ended_at": "2026-11-21T19:34:50.689000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01NhSKkeY7jA5w6SiRpBJjnb",
+      "name": "mcp__grafana__list_loki_label_values",
+      "arguments": {
+        "datasourceUid": "loki",
+        "labelName": "service_name"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"currency\",\"email\",\"etcd\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"kafka\",\"kindnet\",\"kube-apiserver\",\"kube-controller-manager\",\"kube-proxy\",\"load-generator\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"unknown_service\",\"valkey-cart\"]"
+        }
+      ],
+      "result_size_bytes": 326,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"currency\",\"email\",\"etcd\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"kafka\",\"kindnet\",\"kube-apiserver\",\"kube-controller-manager\",\"kube-proxy\",\"load-generator\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"unknown_service\",\"valkey-cart\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:52.431000Z",
+      "ended_at": "2026-11-21T19:34:52.454000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011jK1RAnMPgbM6iNrnAvS1d",
+      "name": "mcp__grafana__list_tempo_attribute_names",
+      "arguments": {
+        "datasourceUid": "tempo"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"scopes\":[{\"name\":\"intrinsic\",\"tags\":[\"duration\",\"event:name\",\"event:timeSinceStart\",\"instrumentation:name\",\"instrumentation:version\",\"kind\",\"link:spanID\",\"link:traceID\",\"name\",\"rootName\",\"rootServiceName\",\"span:duration\",\"span:id\",\"span:kind\",\"span:name\",\"span:parentID\",\"span:status\",\"span:statusMessage\",\"status\",\"statusMessage\",\"trace:duration\",\"trace:id\",\"trace:rootName\",\"trace:rootService\",\"traceDuration\"]},{\"name\":\"span\",\"tags\":[\"client.address\",\"code.file.path\",\"code.function\",\"code.function.name\",\"code.line.number\",\"code.namespace\",\"component\",\"db.namespace\",\"db.npgsql.connection_id\",\"db.npgsql.data_source\",\"db.query.text\",\"db.redis.database_index\",\"db.response.status_code\",\"db.statement\",\"db.system\",\"db.system.name\",\"demo.ad.category\",\"demo.ad.context_keys\",\"demo.ad.context_keys.count\",\"demo.ad.count\",\"demo.ad.request_type\",\"demo.ad.response_type\",\"demo.cart.items.count\",\"demo.exchange.from\",\"demo.exchange.to\",\"demo.order.amount\",\"demo.order.id\",\"demo.order.items.count\",\"demo.payment.amount\",\"demo.payment.card_type\",\"demo.payment.card_valid\",\"demo.payment.charged\",\"demo.product.count\",\"demo.product.filtered.count\",\"demo.product.filtered.list\",\"demo.product.id\",\"demo.product.name\",\"demo.product.quantity\",\"demo.product.recommended.count\",\"demo.recommendation.cache.enabled\",\"demo.recommendation.cache_hit\",\"demo.shipping.amount\",\"demo.shipping.cost.total\",\"demo.shipping.destination.country\",\"demo.shipping.quote.cost.total\",\"demo.shipping.quote.items_count\",\"demo.shipping.tracking.id\",\"demo.user_context.loyalty_level\",\"demo.user_context.selected_currency\",\"downstream_cluster\",\"error\",\"error.type\",\"exemplar\",\"grpc.error_message\",\"grpc.error_name\",\"grpc.method\",\"grpc.status_code\",\"guid:x-request-id\",\"http.protocol\",\"http.request.body.size\",\"http.response.body.size\",\"http.status_code\",\"http.target\",\"kafka.record.queue_time_ms\",\"messaging.batch.message_count\",\"messaging.client_id\",\"messaging.destination.name\",\"messaging.destination.partition.id\",\"messaging.kafka.consumer.group\",\"messaging.kafka.destination.partition\",\"messaging.kafka.message.offset\",\"messaging.kafka.producer.duration_ms\",\"messaging.kafka.producer.success\",\"messaging.message.body.size\",\"messaging.operation\",\"messaging.system\",\"net.peer.ip\",\"net.peer.port\",\"network.local.address\",\"network.local.port\",\"network.peer.address\",\"network.peer.port\",\"network.protocol.version\",\"network.transport\",\"network.type\",\"next.route\",\"next.rsc\",\"next.span_category\",\"next.span_name\",\"next.span_type\",\"node_id\",\"peer.address\",\"peer.ipv4\",\"peer.service\",\"request_size\",\"response_flags\",\"response_size\",\"rpc.grpc.status_code\",\"rpc.method\",\"rpc.response.status_code\",\"rpc.service\",\"rpc.system\",\"rpc.system.name\",\"rpc.user_agent\",\"session.id\",\"sinatra.template_name\",\"thread.id\",\"thread.name\",\"upstream_address\",\"upstream_cluster\",\"upstream_cluster.name\",\"url.full\",\"url.query\",\"url.scheme\",\"user.id\",\"user_agent\",\"user_agent.original\",\"zone\"]},{\"name\":\"event\",\"tags\":[\"demo.payment.transaction.id\",\"demo.shipping.cost.total\",\"demo.shipping.quote.cost.total\",\"demo.shipping.tracking.id\",\"exception.message\",\"exception.stacktrace\",\"exception.type\",\"message.id\",\"message.type\"]},{\"name\":\"resource\",\"tags\":[\"container.id\",\"container.image.name\",\"deployment.environment\",\"deployment.environment.name\",\"host.arch\",\"host.name\",\"k8s.cluster.uid\",\"k8s.deployment.name\",\"k8s.node.name\",\"k8s.pod.start_time\",\"k8s.pod.uid\",\"k8s.replicaset.name\",\"k8s.replicaset.uid\",\"os.build_id\",\"os.description\",\"os.name\",\"os.type\",\"os.version\",\"process.args_count\",\"process.command\",\"process.command_args\",\"process.command_line\",\"process.creation.time\",\"process.executable.name\",\"process.executable.path\",\"process.owner\",\"process.pid\",\"process.runtime.description\",\"process.runtime.name\",\"process.runtime.version\",\"service.criticality\",\"service.instance.id\",\"service.name\",\"service.namespace\",\"service.version\",\"telemetry.auto.version\",\"telemetry.distro.name\",\"telemetry.distro.version\",\"telemetry.sdk.language\",\"telemetry.sdk.name\",\"telemetry.sdk.version\"]}],\"metrics\":{\"inspectedBytes\":\"610364\"}}"
+        }
+      ],
+      "result_size_bytes": 4058,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"scopes\":[{\"name\":\"intrinsic\",\"tags\":[\"duration\",\"event:name\",\"event:timeSinceStart\",\"instrumentation:name\",\"instrumentation:version\",\"kind\",\"link:spanID\",\"link:traceID\",\"name\",\"rootName\",\"rootServiceName\",\"span:duration\",\"span:id\",\"span:kind\",\"span:name\",\"span:parentID\",\"span:status\",\"span:statusMessage\",\"status\",\"statusMessage\",\"trace:duration\",\"trace:id\",\"trace:rootName\",\"trace:rootService\",\"traceDuration\"]},{\"name\":\"span\",\"tags\":[\"client.address\",\"code.file.path\",\"code.function\",\"code.function.name\",\"code.line.number\",\"code.namespace\",\"component\",\"db.namespace\",\"db.npgsql.connection_id\",\"db.npgsql.data_source\",\"db.query.text\",\"db.redis.database_index\",\"db.response.status_code\",\"db.statement\",\"db.system\",\"db.system.name\",\"demo.ad.category\",\"demo.ad.context_keys\",\"demo.ad.context_keys.count\",\"demo.ad.count\",\"demo.ad.request_type\",\"demo.ad.response_type\",\"demo.cart.items.count\",\"demo.exchange.from\",\"demo.exchange.to\",\"demo.order.amount\",\"demo.order.id\",\"demo.order.items.count\",\"demo.payment.amount\",\"demo.payment.card_type\",\"demo.payment.card_valid\",\"demo.payment.charged\",\"demo.product.count\",\"demo.product.filtered.count\",\"demo.product.filtered.list\",\"demo.product.id\",\"demo.product.name\",\"demo.product.quantity\",\"demo.product.recommended.count\",\"demo.recommendation.cache.enabled\",\"demo.recommendation.cache_hit\",\"demo.shipping.amount\",\"demo.shipping.cost.total\",\"demo.shipping.destination.country\",\"demo.shipping.quote.cost.total\",\"demo.shipping.quote.items_count\",\"demo.shipping.tracking.id\",\"demo.user_context.loyalty_level\",\"demo.user_context.selected_currency\",\"downstream_cluster\",\"error\",\"error.type\",\"exemplar\",\"grpc.error_message\",\"grpc.error_name\",\"grpc.method\",\"grpc.status_code\",\"guid:x-request-id\",\"http.protocol\",\"http.request.body.size\",\"http.response.body.size\",\"http.status_code\",\"http.target\",\"kafka.record.queue_time_ms\",\"messaging.batch.message_count\",\"messaging.client_id\",\"messaging.destination.name\",\"messaging.destination.partition.id\",\"messaging.kafka.consumer.group\",\"messaging.kafka.destination.partition\",\"messaging.kafka.message.offset\",\"messaging.kafka.producer.duration_ms\",\"messaging.kafka.producer.success\",\"messaging.message.body.size\",\"messaging.operation\",\"messaging.system\",\"net.peer.ip\",\"net.peer.port\",\"network.local.address\",\"network.local.port\",\"network.peer.address\",\"network.peer.port\",\"network.protocol.version\",\"network.transport\",\"network.type\",\"next.route\",\"next.rsc\",\"next.span_category\",\"next.span_name\",\"next.span_type\",\"node_id\",\"peer.address\",\"peer.ipv4\",\"peer.service\",\"request_size\",\"response_flags\",\"response_size\",\"rpc.grpc.status_code\",\"rpc.method\",\"rpc.response.status_code\",\"rpc.service\",\"rpc.system\",\"rpc.system.name\",\"rpc.user_agent\",\"session.id\",\"sinatra.template_name\",\"thread.id\",\"thread.name\",\"upstream_address\",\"upstream_cluster\",\"upstream_cluster.name\",\"url.full\",\"url.query\",\"url.scheme\",\"user.id\",\"user_agent\",\"user_agent.original\",\"zone\"]},{\"name\":\"event\",\"tags\":[\"demo.payment.transaction.id\",\"demo.shipping.cost.total\",\"demo.shipping.quote.cost.total\",\"demo.shipping.tracking.id\",\"exception.message\",\"exception.stacktrace\",\"exception.type\",\"message.id\",\"message.type\"]},{\"name\":\"resource\",\"tags\":[\"container.id\",\"container.image.name\",\"deployment.environment\",\"deployment.environment.name\",\"host.arch\",\"host.name\",\"k8s.cluster.uid\",\"k8s.deployment.name\",\"k8s.node.name\",\"k8s.pod.start_time\",\"k8s.pod.uid\",\"k8s.replicaset.name\",\"k8s.replicaset.uid\",\"os.build_id\",\"os.description\",\"os.name\",\"os.type\",\"os.version\",\"process.args_count\",\"process.command\",\"process.command_args\",\"process.command_line\",\"process.creation.time\",\"process.executable.name\",\"process.executable.path\",\"process.owner\",\"process.pid\",\"process.runtime.description\",\"process.runtime.name\",\"process.runtime.version\",\"service.criticality\",\"service.instance.id\",\"service.name\",\"service.namespace\",\"service.version\",\"telemetry.auto.version\",\"telemetry.distro.name\",\"telemetry.distro.version\",\"telemetry.sdk.language\",\"telemetry.sdk.name\",\"telemetry.sdk.version\"]}],\"metrics\":{\"inspectedBytes\":\"610364\"}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-21T19:34:52.599000Z",
+      "ended_at": "2026-11-21T19:34:52.627000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01JXHSAMRJ9L7mADZtMbcNGJ",
+      "name": "mcp__grafana__ToolSearch_placeholder",
+      "arguments": {},
+      "raw_result": "<tool_use_error>Error: No such tool available: mcp__grafana__ToolSearch_placeholder</tool_use_error>",
+      "result_size_bytes": 100,
+      "classification": "rejected",
+      "raw_result_text": "<tool_use_error>Error: No such tool available: mcp__grafana__ToolSearch_placeholder</tool_use_error>",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:54.350000Z",
+      "ended_at": "2026-11-21T19:34:54.353000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01AttGKKRhYAikJ6Hq9a6Vz7",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__query_tempo_metrics,mcp__grafana__search_tempo_traces",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_tempo_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__search_tempo_traces"
+        }
+      ],
+      "result_size_bytes": 147,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_tempo_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__search_tempo_traces\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:56.257000Z",
+      "ended_at": "2026-11-21T19:34:56.264000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01D7L7o2FQKt2EKrzn1zKEsC",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ span.kafka.record.queue_time_ms != nil } | quantile_over_time(span.kafka.record.queue_time_ms, .5, .95) by (resource.service.name)",
+        "start": "2026-11-21T18:28:09Z",
+        "end": "2026-11-21T18:38:09Z",
+        "type": "instant"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"p\":\"0.5\",\"resource.service.name\":\"fraud-detection\"},\"value\":254928.2171340764},{\"labels\":{\"p\":\"0.95\",\"resource.service.name\":\"fraud-detection\"},\"value\":488436.07007379364}]}"
+        }
+      ],
+      "result_size_bytes": 196,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"p\":\"0.5\",\"resource.service.name\":\"fraud-detection\"},\"value\":254928.2171340764},{\"labels\":{\"p\":\"0.95\",\"resource.service.name\":\"fraud-detection\"},\"value\":488436.07007379364}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:58.803000Z",
+      "ended_at": "2026-11-21T19:34:58.837000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01VGMcUW9pvxFXFYxmp8sMq1",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ span.kafka.record.queue_time_ms != nil } | quantile_over_time(span.kafka.record.queue_time_ms, .5, .95) by (resource.service.name)",
+        "start": "2026-11-21T17:28:09Z",
+        "end": "2026-11-21T18:28:09Z",
+        "type": "range"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"p\":\"0.5\",\"resource.service.name\":\"fraud-detection\"},\"samples\":[{\"timestampMs\":1795282080000,\"value\":0},{\"timestampMs\":1795282095000,\"value\":0},{\"timestampMs\":1795282110000,\"value\":8},{\"timestampMs\":1795282125000,\"value\":0},{\"timestampMs\":1795282140000,\"value\":2},{\"timestampMs\":1795282155000,\"value\":1.4142135623730951},{\"timestampMs\":1795282170000,\"value\":4},{\"timestampMs\":1795282185000,\"value\":0},{\"timestampMs\":1795282200000,\"value\":2},{\"timestampMs\":1795282215000,\"value\":0},{\"timestampMs\":1795282230000,\"value\":4},{\"timestampMs\":1795282245000,\"value\":2},{\"timestampMs\":1795282260000,\"value\":8},{\"timestampMs\":1795282275000,\"value\":4},{\"timestampMs\":1795282290000,\"value\":0},{\"timestampMs\":1795282305000,\"value\":8},{\"timestampMs\":1795282320000,\"value\":0},{\"timestampMs\":1795282335000,\"value\":8},{\"timestampMs\":1795282350000,\"value\":4},{\"timestampMs\":1795282365000,\"value\":0},{\"timestampMs\":1795282380000,\"value\":0},{\"timestampMs\":1795282395000,\"value\":8},{\"timestampMs\":1795282410000,\"value\":16},{\"timestampMs\":1795282425000,\"value\":4},{\"timestampMs\":1795282440000,\"value\":4},{\"timestampMs\":1795282455000,\"value\":2.82842712474619},{\"timestampMs\":1795282470000,\"value\":4},{\"timestampMs\":1795282485000,\"value\":4},{\"timestampMs\":1795282500000,\"value\":8},{\"timestampMs\":1795282515000,\"value\":4},{\"timestampMs\":1795282530000,\"value\":2},{\"timestampMs\":1795282545000,\"value\":2},{\"timestampMs\":1795282560000,\"value\":0},{\"timestampMs\":1795282575000,\"value\":4},{\"timestampMs\":1795282590000,\"value\":4},{\"timestampMs\":1795282605000,\"value\":2.82842712474619},{\"timestampMs\":1795282620000,\"value\":4},{\"timestampMs\":1795282635000,\"value\":0},{\"timestampMs\":1795282650000,\"value\":0},{\"timestampMs\":1795282665000,\"value\":2},{\"timestampMs\":1795282680000,\"value\":2},{\"timestampMs\":1795282695000,\"value\":2},{\"timestampMs\":1795282710000,\"value\":0},{\"timestampMs\":1795282725000,\"value\":8},{\"timestampMs\":1795282740000,\"value\":0},{\"timestampMs\":1795282755000,\"value\":0},{\"timestampMs\":1795282770000,\"value\":8},{\"timestampMs\":1795282785000,\"value\":0},{\"timestampMs\":1795282800000,\"value\":8},{\"timestampMs\":1795282815000,\"value\":4},{\"timestampMs\":1795282830000,\"value\":2},{\"timestampMs\":1795282845000,\"value\":1.4142135623730951},{\"timestampMs\":1795282860000,\"value\":2},{\"timestampMs\":1795282875000,\"value\":8},{\"timestampMs\":1795282890000,\"value\":0},{\"timestampMs\":1795282905000,\"value\":4},{\"timestampMs\":1795282920000,\"value\":16},{\"timestampMs\":1795282935000,\"value\":1.4142135623730951},{\"timestampMs\":1795282950000,\"value\":0},{\"timestampMs\":1795282965000,\"value\":2},{\"timestampMs\":1795282980000,\"value\":2},{\"timestampMs\":1795282995000,\"value\":0},{\"timestampMs\":1795283010000,\"value\":0},{\"timestampMs\":1795283025000,\"value\":4},{\"timestampMs\":1795283040000,\"value\":0},{\"timestampMs\":1795283055000,\"value\":2},{\"timestampMs\":1795283070000,\"value\":0},{\"timestampMs\":1795283085000,\"value\":0},{\"timestampMs\":1795283100000,\"value\":0},{\"timestampMs\":1795283115000,\"value\":2},{\"timestampMs\":1795283130000,\"value\":4},{\"timestampMs\":1795283145000,\"value\":0},{\"timestampMs\":1795283160000,\"value\":0},{\"timestampMs\":1795283175000,\"value\":4},{\"timestampMs\":1795283190000,\"value\":2},{\"timestampMs\":1795283205000,\"value\":2},{\"timestampMs\":1795283220000,\"value\":2},{\"timestampMs\":1795283235000,\"value\":0},{\"timestampMs\":1795283250000,\"value\":0},{\"timestampMs\":1795283265000,\"value\":4},{\"timestampMs\":1795283280000,\"value\":2},{\"timestampMs\":1795283295000,\"value\":1.5874010519681994},{\"timestampMs\":1795283310000,\"value\":2},{\"timestampMs\":1795283325000,\"value\":0},{\"timestampMs\":1795283340000,\"value\":0},{\"timestampMs\":1795283355000,\"value\":8},{\"timestampMs\":1795283370000,\"value\":4},{\"timestampMs\":1795283385000,\"value\":4},{\"timestampMs\":1795283400000,\"value\":8},{\"timestampMs\":1795283415000,\"value\":0},{\"timestampMs\":1795283430000,\"value\":2},{\"timestampMs\":1795283445000,\"value\":2},{\"timestampMs\":1795283460000,\"value\":0},{\"timestampMs\":1795283475000,\"value\":2},{\"timestampMs\":1795283490000,\"value\":0},{\"timestampMs\":1795283505000,\"value\":0},{\"timestampMs\":1795283520000,\"value\":0},{\"timestampMs\":1795283535000,\"value\":0},{\"timestampMs\":1795283550000,\"value\":2},{\"timestampMs\":1795283565000,\"value\":2},{\"timestampMs\":1795283580000,\"value\":0},{\"timestampMs\":1795283595000,\"value\":0},{\"timestampMs\":1795283610000,\"value\":8},{\"timestampMs\":1795283625000,\"value\":0},{\"timestampMs\":1795283640000,\"value\":2},{\"timestampMs\":1795283655000,\"value\":2},{\"timestampMs\":1795283670000,\"value\":2},{\"timestampMs\":1795283685000,\"value\":0},{\"timestampMs\":1795283700000,\"value\":4},{\"timestampMs\":1795283715000,\"value\":0},{\"timestampMs\":1795283730000,\"value\":0},{\"timestampMs\":1795283745000,\"value\":2},{\"timestampMs\":1795283760000,\"value\":2},{\"timestampMs\":1795283775000,\"value\":4},{\"timestampMs\":1795283790000,\"value\":0},{\"timestampMs\":1795283805000,\"value\":0},{\"timestampMs\":1795283820000,\"value\":2},{\"timestampMs\":1795283835000,\"value\":4},{\"timestampMs\":1795283850000,\"value\":4},{\"timestampMs\":1795283865000,\"value\":0},{\"timestampMs\":1795283880000,\"value\":4},{\"timestampMs\":1795283895000,\"value\":0},{\"timestampMs\":1795283910000,\"value\":0},{\"timestampMs\":1795283925000,\"value\":8},{\"timestampMs\":1795283940000,\"value\":4},{\"timestampMs\":1795283955000,\"value\":16},{\"timestampMs\":1795283970000,\"value\":0},{\"timestampMs\":1795283985000,\"value\":8},{\"timestampMs\":1795284000000,\"value\":2},{\"timestampMs\":1795284015000,\"value\":1.4142135623730951},{\"timestampMs\":1795284030000,\"value\":0},{\"timestampMs\":1795284045000,\"value\":0},{\"timestampMs\":1795284060000,\"value\":4},{\"timestampMs\":1795284075000,\"value\":0},{\"timestampMs\":1795284090000,\"value\":0},{\"timestampMs\":1795284105000,\"value\":0},{\"timestampMs\":1795284120000,\"value\":0},{\"timestampMs\":1795284135000,\"value\":2},{\"timestampMs\":1795284150000,\"value\":1.4142135623730951},{\"timestampMs\":1795284165000,\"value\":0},{\"timestampMs\":1795284180000,\"value\":0},{\"timestampMs\":1795284195000,\"value\":0},{\"timestampMs\":1795284210000,\"value\":8},{\"timestampMs\":1795284225000,\"value\":0},{\"timestampMs\":1795284240000,\"value\":2.82842712474619},{\"timestampMs\":1795284255000,\"value\":2},{\"timestampMs\":1795284270000,\"value\":2},{\"timestampMs\":1795284285000,\"value\":1.4142135623730951},{\"timestampMs\":1795284300000,\"value\":0},{\"timestampMs\":1795284315000,\"value\":0},{\"timestampMs\":1795284330000,\"value\":0},{\"timestampMs\":1795284345000,\"value\":4},{\"timestampMs\":1795284360000,\"value\":2},{\"timestampMs\":1795284375000,\"value\":2},{\"timestampMs\":1795284390000,\"value\":2},{\"timestampMs\":1795284405000,\"value\":0},{\"timestampMs\":1795284420000,\"value\":0},{\"timestampMs\":1795284435000,\"value\":2},{\"timestampMs\":1795284450000,\"value\":0},{\"timestampMs\":1795284465000,\"value\":0},{\"timestampMs\":1795284480000,\"value\":0},{\"timestampMs\":1795284495000,\"value\":0},{\"timestampMs\":1795284510000,\"value\":8},{\"timestampMs\":1795284525000,\"value\":1.5874010519681994},{\"timestampMs\":1795284540000,\"value\":0},{\"timestampMs\":1795284555000,\"value\":0},{\"timestampMs\":1795284570000,\"value\":4},{\"timestampMs\":1795284585000,\"value\":0},{\"timestampMs\":1795284600000,\"value\":0},{\"timestampMs\":1795284615000,\"value\":4},{\"timestampMs\":1795284630000,\"value\":4},{\"timestampMs\":1795284645000,\"value\":0},{\"timestampMs\":1795284660000,\"value\":2},{\"timestampMs\":1795284675000,\"value\":0},{\"timestampMs\":1795284690000,\"value\":2.82842712474619},{\"timestampMs\":1795284705000,\"value\":0},{\"timestampMs\":1795284720000,\"value\":2},{\"timestampMs\":1795284735000,\"value\":0},{\"timestampMs\":1795284750000,\"value\":4},{\"timestampMs\":1795284765000,\"value\":0},{\"timestampMs\":1795284780000,\"value\":0},{\"timestampMs\":1795284795000,\"value\":0},{\"timestampMs\":1795284810000,\"value\":2},{\"timestampMs\":1795284825000,\"value\":2},{\"timestampMs\":1795284840000,\"value\":0},{\"timestampMs\":1795284855000,\"value\":8},{\"timestampMs\":1795284870000,\"value\":0},{\"timestampMs\":1795284885000,\"value\":2},{\"timestampMs\":1795284900000,\"value\":0},{\"timestampMs\":1795284915000,\"value\":2},{\"timestampMs\":1795284930000,\"value\":4},{\"timestampMs\":1795284945000,\"value\":0},{\"timestampMs\":1795284960000,\"value\":2},{\"timestampMs\":1795284975000,\"value\":0},{\"timestampMs\":1795284990000,\"value\":0},{\"timestampMs\":1795285005000,\"value\":0},{\"timestampMs\":1795285020000,\"value\":8},{\"timestampMs\":1795285035000,\"value\":8},{\"timestampMs\":1795285050000,\"value\":0},{\"timestampMs\":1795285065000,\"value\":0},{\"timestampMs\":1795285080000,\"value\":8},{\"timestampMs\":1795285095000,\"value\":0},{\"timestampMs\":1795285110000,\"value\":0},{\"timestampMs\":1795285125000,\"value\":4},{\"timestampMs\":1795285140000,\"value\":0},{\"timestampMs\":1795285155000,\"value\":0},{\"timestampMs\":1795285170000,\"value\":8},{\"timestampMs\":1795285185000,\"value\":4},{\"timestampMs\":1795285200000,\"value\":2},{\"timestampMs\":1795285215000,\"value\":4},{\"timestampMs\":1795285230000,\"value\":0},{\"timestampMs\":1795285245000,\"value\":8},{\"timestampMs\":1795285260000,\"value\":4},{\"timestampMs\":1795285275000,\"value\":8},{\"timestampMs\":1795285290000,\"value\":4},{\"timestampMs\":1795285305000,\"value\":8},{\"timestampMs\":1795285320000,\"value\":0},{\"timestampMs\":1795285335000,\"value\":4},{\"timestampMs\":1795285350000,\"value\":0},{\"timestampMs\":1795285365000,\"value\":8},{\"timestampMs\":1795285380000,\"value\":2},{\"timestampMs\":1795285395000,\"value\":0},{\"timestampMs\":1795285410000,\"value\":1.4142135623730951},{\"timestampMs\":1795285425000,\"value\":2},{\"timestampMs\":1795285440000,\"value\":0},{\"timestampMs\":1795285455000,\"value\":4},{\"timestampMs\":1795285470000,\"value\":4},{\"timestampMs\":1795285485000,\"value\":2},{\"timestampMs\":1795285500000,\"value\":0},{\"timestampMs\":1795285515000,\"value\":8},{\"timestampMs\":1795285530000,\"value\":2.82842712474619},{\"timestampMs\":1795285545000,\"value\":4},{\"timestampMs\":1795285560000,\"value\":2.82842712474619},{\"timestampMs\":1795285575000,\"value\":4},{\"timestampMs\":1795285590000,\"value\":4},{\"timestampMs\":1795285605000,\"value\":4},{\"timestampMs\":1795285620000,\"value\":0},{\"timestampMs\":1795285635000,\"value\":2},{\"timestampMs\":1795285650000,\"value\":2},{\"timestampMs\":1795285665000,\"value\":0},{\"timestampMs\":1795285680000,\"value\":0},{\"timestampMs\":1795285695000,\"value\":0}],\"exemplars\":[{\"traceId\":\"32e58faa2c5fee53fa77ca65bdf91427\",\"timestampMs\":1795282140000,\"value\":2},{\"traceId\":\"56fe7a6bd61bff422c0fccd754a9fa02\",\"timestampMs\":1795282155000,\"value\":2},{\"traceId\":\"387e91f0db1ff2a86272498de4f6b193\",\"timestampMs\":1795282230000,\"value\":4},{\"traceId\":\"cf68751d31956369caf6c535bbfcf265\",\"timestampMs\":1795282245000,\"value\":2},{\"traceId\":\"32ddd5b09c646438b46a3aa83a3a4f0\",\"timestampMs\":1795282440000,\"value\":3},{\"traceId\":\"7a0cec7a1e3caad78566cab5ce3c5f42\",\"timestampMs\":1795282455000,\"value\":2},{\"traceId\":\"252464f0a80911b89dbb72f4785b2749\",\"timestampMs\":1795282530000,\"value\":2},{\"traceId\":\"b0a632a3b75fe6342530b373a532c7f8\",\"timestampMs\":1795282545000,\"value\":2},{\"traceId\":\"2721549972892f68fe9e448121d6594\",\"timestampMs\":1795282605000,\"value\":3},{\"traceId\":\"53accffb81f1c5e8bc63435e858ca9fb\",\"timestampMs\":1795282605000,\"value\":4},{\"traceId\":\"6671d4fdefcdef6ccb431113feb6780e\",\"timestampMs\":1795282665000,\"value\":2},{\"traceId\":\"1cd4b9b75af38cc3b39c8a361e521614\",\"timestampMs\":1795282680000,\"value\":2},{\"traceId\":\"88806915a6b87a875e74dadcde493160\",\"timestampMs\":1795282845000,\"value\":2},{\"traceId\":\"6c7229a68ca020de7b6472c9bab05c29\",\"timestampMs\":1795282860000,\"value\":2},{\"traceId\":\"fe5add369d5d40a2fb08239fc9836c5\",\"timestampMs\":1795282965000,\"value\":2},{\"traceId\":\"1097bc92daf4464dc65b33e7e8ffff11\",\"timestampMs\":1795282980000,\"value\":2},{\"traceId\":\"1cb278129de4d996224384b0b83916b8\",\"timestampMs\":1795283175000,\"value\":3},{\"traceId\":\"2804bf14b3e29448f10610b1cdfd9d6\",\"timestampMs\":1795283220000,\"value\":2},{\"traceId\":\"525bb0c6561fd289b67efea6b2c9063f\",\"timestampMs\":1795283265000,\"value\":4},{\"traceId\":\"1dbd0f5744940221f604227bd41f35b3\",\"timestampMs\":1795283295000,\"value\":2},{\"traceId\":\"479027764dc6e2fed74f007dd4094599\",\"timestampMs\":1795283550000,\"value\":2},{\"traceId\":\"3d45de0c0682fe006c23fb072204965a\",\"timestampMs\":1795283550000,\"value\":3},{\"traceId\":\"257f9bdc69f75951202c4dc3a9f06784\",\"timestampMs\":1795283640000,\"value\":2},{\"traceId\":\"56206fcb359956a75cf6b1f07ac6073\",\"timestampMs\":1795283670000,\"value\":2},{\"traceId\":\"53058eb0c850ece9516235fd379874d2\",\"timestampMs\":1795283700000,\"value\":3},{\"traceId\":\"1a9e726156eded4c542eea9db3929e6a\",\"timestampMs\":1795283745000,\"value\":2},{\"traceId\":\"200e32cfd36848af9bfb3f06f6f4169e\",\"timestampMs\":1795283775000,\"value\":3},{\"traceId\":\"5b8ee3240c8b2761c4d2cbae2808974\",\"timestampMs\":1795283835000,\"value\":3},{\"traceId\":\"28ad3e28d53f88797cc040db13d467cd\",\"timestampMs\":1795284000000,\"value\":2},{\"traceId\":\"4ede2b89070ae1dce5878dd5075fca03\",\"timestampMs\":1795284150000,\"value\":2},{\"traceId\":\"1d7bcdfe611e2eb17f93ef8ec3a64cc2\",\"timestampMs\":1795284150000,\"value\":2},{\"traceId\":\"4398749c69098444ca7cc2758561fb60\",\"timestampMs\":1795284240000,\"value\":4},{\"traceId\":\"37ac832683deb8d358870ca92625c990\",\"timestampMs\":1795284360000,\"value\":3},{\"traceId\":\"5dd2e9eebfcc52c1f9c4a3799af8522b\",\"timestampMs\":1795284390000,\"value\":2},{\"traceId\":\"640ae2b86903396cb21ec12d0936481b\",\"timestampMs\":1795284525000,\"value\":2},{\"traceId\":\"54264c8b3a3d48ae880d89dfcbf3087d\",\"timestampMs\":1795284525000,\"value\":2},{\"traceId\":\"1bfee9ff309b8bb8da859781623c0b33\",\"timestampMs\":1795284630000,\"value\":3},{\"traceId\":\"1835ceed7a27c2c3383f9b77c5a74c2\",\"timestampMs\":1795284720000,\"value\":2},{\"traceId\":\"50c5a1806cdf3c2011a1f02154700eb\",\"timestampMs\":1795284960000,\"value\":2},{\"traceId\":\"5e68a679463eee9e4e7b065feb95b5e1\",\"timestampMs\":1795285125000,\"value\":2},{\"traceId\":\"21eaa98c370249be62ffac270447344e\",\"timestampMs\":1795285200000,\"value\":2},{\"traceId\":\"34d37fd00e3eb718e15527a8d5b1381d\",\"timestampMs\":1795285425000,\"value\":2},{\"traceId\":\"64b4776eb51329d0cdaf99332c69bd60\",\"timestampMs\":1795285425000,\"value\":2},{\"traceId\":\"34133955cbe8be25d0c893e05b688e7c\",\"timestampMs\":1795285545000,\"value\":3},{\"traceId\":\"49a55677e3c3c15c332a53da0df7c3a\",\"timestampMs\":1795285575000,\"value\":4},{\"traceId\":\"1316f0b1b2ee738ce9602cf63dba0442\",\"timestampMs\":1795285605000,\"value\":3},{\"traceId\":\"387406eea49e6ab2a5c092a4a15f48d8\",\"timestampMs\":1795285635000,\"value\":3},{\"traceId\":\"16858a8435a1ab502758b49ba96b0a0b\",\"timestampMs\":1795285650000,\"value\":2}]},{\"labels\":{\"p\":\"0.95\",\"resource.service.name\":\"fraud-detection\"},\"samples\":[{\"timestampMs\":1795282080000,\"value\":0},{\"timestampMs\":1795282095000,\"value\":0},{\"timestampMs\":1795282110000,\"value\":8},{\"timestampMs\":1795282125000,\"value\":0},{\"timestampMs\":1795282140000,\"value\":8},{\"timestampMs\":1795282155000,\"value\":2},{\"timestampMs\":1795282170000,\"value\":4},{\"timestampMs\":1795282185000,\"value\":0},{\"timestampMs\":1795282200000,\"value\":4},{\"timestampMs\":1795282215000,\"value\":0},{\"timestampMs\":1795282230000,\"value\":4},{\"timestampMs\":1795282245000,\"value\":2},{\"timestampMs\":1795282260000,\"value\":8},{\"timestampMs\":1795282275000,\"value\":4},{\"timestampMs\":1795282290000,\"value\":0},{\"timestampMs\":1795282305000,\"value\":8},{\"timestampMs\":1795282320000,\"value\":0},{\"timestampMs\":1795282335000,\"value\":8},{\"timestampMs\":1795282350000,\"value\":4},{\"timestampMs\":1795282365000,\"value\":0},{\"timestampMs\":1795282380000,\"value\":0},{\"timestampMs\":1795282395000,\"value\":8},{\"timestampMs\":1795282410000,\"value\":16},{\"timestampMs\":1795282425000,\"value\":4},{\"timestampMs\":1795282440000,\"value\":8},{\"timestampMs\":1795282455000,\"value\":4},{\"timestampMs\":1795282470000,\"value\":4},{\"timestampMs\":1795282485000,\"value\":8},{\"timestampMs\":1795282500000,\"value\":8},{\"timestampMs\":1795282515000,\"value\":4},{\"timestampMs\":1795282530000,\"value\":2},{\"timestampMs\":1795282545000,\"value\":4},{\"timestampMs\":1795282560000,\"value\":0},{\"timestampMs\":1795282575000,\"value\":4},{\"timestampMs\":1795282590000,\"value\":8},{\"timestampMs\":1795282605000,\"value\":4},{\"timestampMs\":1795282620000,\"value\":4},{\"timestampMs\":1795282635000,\"value\":0},{\"timestampMs\":1795282650000,\"value\":0},{\"timestampMs\":1795282665000,\"value\":8},{\"timestampMs\":1795282680000,\"value\":2},{\"timestampMs\":1795282695000,\"value\":8},{\"timestampMs\":1795282710000,\"value\":0},{\"timestampMs\":1795282725000,\"value\":8},{\"timestampMs\":1795282740000,\"value\":0},{\"timestampMs\":1795282755000,\"value\":0},{\"timestampMs\":1795282770000,\"value\":8},{\"timestampMs\":1795282785000,\"value\":0},{\"timestampMs\":1795282800000,\"value\":8},{\"timestampMs\":1795282815000,\"value\":8},{\"timestampMs\":1795282830000,\"value\":4},{\"timestampMs\":1795282845000,\"value\":2},{\"timestampMs\":1795282860000,\"value\":32},{\"timestampMs\":1795282875000,\"value\":8},{\"timestampMs\":1795282890000,\"value\":0},{\"timestampMs\":1795282905000,\"value\":4},{\"timestampMs\":1795282920000,\"value\":16},{\"timestampMs\":1795282935000,\"value\":2},{\"timestampMs\":1795282950000,\"value\":0},{\"timestampMs\":1795282965000,\"value\":2},{\"timestampMs\":1795282980000,\"value\":2},{\"timestampMs\":1795282995000,\"value\":0},{\"timestampMs\":1795283010000,\"value\":0},{\"timestampMs\":1795283025000,\"value\":4},{\"timestampMs\":1795283040000,\"value\":0},{\"timestampMs\":1795283055000,\"value\":2},{\"timestampMs\":1795283070000,\"value\":0},{\"timestampMs\":1795283085000,\"value\":0},{\"timestampMs\":1795283100000,\"value\":0},{\"timestampMs\":1795283115000,\"value\":2},{\"timestampMs\":1795283130000,\"value\":4},{\"timestampMs\":1795283145000,\"value\":0},{\"timestampMs\":1795283160000,\"value\":0},{\"timestampMs\":1795283175000,\"value\":4},{\"timestampMs\":1795283190000,\"value\":2},{\"timestampMs\":1795283205000,\"value\":2},{\"timestampMs\":1795283220000,\"value\":2},{\"timestampMs\":1795283235000,\"value\":0},{\"timestampMs\":1795283250000,\"value\":0},{\"timestampMs\":1795283265000,\"value\":4},{\"timestampMs\":1795283280000,\"value\":4},{\"timestampMs\":1795283295000,\"value\":2},{\"timestampMs\":1795283310000,\"value\":2},{\"timestampMs\":1795283325000,\"value\":0},{\"timestampMs\":1795283340000,\"value\":0},{\"timestampMs\":1795283355000,\"value\":8},{\"timestampMs\":1795283370000,\"value\":4},{\"timestampMs\":1795283385000,\"value\":4},{\"timestampMs\":1795283400000,\"value\":8},{\"timestampMs\":1795283415000,\"value\":0},{\"timestampMs\":1795283430000,\"value\":2},{\"timestampMs\":1795283445000,\"value\":2},{\"timestampMs\":1795283460000,\"value\":0},{\"timestampMs\":1795283475000,\"value\":2},{\"timestampMs\":1795283490000,\"value\":0},{\"timestampMs\":1795283505000,\"value\":0},{\"timestampMs\":1795283520000,\"value\":0},{\"timestampMs\":1795283535000,\"value\":0},{\"timestampMs\":1795283550000,\"value\":4},{\"timestampMs\":1795283565000,\"value\":4},{\"timestampMs\":1795283580000,\"value\":0},{\"timestampMs\":1795283595000,\"value\":0},{\"timestampMs\":1795283610000,\"value\":8},{\"timestampMs\":1795283625000,\"value\":0},{\"timestampMs\":1795283640000,\"value\":2},{\"timestampMs\":1795283655000,\"value\":4},{\"timestampMs\":1795283670000,\"value\":2},{\"timestampMs\":1795283685000,\"value\":0},{\"timestampMs\":1795283700000,\"value\":4},{\"timestampMs\":1795283715000,\"value\":0},{\"timestampMs\":1795283730000,\"value\":0},{\"timestampMs\":1795283745000,\"value\":2},{\"timestampMs\":1795283760000,\"value\":2},{\"timestampMs\":1795283775000,\"value\":4},{\"timestampMs\":1795283790000,\"value\":0},{\"timestampMs\":1795283805000,\"value\":0},{\"timestampMs\":1795283820000,\"value\":2},{\"timestampMs\":1795283835000,\"value\":4},{\"timestampMs\":1795283850000,\"value\":4},{\"timestampMs\":1795283865000,\"value\":0},{\"timestampMs\":1795283880000,\"value\":4},{\"timestampMs\":1795283895000,\"value\":0},{\"timestampMs\":1795283910000,\"value\":0},{\"timestampMs\":1795283925000,\"value\":8},{\"timestampMs\":1795283940000,\"value\":4},{\"timestampMs\":1795283955000,\"value\":16},{\"timestampMs\":1795283970000,\"value\":0},{\"timestampMs\":1795283985000,\"value\":8},{\"timestampMs\":1795284000000,\"value\":2},{\"timestampMs\":1795284015000,\"value\":2},{\"timestampMs\":1795284030000,\"value\":0},{\"timestampMs\":1795284045000,\"value\":0},{\"timestampMs\":1795284060000,\"value\":8},{\"timestampMs\":1795284075000,\"value\":0},{\"timestampMs\":1795284090000,\"value\":0},{\"timestampMs\":1795284105000,\"value\":0},{\"timestampMs\":1795284120000,\"value\":0},{\"timestampMs\":1795284135000,\"value\":8},{\"timestampMs\":1795284150000,\"value\":2},{\"timestampMs\":1795284165000,\"value\":0},{\"timestampMs\":1795284180000,\"value\":0},{\"timestampMs\":1795284195000,\"value\":0},{\"timestampMs\":1795284210000,\"value\":8},{\"timestampMs\":1795284225000,\"value\":0},{\"timestampMs\":1795284240000,\"value\":4},{\"timestampMs\":1795284255000,\"value\":2},{\"timestampMs\":1795284270000,\"value\":2},{\"timestampMs\":1795284285000,\"value\":2},{\"timestampMs\":1795284300000,\"value\":0},{\"timestampMs\":1795284315000,\"value\":0},{\"timestampMs\":1795284330000,\"value\":0},{\"timestampMs\":1795284345000,\"value\":4},{\"timestampMs\":1795284360000,\"value\":4},{\"timestampMs\":1795284375000,\"value\":2},{\"timestampMs\":1795284390000,\"value\":2},{\"timestampMs\":1795284405000,\"value\":0},{\"timestampMs\":1795284420000,\"value\":0},{\"timestampMs\":1795284435000,\"value\":8},{\"timestampMs\":1795284450000,\"value\":0},{\"timestampMs\":1795284465000,\"value\":0},{\"timestampMs\":1795284480000,\"value\":0},{\"timestampMs\":1795284495000,\"value\":0},{\"timestampMs\":1795284510000,\"value\":8},{\"timestampMs\":1795284525000,\"value\":2},{\"timestampMs\":1795284540000,\"value\":0},{\"timestampMs\":1795284555000,\"value\":0},{\"timestampMs\":1795284570000,\"value\":4},{\"timestampMs\":1795284585000,\"value\":0},{\"timestampMs\":1795284600000,\"value\":0},{\"timestampMs\":1795284615000,\"value\":4},{\"timestampMs\":1795284630000,\"value\":8},{\"timestampMs\":1795284645000,\"value\":0},{\"timestampMs\":1795284660000,\"value\":2},{\"timestampMs\":1795284675000,\"value\":0},{\"timestampMs\":1795284690000,\"value\":4},{\"timestampMs\":1795284705000,\"value\":0},{\"timestampMs\":1795284720000,\"value\":2},{\"timestampMs\":1795284735000,\"value\":0},{\"timestampMs\":1795284750000,\"value\":4},{\"timestampMs\":1795284765000,\"value\":0},{\"timestampMs\":1795284780000,\"value\":0},{\"timestampMs\":1795284795000,\"value\":0},{\"timestampMs\":1795284810000,\"value\":8},{\"timestampMs\":1795284825000,\"value\":2},{\"timestampMs\":1795284840000,\"value\":0},{\"timestampMs\":1795284855000,\"value\":8},{\"timestampMs\":1795284870000,\"value\":0},{\"timestampMs\":1795284885000,\"value\":8},{\"timestampMs\":1795284900000,\"value\":0},{\"timestampMs\":1795284915000,\"value\":2},{\"timestampMs\":1795284930000,\"value\":8},{\"timestampMs\":1795284945000,\"value\":0},{\"timestampMs\":1795284960000,\"value\":4},{\"timestampMs\":1795284975000,\"value\":0},{\"timestampMs\":1795284990000,\"value\":0},{\"timestampMs\":1795285005000,\"value\":0},{\"timestampMs\":1795285020000,\"value\":8},{\"timestampMs\":1795285035000,\"value\":8},{\"timestampMs\":1795285050000,\"value\":0},{\"timestampMs\":1795285065000,\"value\":0},{\"timestampMs\":1795285080000,\"value\":8},{\"timestampMs\":1795285095000,\"value\":0},{\"timestampMs\":1795285110000,\"value\":0},{\"timestampMs\":1795285125000,\"value\":8},{\"timestampMs\":1795285140000,\"value\":0},{\"timestampMs\":1795285155000,\"value\":0},{\"timestampMs\":1795285170000,\"value\":8},{\"timestampMs\":1795285185000,\"value\":4},{\"timestampMs\":1795285200000,\"value\":2},{\"timestampMs\":1795285215000,\"value\":4},{\"timestampMs\":1795285230000,\"value\":0},{\"timestampMs\":1795285245000,\"value\":8},{\"timestampMs\":1795285260000,\"value\":4},{\"timestampMs\":1795285275000,\"value\":8},{\"timestampMs\":1795285290000,\"value\":4},{\"timestampMs\":1795285305000,\"value\":8},{\"timestampMs\":1795285320000,\"value\":0},{\"timestampMs\":1795285335000,\"value\":8},{\"timestampMs\":1795285350000,\"value\":0},{\"timestampMs\":1795285365000,\"value\":8},{\"timestampMs\":1795285380000,\"value\":4},{\"timestampMs\":1795285395000,\"value\":0},{\"timestampMs\":1795285410000,\"value\":2},{\"timestampMs\":1795285425000,\"value\":4},{\"timestampMs\":1795285440000,\"value\":0},{\"timestampMs\":1795285455000,\"value\":4},{\"timestampMs\":1795285470000,\"value\":4},{\"timestampMs\":1795285485000,\"value\":2},{\"timestampMs\":1795285500000,\"value\":0},{\"timestampMs\":1795285515000,\"value\":8},{\"timestampMs\":1795285530000,\"value\":4},{\"timestampMs\":1795285545000,\"value\":4},{\"timestampMs\":1795285560000,\"value\":4},{\"timestampMs\":1795285575000,\"value\":4},{\"timestampMs\":1795285590000,\"value\":4},{\"timestampMs\":1795285605000,\"value\":4},{\"timestampMs\":1795285620000,\"value\":0},{\"timestampMs\":1795285635000,\"value\":4},{\"timestampMs\":1795285650000,\"value\":4},{\"timestampMs\":1795285665000,\"value\":0},{\"timestampMs\":1795285680000,\"value\":0},{\"timestampMs\":1795285695000,\"value\":0}],\"exemplars\":[{\"traceId\":\"61b0bca80d70275def5c811918894090\",\"timestampMs\":1795282110000,\"value\":6},{\"traceId\":\"3b3924e30d1980f067d005dfc863f69e\",\"timestampMs\":1795282305000,\"value\":6},{\"traceId\":\"a1519e7e43196ed1f78623243ebcadad\",\"timestampMs\":1795282335000,\"value\":6},{\"traceId\":\"28a6f0be856ecef8bfe775321421add2\",\"timestampMs\":1795282395000,\"value\":5},{\"traceId\":\"913b1571484a03ed682a236f1fb15d0c\",\"timestampMs\":1795282410000,\"value\":9},{\"traceId\":\"14c98c803bcee5f02d49e01406450cec\",\"timestampMs\":1795282770000,\"value\":7},{\"traceId\":\"8d309a7142bd28a270715ca34de5cf2a\",\"timestampMs\":1795282875000,\"value\":6},{\"traceId\":\"2f4461c4ad3c0bde1c9fb15234a96386\",\"timestampMs\":1795282920000,\"value\":9},{\"traceId\":\"4dfe797e5f8f2feb386726b8af7c6b4\",\"timestampMs\":1795283925000,\"value\":5},{\"traceId\":\"3ea206fb99dd067c23479c8f949a5e8b\",\"timestampMs\":1795283955000,\"value\":9},{\"traceId\":\"544ec33816b84f9144ee8d00749317b0\",\"timestampMs\":1795284210000,\"value\":7},{\"traceId\":\"16d851857ef197801b070beac14aaaac\",\"timestampMs\":1795284435000,\"value\":5},{\"traceId\":\"2f5ebb9901c7adbf7d0415e14a61caa7\",\"timestampMs\":1795284855000,\"value\":6},{\"traceId\":\"10531817ad7d67919e7d012a727746e1\",\"timestampMs\":1795284930000,\"value\":5},{\"traceId\":\"464e4cc1c6f88bcaebb1dbebba243cbb\",\"timestampMs\":1795285020000,\"value\":5},{\"traceId\":\"265e891351f8ab3d98e21768cef2a562\",\"timestampMs\":1795285080000,\"value\":5},{\"traceId\":\"54b1f818b455c379201381aacec3f7d1\",\"timestampMs\":1795285170000,\"value\":5},{\"traceId\":\"46d536cd39d11a291ba3ed03efac6122\",\"timestampMs\":1795285245000,\"value\":6},{\"traceId\":\"309061685cbc36c99780ff86891648d7\",\"timestampMs\":1795285275000,\"value\":6},{\"traceId\":\"2f5d25757abacf6ac44a00b6c0280841\",\"timestampMs\":1795285305000,\"value\":6}]}]}"
+        }
+      ],
+      "result_size_bytes": 25575,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"p\":\"0.5\",\"resource.service.name\":\"fraud-detection\"},\"samples\":[{\"timestampMs\":1795282080000,\"value\":0},{\"timestampMs\":1795282095000,\"value\":0},{\"timestampMs\":1795282110000,\"value\":8},{\"timestampMs\":1795282125000,\"value\":0},{\"timestampMs\":1795282140000,\"value\":2},{\"timestampMs\":1795282155000,\"value\":1.4142135623730951},{\"timestampMs\":1795282170000,\"value\":4},{\"timestampMs\":1795282185000,\"value\":0},{\"timestampMs\":1795282200000,\"value\":2},{\"timestampMs\":1795282215000,\"value\":0},{\"timestampMs\":1795282230000,\"value\":4},{\"timestampMs\":1795282245000,\"value\":2},{\"timestampMs\":1795282260000,\"value\":8},{\"timestampMs\":1795282275000,\"value\":4},{\"timestampMs\":1795282290000,\"value\":0},{\"timestampMs\":1795282305000,\"value\":8},{\"timestampMs\":1795282320000,\"value\":0},{\"timestampMs\":1795282335000,\"value\":8},{\"timestampMs\":1795282350000,\"value\":4},{\"timestampMs\":1795282365000,\"value\":0},{\"timestampMs\":1795282380000,\"value\":0},{\"timestampMs\":1795282395000,\"value\":8},{\"timestampMs\":1795282410000,\"value\":16},{\"timestampMs\":1795282425000,\"value\":4},{\"timestampMs\":1795282440000,\"value\":4},{\"timestampMs\":1795282455000,\"value\":2.82842712474619},{\"timestampMs\":1795282470000,\"value\":4},{\"timestampMs\":1795282485000,\"value\":4},{\"timestampMs\":1795282500000,\"value\":8},{\"timestampMs\":1795282515000,\"value\":4},{\"timestampMs\":1795282530000,\"value\":2},{\"timestampMs\":1795282545000,\"value\":2},{\"timestampMs\":1795282560000,\"value\":0},{\"timestampMs\":1795282575000,\"value\":4},{\"timestampMs\":1795282590000,\"value\":4},{\"timestampMs\":1795282605000,\"value\":2.82842712474619},{\"timestampMs\":1795282620000,\"value\":4},{\"timestampMs\":1795282635000,\"value\":0},{\"timestampMs\":1795282650000,\"value\":0},{\"timestampMs\":1795282665000,\"value\":2},{\"timestampMs\":1795282680000,\"value\":2},{\"timestampMs\":1795282695000,\"value\":2},{\"timestampMs\":1795282710000,\"value\":0},{\"timestampMs\":1795282725000,\"value\":8},{\"timestampMs\":1795282740000,\"value\":0},{\"timestampMs\":1795282755000,\"value\":0},{\"timestampMs\":1795282770000,\"value\":8},{\"timestampMs\":1795282785000,\"value\":0},{\"timestampMs\":1795282800000,\"value\":8},{\"timestampMs\":1795282815000,\"value\":4},{\"timestampMs\":1795282830000,\"value\":2},{\"timestampMs\":1795282845000,\"value\":1.4142135623730951},{\"timestampMs\":1795282860000,\"value\":2},{\"timestampMs\":1795282875000,\"value\":8},{\"timestampMs\":1795282890000,\"value\":0},{\"timestampMs\":1795282905000,\"value\":4},{\"timestampMs\":1795282920000,\"value\":16},{\"timestampMs\":1795282935000,\"value\":1.4142135623730951},{\"timestampMs\":1795282950000,\"value\":0},{\"timestampMs\":1795282965000,\"value\":2},{\"timestampMs\":1795282980000,\"value\":2},{\"timestampMs\":1795282995000,\"value\":0},{\"timestampMs\":1795283010000,\"value\":0},{\"timestampMs\":1795283025000,\"value\":4},{\"timestampMs\":1795283040000,\"value\":0},{\"timestampMs\":1795283055000,\"value\":2},{\"timestampMs\":1795283070000,\"value\":0},{\"timestampMs\":1795283085000,\"value\":0},{\"timestampMs\":1795283100000,\"value\":0},{\"timestampMs\":1795283115000,\"value\":2},{\"timestampMs\":1795283130000,\"value\":4},{\"timestampMs\":1795283145000,\"value\":0},{\"timestampMs\":1795283160000,\"value\":0},{\"timestampMs\":1795283175000,\"value\":4},{\"timestampMs\":1795283190000,\"value\":2},{\"timestampMs\":1795283205000,\"value\":2},{\"timestampMs\":1795283220000,\"value\":2},{\"timestampMs\":1795283235000,\"value\":0},{\"timestampMs\":1795283250000,\"value\":0},{\"timestampMs\":1795283265000,\"value\":4},{\"timestampMs\":1795283280000,\"value\":2},{\"timestampMs\":1795283295000,\"value\":1.5874010519681994},{\"timestampMs\":1795283310000,\"value\":2},{\"timestampMs\":1795283325000,\"value\":0},{\"timestampMs\":1795283340000,\"value\":0},{\"timestampMs\":1795283355000,\"value\":8},{\"timestampMs\":1795283370000,\"value\":4},{\"timestampMs\":1795283385000,\"value\":4},{\"timestampMs\":1795283400000,\"value\":8},{\"timestampMs\":1795283415000,\"value\":0},{\"timestampMs\":1795283430000,\"value\":2},{\"timestampMs\":1795283445000,\"value\":2},{\"timestampMs\":1795283460000,\"value\":0},{\"timestampMs\":1795283475000,\"value\":2},{\"timestampMs\":1795283490000,\"value\":0},{\"timestampMs\":1795283505000,\"value\":0},{\"timestampMs\":1795283520000,\"value\":0},{\"timestampMs\":1795283535000,\"value\":0},{\"timestampMs\":1795283550000,\"value\":2},{\"timestampMs\":1795283565000,\"value\":2},{\"timestampMs\":1795283580000,\"value\":0},{\"timestampMs\":1795283595000,\"value\":0},{\"timestampMs\":1795283610000,\"value\":8},{\"timestampMs\":1795283625000,\"value\":0},{\"timestampMs\":1795283640000,\"value\":2},{\"timestampMs\":1795283655000,\"value\":2},{\"timestampMs\":1795283670000,\"value\":2},{\"timestampMs\":1795283685000,\"value\":0},{\"timestampMs\":1795283700000,\"value\":4},{\"timestampMs\":1795283715000,\"value\":0},{\"timestampMs\":1795283730000,\"value\":0},{\"timestampMs\":1795283745000,\"value\":2},{\"timestampMs\":1795283760000,\"value\":2},{\"timestampMs\":1795283775000,\"value\":4},{\"timestampMs\":1795283790000,\"value\":0},{\"timestampMs\":1795283805000,\"value\":0},{\"timestampMs\":1795283820000,\"value\":2},{\"timestampMs\":1795283835000,\"value\":4},{\"timestampMs\":1795283850000,\"value\":4},{\"timestampMs\":1795283865000,\"value\":0},{\"timestampMs\":1795283880000,\"value\":4},{\"timestampMs\":1795283895000,\"value\":0},{\"timestampMs\":1795283910000,\"value\":0},{\"timestampMs\":1795283925000,\"value\":8},{\"timestampMs\":1795283940000,\"value\":4},{\"timestampMs\":1795283955000,\"value\":16},{\"timestampMs\":1795283970000,\"value\":0},{\"timestampMs\":1795283985000,\"value\":8},{\"timestampMs\":1795284000000,\"value\":2},{\"timestampMs\":1795284015000,\"value\":1.4142135623730951},{\"timestampMs\":1795284030000,\"value\":0},{\"timestampMs\":1795284045000,\"value\":0},{\"timestampMs\":1795284060000,\"value\":4},{\"timestampMs\":1795284075000,\"value\":0},{\"timestampMs\":1795284090000,\"value\":0},{\"timestampMs\":1795284105000,\"value\":0},{\"timestampMs\":1795284120000,\"value\":0},{\"timestampMs\":1795284135000,\"value\":2},{\"timestampMs\":1795284150000,\"value\":1.4142135623730951},{\"timestampMs\":1795284165000,\"value\":0},{\"timestampMs\":1795284180000,\"value\":0},{\"timestampMs\":1795284195000,\"value\":0},{\"timestampMs\":1795284210000,\"value\":8},{\"timestampMs\":1795284225000,\"value\":0},{\"timestampMs\":1795284240000,\"value\":2.82842712474619},{\"timestampMs\":1795284255000,\"value\":2},{\"timestampMs\":1795284270000,\"value\":2},{\"timestampMs\":1795284285000,\"value\":1.4142135623730951},{\"timestampMs\":1795284300000,\"value\":0},{\"timestampMs\":1795284315000,\"value\":0},{\"timestampMs\":1795284330000,\"value\":0},{\"timestampMs\":1795284345000,\"value\":4},{\"timestampMs\":1795284360000,\"value\":2},{\"timestampMs\":1795284375000,\"value\":2},{\"timestampMs\":1795284390000,\"value\":2},{\"timestampMs\":1795284405000,\"value\":0},{\"timestampMs\":1795284420000,\"value\":0},{\"timestampMs\":1795284435000,\"value\":2},{\"timestampMs\":1795284450000,\"value\":0},{\"timestampMs\":1795284465000,\"value\":0},{\"timestampMs\":1795284480000,\"value\":0},{\"timestampMs\":1795284495000,\"value\":0},{\"timestampMs\":1795284510000,\"value\":8},{\"timestampMs\":1795284525000,\"value\":1.5874010519681994},{\"timestampMs\":1795284540000,\"value\":0},{\"timestampMs\":1795284555000,\"value\":0},{\"timestampMs\":1795284570000,\"value\":4},{\"timestampMs\":1795284585000,\"value\":0},{\"timestampMs\":1795284600000,\"value\":0},{\"timestampMs\":1795284615000,\"value\":4},{\"timestampMs\":1795284630000,\"value\":4},{\"timestampMs\":1795284645000,\"value\":0},{\"timestampMs\":1795284660000,\"value\":2},{\"timestampMs\":1795284675000,\"value\":0},{\"timestampMs\":1795284690000,\"value\":2.82842712474619},{\"timestampMs\":1795284705000,\"value\":0},{\"timestampMs\":1795284720000,\"value\":2},{\"timestampMs\":1795284735000,\"value\":0},{\"timestampMs\":1795284750000,\"value\":4},{\"timestampMs\":1795284765000,\"value\":0},{\"timestampMs\":1795284780000,\"value\":0},{\"timestampMs\":1795284795000,\"value\":0},{\"timestampMs\":1795284810000,\"value\":2},{\"timestampMs\":1795284825000,\"value\":2},{\"timestampMs\":1795284840000,\"value\":0},{\"timestampMs\":1795284855000,\"value\":8},{\"timestampMs\":1795284870000,\"value\":0},{\"timestampMs\":1795284885000,\"value\":2},{\"timestampMs\":1795284900000,\"value\":0},{\"timestampMs\":1795284915000,\"value\":2},{\"timestampMs\":1795284930000,\"value\":4},{\"timestampMs\":1795284945000,\"value\":0},{\"timestampMs\":1795284960000,\"value\":2},{\"timestampMs\":1795284975000,\"value\":0},{\"timestampMs\":1795284990000,\"value\":0},{\"timestampMs\":1795285005000,\"value\":0},{\"timestampMs\":1795285020000,\"value\":8},{\"timestampMs\":1795285035000,\"value\":8},{\"timestampMs\":1795285050000,\"value\":0},{\"timestampMs\":1795285065000,\"value\":0},{\"timestampMs\":1795285080000,\"value\":8},{\"timestampMs\":1795285095000,\"value\":0},{\"timestampMs\":1795285110000,\"value\":0},{\"timestampMs\":1795285125000,\"value\":4},{\"timestampMs\":1795285140000,\"value\":0},{\"timestampMs\":1795285155000,\"value\":0},{\"timestampMs\":1795285170000,\"value\":8},{\"timestampMs\":1795285185000,\"value\":4},{\"timestampMs\":1795285200000,\"value\":2},{\"timestampMs\":1795285215000,\"value\":4},{\"timestampMs\":1795285230000,\"value\":0},{\"timestampMs\":1795285245000,\"value\":8},{\"timestampMs\":1795285260000,\"value\":4},{\"timestampMs\":1795285275000,\"value\":8},{\"timestampMs\":1795285290000,\"value\":4},{\"timestampMs\":1795285305000,\"value\":8},{\"timestampMs\":1795285320000,\"value\":0},{\"timestampMs\":1795285335000,\"value\":4},{\"timestampMs\":1795285350000,\"value\":0},{\"timestampMs\":1795285365000,\"value\":8},{\"timestampMs\":1795285380000,\"value\":2},{\"timestampMs\":1795285395000,\"value\":0},{\"timestampMs\":1795285410000,\"value\":1.4142135623730951},{\"timestampMs\":1795285425000,\"value\":2},{\"timestampMs\":1795285440000,\"value\":0},{\"timestampMs\":1795285455000,\"value\":4},{\"timestampMs\":1795285470000,\"value\":4},{\"timestampMs\":1795285485000,\"value\":2},{\"timestampMs\":1795285500000,\"value\":0},{\"timestampMs\":1795285515000,\"value\":8},{\"timestampMs\":1795285530000,\"value\":2.82842712474619},{\"timestampMs\":1795285545000,\"value\":4},{\"timestampMs\":1795285560000,\"value\":2.82842712474619},{\"timestampMs\":1795285575000,\"value\":4},{\"timestampMs\":1795285590000,\"value\":4},{\"timestampMs\":1795285605000,\"value\":4},{\"timestampMs\":1795285620000,\"value\":0},{\"timestampMs\":1795285635000,\"value\":2},{\"timestampMs\":1795285650000,\"value\":2},{\"timestampMs\":1795285665000,\"value\":0},{\"timestampMs\":1795285680000,\"value\":0},{\"timestampMs\":1795285695000,\"value\":0}],\"exemplars\":[{\"traceId\":\"32e58faa2c5fee53fa77ca65bdf91427\",\"timestampMs\":1795282140000,\"value\":2},{\"traceId\":\"56fe7a6bd61bff422c0fccd754a9fa02\",\"timestampMs\":1795282155000,\"value\":2},{\"traceId\":\"387e91f0db1ff2a86272498de4f6b193\",\"timestampMs\":1795282230000,\"value\":4},{\"traceId\":\"cf68751d31956369caf6c535bbfcf265\",\"timestampMs\":1795282245000,\"value\":2},{\"traceId\":\"32ddd5b09c646438b46a3aa83a3a4f0\",\"timestampMs\":1795282440000,\"value\":3},{\"traceId\":\"7a0cec7a1e3caad78566cab5ce3c5f42\",\"timestampMs\":1795282455000,\"value\":2},{\"traceId\":\"252464f0a80911b89dbb72f4785b2749\",\"timestampMs\":1795282530000,\"value\":2},{\"traceId\":\"b0a632a3b75fe6342530b373a532c7f8\",\"timestampMs\":1795282545000,\"value\":2},{\"traceId\":\"2721549972892f68fe9e448121d6594\",\"timestampMs\":1795282605000,\"value\":3},{\"traceId\":\"53accffb81f1c5e8bc63435e858ca9fb\",\"timestampMs\":1795282605000,\"value\":4},{\"traceId\":\"6671d4fdefcdef6ccb431113feb6780e\",\"timestampMs\":1795282665000,\"value\":2},{\"traceId\":\"1cd4b9b75af38cc3b39c8a361e521614\",\"timestampMs\":1795282680000,\"value\":2},{\"traceId\":\"88806915a6b87a875e74dadcde493160\",\"timestampMs\":1795282845000,\"value\":2},{\"traceId\":\"6c7229a68ca020de7b6472c9bab05c29\",\"timestampMs\":1795282860000,\"value\":2},{\"traceId\":\"fe5add369d5d40a2fb08239fc9836c5\",\"timestampMs\":1795282965000,\"value\":2},{\"traceId\":\"1097bc92daf4464dc65b33e7e8ffff11\",\"timestampMs\":1795282980000,\"value\":2},{\"traceId\":\"1cb278129de4d996224384b0b83916b8\",\"timestampMs\":1795283175000,\"value\":3},{\"traceId\":\"2804bf14b3e29448f10610b1cdfd9d6\",\"timestampMs\":1795283220000,\"value\":2},{\"traceId\":\"525bb0c6561fd289b67efea6b2c9063f\",\"timestampMs\":1795283265000,\"value\":4},{\"traceId\":\"1dbd0f5744940221f604227bd41f35b3\",\"timestampMs\":1795283295000,\"value\":2},{\"traceId\":\"479027764dc6e2fed74f007dd4094599\",\"timestampMs\":1795283550000,\"value\":2},{\"traceId\":\"3d45de0c0682fe006c23fb072204965a\",\"timestampMs\":1795283550000,\"value\":3},{\"traceId\":\"257f9bdc69f75951202c4dc3a9f06784\",\"timestampMs\":1795283640000,\"value\":2},{\"traceId\":\"56206fcb359956a75cf6b1f07ac6073\",\"timestampMs\":1795283670000,\"value\":2},{\"traceId\":\"53058eb0c850ece9516235fd379874d2\",\"timestampMs\":1795283700000,\"value\":3},{\"traceId\":\"1a9e726156eded4c542eea9db3929e6a\",\"timestampMs\":1795283745000,\"value\":2},{\"traceId\":\"200e32cfd36848af9bfb3f06f6f4169e\",\"timestampMs\":1795283775000,\"value\":3},{\"traceId\":\"5b8ee3240c8b2761c4d2cbae2808974\",\"timestampMs\":1795283835000,\"value\":3},{\"traceId\":\"28ad3e28d53f88797cc040db13d467cd\",\"timestampMs\":1795284000000,\"value\":2},{\"traceId\":\"4ede2b89070ae1dce5878dd5075fca03\",\"timestampMs\":1795284150000,\"value\":2},{\"traceId\":\"1d7bcdfe611e2eb17f93ef8ec3a64cc2\",\"timestampMs\":1795284150000,\"value\":2},{\"traceId\":\"4398749c69098444ca7cc2758561fb60\",\"timestampMs\":1795284240000,\"value\":4},{\"traceId\":\"37ac832683deb8d358870ca92625c990\",\"timestampMs\":1795284360000,\"value\":3},{\"traceId\":\"5dd2e9eebfcc52c1f9c4a3799af8522b\",\"timestampMs\":1795284390000,\"value\":2},{\"traceId\":\"640ae2b86903396cb21ec12d0936481b\",\"timestampMs\":1795284525000,\"value\":2},{\"traceId\":\"54264c8b3a3d48ae880d89dfcbf3087d\",\"timestampMs\":1795284525000,\"value\":2},{\"traceId\":\"1bfee9ff309b8bb8da859781623c0b33\",\"timestampMs\":1795284630000,\"value\":3},{\"traceId\":\"1835ceed7a27c2c3383f9b77c5a74c2\",\"timestampMs\":1795284720000,\"value\":2},{\"traceId\":\"50c5a1806cdf3c2011a1f02154700eb\",\"timestampMs\":1795284960000,\"value\":2},{\"traceId\":\"5e68a679463eee9e4e7b065feb95b5e1\",\"timestampMs\":1795285125000,\"value\":2},{\"traceId\":\"21eaa98c370249be62ffac270447344e\",\"timestampMs\":1795285200000,\"value\":2},{\"traceId\":\"34d37fd00e3eb718e15527a8d5b1381d\",\"timestampMs\":1795285425000,\"value\":2},{\"traceId\":\"64b4776eb51329d0cdaf99332c69bd60\",\"timestampMs\":1795285425000,\"value\":2},{\"traceId\":\"34133955cbe8be25d0c893e05b688e7c\",\"timestampMs\":1795285545000,\"value\":3},{\"traceId\":\"49a55677e3c3c15c332a53da0df7c3a\",\"timestampMs\":1795285575000,\"value\":4},{\"traceId\":\"1316f0b1b2ee738ce9602cf63dba0442\",\"timestampMs\":1795285605000,\"value\":3},{\"traceId\":\"387406eea49e6ab2a5c092a4a15f48d8\",\"timestampMs\":1795285635000,\"value\":3},{\"traceId\":\"16858a8435a1ab502758b49ba96b0a0b\",\"timestampMs\":1795285650000,\"value\":2}]},{\"labels\":{\"p\":\"0.95\",\"resource.service.name\":\"fraud-detection\"},\"samples\":[{\"timestampMs\":1795282080000,\"value\":0},{\"timestampMs\":1795282095000,\"value\":0},{\"timestampMs\":1795282110000,\"value\":8},{\"timestampMs\":1795282125000,\"value\":0},{\"timestampMs\":1795282140000,\"value\":8},{\"timestampMs\":1795282155000,\"value\":2},{\"timestampMs\":1795282170000,\"value\":4},{\"timestampMs\":1795282185000,\"value\":0},{\"timestampMs\":1795282200000,\"value\":4},{\"timestampMs\":1795282215000,\"value\":0},{\"timestampMs\":1795282230000,\"value\":4},{\"timestampMs\":1795282245000,\"value\":2},{\"timestampMs\":1795282260000,\"value\":8},{\"timestampMs\":1795282275000,\"value\":4},{\"timestampMs\":1795282290000,\"value\":0},{\"timestampMs\":1795282305000,\"value\":8},{\"timestampMs\":1795282320000,\"value\":0},{\"timestampMs\":1795282335000,\"value\":8},{\"timestampMs\":1795282350000,\"value\":4},{\"timestampMs\":1795282365000,\"value\":0},{\"timestampMs\":1795282380000,\"value\":0},{\"timestampMs\":1795282395000,\"value\":8},{\"timestampMs\":1795282410000,\"value\":16},{\"timestampMs\":1795282425000,\"value\":4},{\"timestampMs\":1795282440000,\"value\":8},{\"timestampMs\":1795282455000,\"value\":4},{\"timestampMs\":1795282470000,\"value\":4},{\"timestampMs\":1795282485000,\"value\":8},{\"timestampMs\":1795282500000,\"value\":8},{\"timestampMs\":1795282515000,\"value\":4},{\"timestampMs\":1795282530000,\"value\":2},{\"timestampMs\":1795282545000,\"value\":4},{\"timestampMs\":1795282560000,\"value\":0},{\"timestampMs\":1795282575000,\"value\":4},{\"timestampMs\":1795282590000,\"value\":8},{\"timestampMs\":1795282605000,\"value\":4},{\"timestampMs\":1795282620000,\"value\":4},{\"timestampMs\":1795282635000,\"value\":0},{\"timestampMs\":1795282650000,\"value\":0},{\"timestampMs\":1795282665000,\"value\":8},{\"timestampMs\":1795282680000,\"value\":2},{\"timestampMs\":1795282695000,\"value\":8},{\"timestampMs\":1795282710000,\"value\":0},{\"timestampMs\":1795282725000,\"value\":8},{\"timestampMs\":1795282740000,\"value\":0},{\"timestampMs\":1795282755000,\"value\":0},{\"timestampMs\":1795282770000,\"value\":8},{\"timestampMs\":1795282785000,\"value\":0},{\"timestampMs\":1795282800000,\"value\":8},{\"timestampMs\":1795282815000,\"value\":8},{\"timestampMs\":1795282830000,\"value\":4},{\"timestampMs\":1795282845000,\"value\":2},{\"timestampMs\":1795282860000,\"value\":32},{\"timestampMs\":1795282875000,\"value\":8},{\"timestampMs\":1795282890000,\"value\":0},{\"timestampMs\":1795282905000,\"value\":4},{\"timestampMs\":1795282920000,\"value\":16},{\"timestampMs\":1795282935000,\"value\":2},{\"timestampMs\":1795282950000,\"value\":0},{\"timestampMs\":1795282965000,\"value\":2},{\"timestampMs\":1795282980000,\"value\":2},{\"timestampMs\":1795282995000,\"value\":0},{\"timestampMs\":1795283010000,\"value\":0},{\"timestampMs\":1795283025000,\"value\":4},{\"timestampMs\":1795283040000,\"value\":0},{\"timestampMs\":1795283055000,\"value\":2},{\"timestampMs\":1795283070000,\"value\":0},{\"timestampMs\":1795283085000,\"value\":0},{\"timestampMs\":1795283100000,\"value\":0},{\"timestampMs\":1795283115000,\"value\":2},{\"timestampMs\":1795283130000,\"value\":4},{\"timestampMs\":1795283145000,\"value\":0},{\"timestampMs\":1795283160000,\"value\":0},{\"timestampMs\":1795283175000,\"value\":4},{\"timestampMs\":1795283190000,\"value\":2},{\"timestampMs\":1795283205000,\"value\":2},{\"timestampMs\":1795283220000,\"value\":2},{\"timestampMs\":1795283235000,\"value\":0},{\"timestampMs\":1795283250000,\"value\":0},{\"timestampMs\":1795283265000,\"value\":4},{\"timestampMs\":1795283280000,\"value\":4},{\"timestampMs\":1795283295000,\"value\":2},{\"timestampMs\":1795283310000,\"value\":2},{\"timestampMs\":1795283325000,\"value\":0},{\"timestampMs\":1795283340000,\"value\":0},{\"timestampMs\":1795283355000,\"value\":8},{\"timestampMs\":1795283370000,\"value\":4},{\"timestampMs\":1795283385000,\"value\":4},{\"timestampMs\":1795283400000,\"value\":8},{\"timestampMs\":1795283415000,\"value\":0},{\"timestampMs\":1795283430000,\"value\":2},{\"timestampMs\":1795283445000,\"value\":2},{\"timestampMs\":1795283460000,\"value\":0},{\"timestampMs\":1795283475000,\"value\":2},{\"timestampMs\":1795283490000,\"value\":0},{\"timestampMs\":1795283505000,\"value\":0},{\"timestampMs\":1795283520000,\"value\":0},{\"timestampMs\":1795283535000,\"value\":0},{\"timestampMs\":1795283550000,\"value\":4},{\"timestampMs\":1795283565000,\"value\":4},{\"timestampMs\":1795283580000,\"value\":0},{\"timestampMs\":1795283595000,\"value\":0},{\"timestampMs\":1795283610000,\"value\":8},{\"timestampMs\":1795283625000,\"value\":0},{\"timestampMs\":1795283640000,\"value\":2},{\"timestampMs\":1795283655000,\"value\":4},{\"timestampMs\":1795283670000,\"value\":2},{\"timestampMs\":1795283685000,\"value\":0},{\"timestampMs\":1795283700000,\"value\":4},{\"timestampMs\":1795283715000,\"value\":0},{\"timestampMs\":1795283730000,\"value\":0},{\"timestampMs\":1795283745000,\"value\":2},{\"timestampMs\":1795283760000,\"value\":2},{\"timestampMs\":1795283775000,\"value\":4},{\"timestampMs\":1795283790000,\"value\":0},{\"timestampMs\":1795283805000,\"value\":0},{\"timestampMs\":1795283820000,\"value\":2},{\"timestampMs\":1795283835000,\"value\":4},{\"timestampMs\":1795283850000,\"value\":4},{\"timestampMs\":1795283865000,\"value\":0},{\"timestampMs\":1795283880000,\"value\":4},{\"timestampMs\":1795283895000,\"value\":0},{\"timestampMs\":1795283910000,\"value\":0},{\"timestampMs\":1795283925000,\"value\":8},{\"timestampMs\":1795283940000,\"value\":4},{\"timestampMs\":1795283955000,\"value\":16},{\"timestampMs\":1795283970000,\"value\":0},{\"timestampMs\":1795283985000,\"value\":8},{\"timestampMs\":1795284000000,\"value\":2},{\"timestampMs\":1795284015000,\"value\":2},{\"timestampMs\":1795284030000,\"value\":0},{\"timestampMs\":1795284045000,\"value\":0},{\"timestampMs\":1795284060000,\"value\":8},{\"timestampMs\":1795284075000,\"value\":0},{\"timestampMs\":1795284090000,\"value\":0},{\"timestampMs\":1795284105000,\"value\":0},{\"timestampMs\":1795284120000,\"value\":0},{\"timestampMs\":1795284135000,\"value\":8},{\"timestampMs\":1795284150000,\"value\":2},{\"timestampMs\":1795284165000,\"value\":0},{\"timestampMs\":1795284180000,\"value\":0},{\"timestampMs\":1795284195000,\"value\":0},{\"timestampMs\":1795284210000,\"value\":8},{\"timestampMs\":1795284225000,\"value\":0},{\"timestampMs\":1795284240000,\"value\":4},{\"timestampMs\":1795284255000,\"value\":2},{\"timestampMs\":1795284270000,\"value\":2},{\"timestampMs\":1795284285000,\"value\":2},{\"timestampMs\":1795284300000,\"value\":0},{\"timestampMs\":1795284315000,\"value\":0},{\"timestampMs\":1795284330000,\"value\":0},{\"timestampMs\":1795284345000,\"value\":4},{\"timestampMs\":1795284360000,\"value\":4},{\"timestampMs\":1795284375000,\"value\":2},{\"timestampMs\":1795284390000,\"value\":2},{\"timestampMs\":1795284405000,\"value\":0},{\"timestampMs\":1795284420000,\"value\":0},{\"timestampMs\":1795284435000,\"value\":8},{\"timestampMs\":1795284450000,\"value\":0},{\"timestampMs\":1795284465000,\"value\":0},{\"timestampMs\":1795284480000,\"value\":0},{\"timestampMs\":1795284495000,\"value\":0},{\"timestampMs\":1795284510000,\"value\":8},{\"timestampMs\":1795284525000,\"value\":2},{\"timestampMs\":1795284540000,\"value\":0},{\"timestampMs\":1795284555000,\"value\":0},{\"timestampMs\":1795284570000,\"value\":4},{\"timestampMs\":1795284585000,\"value\":0},{\"timestampMs\":1795284600000,\"value\":0},{\"timestampMs\":1795284615000,\"value\":4},{\"timestampMs\":1795284630000,\"value\":8},{\"timestampMs\":1795284645000,\"value\":0},{\"timestampMs\":1795284660000,\"value\":2},{\"timestampMs\":1795284675000,\"value\":0},{\"timestampMs\":1795284690000,\"value\":4},{\"timestampMs\":1795284705000,\"value\":0},{\"timestampMs\":1795284720000,\"value\":2},{\"timestampMs\":1795284735000,\"value\":0},{\"timestampMs\":1795284750000,\"value\":4},{\"timestampMs\":1795284765000,\"value\":0},{\"timestampMs\":1795284780000,\"value\":0},{\"timestampMs\":1795284795000,\"value\":0},{\"timestampMs\":1795284810000,\"value\":8},{\"timestampMs\":1795284825000,\"value\":2},{\"timestampMs\":1795284840000,\"value\":0},{\"timestampMs\":1795284855000,\"value\":8},{\"timestampMs\":1795284870000,\"value\":0},{\"timestampMs\":1795284885000,\"value\":8},{\"timestampMs\":1795284900000,\"value\":0},{\"timestampMs\":1795284915000,\"value\":2},{\"timestampMs\":1795284930000,\"value\":8},{\"timestampMs\":1795284945000,\"value\":0},{\"timestampMs\":1795284960000,\"value\":4},{\"timestampMs\":1795284975000,\"value\":0},{\"timestampMs\":1795284990000,\"value\":0},{\"timestampMs\":1795285005000,\"value\":0},{\"timestampMs\":1795285020000,\"value\":8},{\"timestampMs\":1795285035000,\"value\":8},{\"timestampMs\":1795285050000,\"value\":0},{\"timestampMs\":1795285065000,\"value\":0},{\"timestampMs\":1795285080000,\"value\":8},{\"timestampMs\":1795285095000,\"value\":0},{\"timestampMs\":1795285110000,\"value\":0},{\"timestampMs\":1795285125000,\"value\":8},{\"timestampMs\":1795285140000,\"value\":0},{\"timestampMs\":1795285155000,\"value\":0},{\"timestampMs\":1795285170000,\"value\":8},{\"timestampMs\":1795285185000,\"value\":4},{\"timestampMs\":1795285200000,\"value\":2},{\"timestampMs\":1795285215000,\"value\":4},{\"timestampMs\":1795285230000,\"value\":0},{\"timestampMs\":1795285245000,\"value\":8},{\"timestampMs\":1795285260000,\"value\":4},{\"timestampMs\":1795285275000,\"value\":8},{\"timestampMs\":1795285290000,\"value\":4},{\"timestampMs\":1795285305000,\"value\":8},{\"timestampMs\":1795285320000,\"value\":0},{\"timestampMs\":1795285335000,\"value\":8},{\"timestampMs\":1795285350000,\"value\":0},{\"timestampMs\":1795285365000,\"value\":8},{\"timestampMs\":1795285380000,\"value\":4},{\"timestampMs\":1795285395000,\"value\":0},{\"timestampMs\":1795285410000,\"value\":2},{\"timestampMs\":1795285425000,\"value\":4},{\"timestampMs\":1795285440000,\"value\":0},{\"timestampMs\":1795285455000,\"value\":4},{\"timestampMs\":1795285470000,\"value\":4},{\"timestampMs\":1795285485000,\"value\":2},{\"timestampMs\":1795285500000,\"value\":0},{\"timestampMs\":1795285515000,\"value\":8},{\"timestampMs\":1795285530000,\"value\":4},{\"timestampMs\":1795285545000,\"value\":4},{\"timestampMs\":1795285560000,\"value\":4},{\"timestampMs\":1795285575000,\"value\":4},{\"timestampMs\":1795285590000,\"value\":4},{\"timestampMs\":1795285605000,\"value\":4},{\"timestampMs\":1795285620000,\"value\":0},{\"timestampMs\":1795285635000,\"value\":4},{\"timestampMs\":1795285650000,\"value\":4},{\"timestampMs\":1795285665000,\"value\":0},{\"timestampMs\":1795285680000,\"value\":0},{\"timestampMs\":1795285695000,\"value\":0}],\"exemplars\":[{\"traceId\":\"61b0bca80d70275def5c811918894090\",\"timestampMs\":1795282110000,\"value\":6},{\"traceId\":\"3b3924e30d1980f067d005dfc863f69e\",\"timestampMs\":1795282305000,\"value\":6},{\"traceId\":\"a1519e7e43196ed1f78623243ebcadad\",\"timestampMs\":1795282335000,\"value\":6},{\"traceId\":\"28a6f0be856ecef8bfe775321421add2\",\"timestampMs\":1795282395000,\"value\":5},{\"traceId\":\"913b1571484a03ed682a236f1fb15d0c\",\"timestampMs\":1795282410000,\"value\":9},{\"traceId\":\"14c98c803bcee5f02d49e01406450cec\",\"timestampMs\":1795282770000,\"value\":7},{\"traceId\":\"8d309a7142bd28a270715ca34de5cf2a\",\"timestampMs\":1795282875000,\"value\":6},{\"traceId\":\"2f4461c4ad3c0bde1c9fb15234a96386\",\"timestampMs\":1795282920000,\"value\":9},{\"traceId\":\"4dfe797e5f8f2feb386726b8af7c6b4\",\"timestampMs\":1795283925000,\"value\":5},{\"traceId\":\"3ea206fb99dd067c23479c8f949a5e8b\",\"timestampMs\":1795283955000,\"value\":9},{\"traceId\":\"544ec33816b84f9144ee8d00749317b0\",\"timestampMs\":1795284210000,\"value\":7},{\"traceId\":\"16d851857ef197801b070beac14aaaac\",\"timestampMs\":1795284435000,\"value\":5},{\"traceId\":\"2f5ebb9901c7adbf7d0415e14a61caa7\",\"timestampMs\":1795284855000,\"value\":6},{\"traceId\":\"10531817ad7d67919e7d012a727746e1\",\"timestampMs\":1795284930000,\"value\":5},{\"traceId\":\"464e4cc1c6f88bcaebb1dbebba243cbb\",\"timestampMs\":1795285020000,\"value\":5},{\"traceId\":\"265e891351f8ab3d98e21768cef2a562\",\"timestampMs\":1795285080000,\"value\":5},{\"traceId\":\"54b1f818b455c379201381aacec3f7d1\",\"timestampMs\":1795285170000,\"value\":5},{\"traceId\":\"46d536cd39d11a291ba3ed03efac6122\",\"timestampMs\":1795285245000,\"value\":6},{\"traceId\":\"309061685cbc36c99780ff86891648d7\",\"timestampMs\":1795285275000,\"value\":6},{\"traceId\":\"2f5d25757abacf6ac44a00b6c0280841\",\"timestampMs\":1795285305000,\"value\":6}]}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:34:59.537000Z",
+      "ended_at": "2026-11-21T19:34:59.609000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01N1zLFb9VWfqQ7c2zpcoSK9",
+      "name": "mcp__grafana__query_tempo_metrics",
+      "arguments": {
+        "datasourceUid": "tempo",
+        "query": "{ span.kafka.record.queue_time_ms != nil } | quantile_over_time(span.kafka.record.queue_time_ms, .5, .95) by (resource.service.name)",
+        "start": "2026-11-21T17:28:09Z",
+        "end": "2026-11-21T18:28:09Z",
+        "type": "instant"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"series\":[{\"labels\":{\"p\":\"0.5\",\"resource.service.name\":\"fraud-detection\"},\"value\":2.4550878477998825},{\"labels\":{\"p\":\"0.95\",\"resource.service.name\":\"fraud-detection\"},\"value\":7.394044039547606}]}"
+        }
+      ],
+      "result_size_bytes": 196,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"series\":[{\"labels\":{\"p\":\"0.5\",\"resource.service.name\":\"fraud-detection\"},\"value\":2.4550878477998825},{\"labels\":{\"p\":\"0.95\",\"resource.service.name\":\"fraud-detection\"},\"value\":7.394044039547606}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:35:02.545000Z",
+      "ended_at": "2026-11-21T19:35:02.605000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 11,
+  "final_answer": "**Queue wait time for order events before fraud-detection processed them** (attribute `kafka.record.queue_time_ms`, read from `fraud-detection` spans in Tempo):\n\n| Window (UTC) | Median (p50) | p95 |\n|---|---|---|\n| 18:28:09 – 18:38:09 (incident) | about 254,900 ms (about 255 s, 4.2 min) | about 488,400 ms (about 488 s, 8.1 min) |\n| 17:28:09 – 18:28:09 (hour before) | about 2.5 ms | about 7.4 ms |\n\nDuring the incident, the median wait was roughly 100,000 times the baseline.\n\n**How I got these numbers**\n- I ran the TraceQL metrics query `{ span.kafka.record.queue_time_ms != nil } | quantile_over_time(span.kafka.record.queue_time_ms, .5, .95) by (resource.service.name)` as an instant query over each window. Only `fraud-detection` returned data.\n- The hour-before range query shows the same baseline. Its 15-second p50 values stay between 0 and 16 ms, so the baseline is steady, not an average hiding spikes.\n\n**Uncertainty**\n- **Units:** I assumed the attribute is in milliseconds because of the `_ms` suffix. I didn't find documentation that confirms it.\n- **Approximate values:** Tempo computes quantiles from approximate buckets, so treat these as estimates. The baseline figures are the least precise, because values of a few milliseconds fall in very coarse buckets.\n- **Sampling:** The figures only cover spans that were recorded. If traces are sampled, or some spans lack the attribute, the percentiles describe that subset. I didn't check the sampling rate or the span count.\n- **Scope:** I didn't filter to order events specifically. The attribute appeared only on `fraud-detection` consumer spans, which should be the orders topic, but I didn't check the topic name.\n- **Cross-check:** I didn't compare against the `kafka_consumer_group_lag` metrics in Mimir. Those are in message counts, not time, so they can't confirm these figures directly.",
+  "tokens": {
+    "input": 26,
+    "output": 2504,
+    "cache_read": 117892,
+    "cache_write": 23931,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.1326052,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.352,
+  "started_at": "2026-11-21T19:34:39.716481Z",
+  "ended_at": "2026-11-21T19:35:08.978211Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

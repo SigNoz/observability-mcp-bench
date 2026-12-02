@@ -1,0 +1,1128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O11y MCP Bench report</title>
+<style>
+/* Roles, not raw colors: the standalone page carries its own light and dark steps (the
+   data-viz reference palette, series validated for both modes); an embedding host maps the
+   same roles onto its theme. */
+.bench {
+  --b-page: #f9f9f7; --b-surface: #fcfcfb; --b-ink: #0b0b0b; --b-ink-2: #52514e;
+  --b-muted: #898781; --b-grid: #e1e0d9; --b-axis: #c3c2b7; --b-line: rgba(11, 11, 11, 0.10);
+  --b-code: #f3f2ef; --b-series-1: #2a78d6; --b-series-2: #eb6834;
+  --b-good: #0ca30c; --b-warning: #fab219; --b-serious: #ec835a; --b-critical: #d03b3b;
+  --b-radius: 10px;
+  --b-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --b-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--b-ink); font: 14px/1.45 var(--b-sans);
+}
+@media (prefers-color-scheme: dark) {
+  .bench.standalone {
+    --b-page: #0d0d0d; --b-surface: #1a1a19; --b-ink: #f0efec; --b-ink-2: #c3c2b7;
+    --b-grid: #2c2c2a; --b-axis: #383835; --b-line: rgba(255, 255, 255, 0.10); --b-code: #232321;
+    --b-series-1: #3987e5; --b-series-2: #d95926;
+  }
+}
+.bench.embedded {
+  --b-page: transparent; --b-surface: var(--card); --b-ink: var(--foreground);
+  --b-ink-2: var(--muted-foreground); --b-muted: var(--muted-foreground); --b-grid: var(--border);
+  --b-axis: var(--border); --b-line: var(--border); --b-code: var(--code-background);
+  --b-series-1: var(--chart-1); --b-series-2: var(--chart-2); --b-good: var(--success);
+  --b-warning: var(--warning); --b-serious: var(--warning); --b-critical: var(--destructive);
+  --b-radius: var(--radius); --b-sans: var(--font-sans); --b-mono: var(--font-mono);
+}
+body { margin: 0; }
+.bench.standalone { background: var(--b-page); }
+body:has(> .bench.standalone) { background: #f9f9f7; }
+@media (prefers-color-scheme: dark) { body:has(> .bench.standalone) { background: #0d0d0d; } }
+.bench.standalone .wrap { max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; }
+.bench * { box-sizing: border-box; }
+.bench h2 { font-size: 15px; font-weight: 600; margin: 32px 0 12px; }
+.bench h3 { font-size: 13px; font-weight: 600; margin: 20px 0 8px; }
+.bench .muted { color: var(--b-ink-2); }
+.bench .mono, .bench pre, .bench code { font-family: var(--b-mono); font-size: 12px; }
+.bench .num { font-variant-numeric: tabular-nums; }
+.card { background: var(--b-surface); border: 1px solid var(--b-line); border-radius: var(--b-radius); padding: 16px; }
+
+/* Header */
+.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.title { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+.title span { color: var(--b-ink-2); font-weight: 450; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 6px; color: var(--b-ink-2); font-size: 12.5px; }
+.meta b { color: var(--b-ink); font-weight: 550; }
+
+/* Variant cards */
+.variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
+.vhead { display: flex; align-items: center; gap: 8px; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.vname { font-weight: 600; }
+.stat { display: flex; align-items: baseline; gap: 10px; margin: 10px 0 8px; }
+.stat .value { font-size: 34px; font-weight: 620; letter-spacing: -0.02em; }
+.seg { display: flex; gap: 2px; height: 8px; margin: 4px 0 6px; }
+.seg i { display: block; height: 100%; border-radius: 4px; min-width: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--b-ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--b-line); }
+.tile .label { font-size: 12px; color: var(--b-ink-2); }
+.tile .val { font-size: 15px; font-weight: 600; margin-top: 1px; }
+
+/* Tag bars */
+.tagfam { margin-bottom: 6px; }
+.tagfam > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 6px 0; list-style: none; }
+.tagfam > summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--b-muted); }
+.tagfam[open] > summary::before { content: "▾"; }
+.tagrow { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 12px; align-items: center; padding: 5px 0; border-top: 1px solid var(--b-line); }
+.tagname { font-size: 12.5px; overflow-wrap: anywhere; }
+.tagname .muted { font-size: 11.5px; }
+.bars { display: flex; flex-direction: column; gap: 3px; border-left: 1px solid var(--b-axis); padding: 2px 0; }
+.barline { display: flex; align-items: center; gap: 6px; height: 12px; }
+.barline .bar { height: 10px; border-radius: 0 4px 4px 0; }
+.barline .v { font-size: 11.5px; color: var(--b-ink-2); }
+.hit { cursor: default; outline-offset: 2px; }
+
+/* Results table */
+.tablewrap { overflow-x: auto; }
+table.results { width: 100%; border-collapse: collapse; font-size: 13px; }
+.results th { text-align: left; font: 600 11px/1 var(--b-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--b-ink-2); padding: 8px; border-bottom: 1px solid var(--b-line); }
+.results td { padding: 7px 8px; border-bottom: 1px solid var(--b-line); vertical-align: middle; }
+.results td.r, .results th.r { text-align: right; }
+.results tr.group td { background: color-mix(in srgb, var(--b-ink) 4%, transparent); font-weight: 600; cursor: pointer; }
+.results tr.group .roll { font-weight: 450; color: var(--b-ink-2); font-size: 12px; float: right; }
+.results tr.qrow td { padding-top: 12px; border-bottom: none; }
+.results tr.qrow .qid { font-family: var(--b-mono); font-size: 12.5px; font-weight: 600; }
+.results tr.qrow .qtext { color: var(--b-ink-2); font-size: 12px; margin-left: 8px; }
+.results tr.srow { cursor: pointer; }
+.results tr.srow:hover td { background: color-mix(in srgb, var(--b-ink) 3%, transparent); }
+.results tr.vrow td:first-child { padding-left: 22px; }
+.results tr.srow.open td { background: color-mix(in srgb, var(--b-series-1) 7%, transparent); }
+.chev { display: inline-block; width: 12px; color: var(--b-muted); }
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; white-space: nowrap; background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.badge .ic { color: var(--tone); font-weight: 700; }
+.score { font-family: var(--b-mono); font-size: 12px; min-width: 44px; justify-content: center; }
+@media (max-width: 760px) { .wide { display: none; } }
+
+/* Session detail */
+.detail td { padding: 0 !important; background: transparent; }
+.panel { padding: 16px 12px 20px 22px; display: grid; gap: 16px; border-bottom: 1px solid var(--b-line); }
+.qa { white-space: pre-wrap; background: var(--b-code); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.overview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.overview .big { font-size: 26px; font-weight: 620; }
+.checks { display: grid; gap: 8px; }
+.check { border: 1px solid var(--b-line); border-left: 3px solid var(--tone); border-radius: 8px; padding: 8px 10px; }
+.check .row1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12.5px; }
+.pill { font: 11px/1 var(--b-mono); padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--b-ink) 7%, transparent); color: var(--b-ink-2); }
+.check .text { margin-top: 5px; font-size: 13px; }
+.check .why { margin-top: 5px; font-style: italic; color: var(--b-ink-2); font-size: 12.5px; }
+.check .quote { margin-top: 4px; font-family: var(--b-mono); font-size: 11.5px; color: var(--b-ink-2); overflow-wrap: anywhere; }
+.flags { display: grid; gap: 6px; font-size: 12.5px; }
+.tl { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 64px; column-gap: 10px; row-gap: 2px; align-items: center; font-size: 12px; }
+.tl .lab { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.tl .lab .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--b-mono); font-size: 11.5px; }
+.tl .track { position: relative; height: 14px; border-right: 1px solid var(--b-grid); background-image: linear-gradient(to right, var(--b-grid) 1px, transparent 1px); background-size: 25% 100%; }
+.tl .track i { position: absolute; top: 3px; height: 8px; border-radius: 2px; min-width: 3px; }
+.tl .ticks { position: relative; height: 14px; color: var(--b-muted); font-size: 10.5px; }
+.tl .ticks span { position: absolute; transform: translateX(-50%); }
+.tl .ticks span:first-child { transform: none; }
+.tl .ticks span:last-child { transform: translateX(-100%); }
+.tl .dur { text-align: right; color: var(--b-ink-2); }
+.tag { font: 10px/1 var(--b-mono); padding: 3px 4px; border-radius: 4px; flex: none; }
+.more { margin-top: 6px; font-size: 12px; background: none; border: 1px solid var(--b-line); border-radius: 6px; padding: 4px 10px; color: var(--b-ink); cursor: pointer; }
+pre.answer { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--b-code); border-radius: 8px; padding: 12px; margin: 0; font-size: 12px; line-height: 1.5; max-height: 480px; overflow: auto; }
+details.call { border-top: 1px solid var(--b-line); padding: 4px 0; }
+details.call > summary { cursor: pointer; font-size: 12px; padding: 3px 0; }
+details.call pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--b-code); border-radius: 6px; padding: 8px; margin: 6px 0; max-height: 360px; overflow: auto; }
+.excluded li { margin: 6px 0; }
+.foot { margin-top: 32px; color: var(--b-muted); font-size: 12px; }
+.tip { position: fixed; z-index: 10; pointer-events: none; background: var(--b-ink); color: var(--b-surface); border-radius: 6px; padding: 6px 8px; font-size: 12px; line-height: 1.4; max-width: 320px; white-space: pre-line; display: none; }
+
+/* Views */
+.bench [hidden] { display: none !important; }
+.bench.standalone .wrap.wide { max-width: 1480px; }
+.tabs { display: flex; align-items: center; gap: 2px; margin-top: 18px; border-bottom: 1px solid var(--b-line); flex-wrap: wrap; }
+.tabs > a { padding: 8px 12px; color: var(--b-ink-2); text-decoration: none; font-weight: 550; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs > a:hover { color: var(--b-ink); }
+.tabs > a[aria-current="page"] { color: var(--b-ink); border-bottom-color: var(--b-series-1); }
+.tabs .count { font: 11px/1 var(--b-mono); margin-left: 6px; padding: 2px 5px; border-radius: 8px; background: color-mix(in srgb, var(--b-ink) 8%, transparent); }
+.savebar { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--b-ink-2); padding: 4px 0; }
+.savestate { display: inline-flex; align-items: center; gap: 6px; }
+.savestate::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone, var(--b-muted)); }
+.rlink { margin-left: 10px; font-size: 12px; color: var(--b-series-1); }
+.bench a { color: var(--b-series-1); }
+
+/* Controls */
+.btn { font: inherit; font-size: 12.5px; border: 1px solid var(--b-line); background: var(--b-surface); color: var(--b-ink); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.btn:hover { background: color-mix(in srgb, var(--b-ink) 5%, var(--b-surface)); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.chip { font: inherit; font-size: 12px; height: 24px; padding: 0 9px; border-radius: 12px; border: 1px solid var(--b-line); background: transparent; color: var(--b-ink-2); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.chip:hover { color: var(--b-ink); border-color: var(--b-axis); }
+.chip[aria-pressed="true"] { color: var(--b-ink); background: color-mix(in srgb, var(--tone) 18%, transparent); border-color: color-mix(in srgb, var(--tone) 60%, transparent); }
+.chip[aria-pressed="true"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
+.bench select, .bench input[type="search"] { font: inherit; font-size: 12.5px; color: var(--b-ink); background: var(--b-surface); border: 1px solid var(--b-axis); border-radius: 6px; padding: 4px 8px; }
+.bench :focus-visible { outline: 2px solid color-mix(in srgb, var(--b-series-1) 70%, transparent); outline-offset: 1px; }
+textarea.comment { width: 100%; resize: vertical; min-height: 36px; font: 13px/1.45 var(--b-sans); color: var(--b-ink); background: var(--b-surface); border: 1px solid var(--b-axis); border-radius: 8px; padding: 7px 9px; }
+textarea.comment::placeholder { color: var(--b-muted); }
+.note { display: grid; gap: 6px; margin-top: 8px; }
+.noterow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.banner { border-left: 3px solid var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); padding: 8px 12px; border-radius: 6px; font-size: 13px; }
+
+/* Review */
+.review { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 20px; margin-top: 16px; align-items: start; }
+.side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; padding: 12px; display: grid; gap: 8px; }
+.side input[type="search"], .side select { width: 100%; }
+.progress { font-size: 12px; }
+.qlist .inc { font: 600 11px/1 var(--b-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--b-ink-2); margin: 14px 0 4px; }
+.qlist a { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; color: inherit; text-decoration: none; font-size: 12.5px; }
+.qlist a:hover { background: color-mix(in srgb, var(--b-ink) 5%, transparent); }
+.qlist a[aria-current="true"] { background: color-mix(in srgb, var(--b-series-1) 13%, transparent); }
+.qlist .qn { font-family: var(--b-mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qlist a.unscored .qn { color: var(--b-ink-2); font-style: italic; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tone, transparent); box-shadow: inset 0 0 0 1px var(--b-axis); }
+.mini { display: inline-flex; gap: 6px; font-size: 11px; color: var(--b-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mini i { display: inline-block; width: 6px; height: 6px; border-radius: 2px; margin-right: 3px; vertical-align: 1px; }
+.rpane { display: grid; gap: 14px; min-width: 0; }
+.rhead { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.rq { font: 650 17px/1.3 var(--b-mono); overflow-wrap: anywhere; }
+.rnav { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--b-ink-2); }
+.keys { font-size: 11.5px; color: var(--b-muted); margin-top: 4px; }
+.keys kbd { font: 10.5px/1 var(--b-mono); padding: 2px 4px; border: 1px solid var(--b-axis); border-radius: 4px; }
+.rsec > h3:first-child { margin-top: 0; }
+.sechead { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.sechead h3 { margin: 0 0 8px; }
+details.tmpl { margin-top: 6px; font-size: 12.5px; }
+details.tmpl > summary { cursor: pointer; color: var(--b-ink-2); }
+.rubric .check { --tone: var(--b-axis); }
+.strip { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.vcell { font: 11px/1 var(--b-mono); height: 22px; padding: 0 7px; border-radius: 6px; border: 1px solid transparent; background: color-mix(in srgb, var(--tone) 15%, transparent); color: var(--b-ink); cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.vcell .ic { color: var(--tone); font-weight: 700; }
+.vcell .swatch { width: 6px; height: 6px; border-radius: 2px; }
+.vcell.disputed { border-color: var(--b-ink); }
+.vcell.disputed::after { content: "≠"; font-weight: 700; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; font-size: 12.5px; margin: 6px 0; }
+.kv dt { font-family: var(--b-mono); font-size: 11.5px; color: var(--b-ink-2); }
+.kv dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.path + .path { border-top: 1px solid var(--b-line); margin-top: 10px; padding-top: 10px; }
+.path pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--b-code); border-radius: 6px; padding: 8px; margin: 6px 0 0; max-height: 360px; overflow: auto; }
+.stabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.stab { font: inherit; font-size: 12.5px; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--b-line); background: var(--b-surface); color: var(--b-ink); cursor: pointer; }
+.stab[aria-selected="true"] { border-color: var(--b-series-1); box-shadow: inset 0 0 0 1px var(--b-series-1); }
+.stab .ic { font-weight: 700; }
+.stab .n { font: 11px/1 var(--b-mono); color: var(--b-ink-2); }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.split > .left { display: grid; gap: 14px; min-width: 0; }
+.split > .right { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; min-width: 0; }
+.split > .right h3 { margin-top: 0; }
+.review pre.answer { max-height: none; }
+.check.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--b-series-1) 55%, transparent); } to { box-shadow: 0 0 0 3px transparent; } }
+button.quote { all: unset; display: block; margin-top: 4px; font-family: var(--b-mono); font-size: 11.5px; color: var(--b-ink-2); overflow-wrap: anywhere; cursor: pointer; }
+button.quote:hover { color: var(--b-ink); text-decoration: underline; }
+button.quote:focus-visible { outline: 2px solid color-mix(in srgb, var(--b-series-1) 70%, transparent); }
+mark { color: inherit; }
+mark.hl { background: color-mix(in srgb, var(--b-warning) 38%, transparent); border-radius: 2px; cursor: pointer; }
+mark.hl[data-label]::after { content: attr(data-label); font: 600 9.5px/1 var(--b-sans); vertical-align: super; margin-left: 1px; color: var(--b-ink-2); }
+mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent); outline: 1px solid var(--b-series-1); border-radius: 2px; }
+.hlitem { border-top: 1px solid var(--b-line); padding: 8px 0; }
+.hlhead { display: flex; gap: 8px; align-items: baseline; }
+.hlhead .q { flex: 1; font-family: var(--b-mono); font-size: 11.5px; color: var(--b-ink-2); overflow-wrap: anywhere; }
+.addnote { position: fixed; z-index: 20; font: 600 12px/1 var(--b-sans); padding: 7px 10px; border-radius: 7px; border: none; background: var(--b-ink); color: var(--b-surface); cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
+.notesview .group { margin-top: 12px; }
+.notesview .item { border-top: 1px solid var(--b-line); padding: 8px 0; font-size: 13px; }
+.notesview .item .what { font-weight: 600; }
+.notesview .item .body { white-space: pre-wrap; margin-top: 3px; }
+@media (max-width: 1150px) { .split { grid-template-columns: minmax(0, 1fr); } .split > .right { position: static; max-height: none; } }
+@media (max-width: 860px) { .review { grid-template-columns: minmax(0, 1fr); } .side { position: static; max-height: 340px; } }
+</style>
+</head>
+<body>
+<div id="app" class="bench __THEME__"></div>
+<script id="bench-data" type="application/json">__BENCH_DATA__</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("bench-data").textContent);
+  const app = document.getElementById("app");
+  const embedded = app.classList.contains("embedded");
+
+  // Every element is built from text nodes, so nothing from an answer or tool output is parsed.
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value == null || value === false) continue;
+      if (key === "class") el.className = value;
+      else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+      else el.setAttribute(key, value === true ? "" : value);
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child == null || child === false) continue;
+      el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    }
+    return el;
+  }
+
+  const pct = (x) => (x == null ? "–" : `${Math.round(x * 100)}%`);
+  const money = (x) => (x == null ? "–" : `$${x < 0.01 ? x.toFixed(4) : x < 1 ? x.toFixed(3) : x.toFixed(2)}`);
+  const secs = (x) => (x == null ? "–" : x < 1 ? `${Math.round(x * 1000)} ms` : `${x.toFixed(1)} s`);
+  const compact = (n) => (n == null ? "–" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : `${Math.round(n)}`);
+  const size = (n) => (n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
+  const one = (x) => (x == null ? "–" : Number.isInteger(x) ? `${x}` : x.toFixed(1));
+
+  const variants = data.variants.map((v) => v.variant);
+  const seriesVar = (variant) => `var(--b-series-${(variants.indexOf(variant) % 2) + 1})`;
+  const RESULTS = {
+    "clean pass": { label: "Clean pass", icon: "✓", tone: "var(--b-good)" },
+    "recovered pass": { label: "Recovered pass", icon: "↺", tone: "color-mix(in srgb, var(--b-good) 55%, var(--b-surface))" },
+    "fail": { label: "Fail", icon: "✗", tone: "var(--b-critical)" },
+    "unresolved": { label: "Unresolved", icon: "?", tone: "var(--b-warning)" },
+    "infrastructure": { label: "Infrastructure", icon: "!", tone: "var(--b-serious)" },
+  };
+  const VERDICTS = {
+    MET: { label: "Met", icon: "✓", tone: "var(--b-good)" },
+    NOT_MET: { label: "Not met", icon: "✗", tone: "var(--b-critical)" },
+    NOT_APPLICABLE: { label: "Not applicable", icon: "–", tone: "var(--b-muted)" },
+    UNRESOLVED: { label: "Unresolved", icon: "?", tone: "var(--b-warning)" },
+  };
+  const scoreTone = (s) => (s == null ? "var(--b-muted)" : s >= 0.9 ? "var(--b-good)" : s >= 0.7 ? "var(--b-warning)" : "var(--b-critical)");
+  const badge = (meta, cls) => h("span", { class: `badge ${cls || ""}`, style: `--tone:${meta.tone}` }, h("span", { class: "ic", "aria-hidden": "true" }, meta.icon), meta.label);
+  const scoreBadge = (s) => h("span", { class: "badge score num", style: `--tone:${scoreTone(s)}` }, s == null ? "–" : `${Math.round(s * 100)}`);
+
+  // One tooltip for every hoverable mark; focus shows it too.
+  const tip = h("div", { class: "tip", role: "tooltip" });
+  app.append(tip);
+  function hover(el, text) {
+    el.classList.add("hit");
+    el.tabIndex = 0;
+    el.setAttribute("aria-label", text.replace(/\n/g, ", "));
+    const show = (x, y) => {
+      tip.textContent = text;
+      tip.style.display = "block";
+      const w = tip.offsetWidth, ht = tip.offsetHeight;
+      tip.style.left = `${Math.min(Math.max(8, x + 12), window.innerWidth - w - 8)}px`;
+      tip.style.top = `${y + ht + 20 > window.innerHeight ? y - ht - 10 : y + 14}px`;
+    };
+    el.addEventListener("mousemove", (e) => show(e.clientX, e.clientY));
+    el.addEventListener("mouseleave", () => (tip.style.display = "none"));
+    el.addEventListener("focus", () => { const r = el.getBoundingClientRect(); show(r.left, r.bottom); });
+    el.addEventListener("blur", () => (tip.style.display = "none"));
+    return el;
+  }
+
+  const wrap = h("div", { class: "wrap" });
+  app.append(wrap);
+
+  // Header
+  const sessions = data.variants.reduce((n, v) => n + v.sessions, 0);
+  const meta = h("div", { class: "meta" },
+    h("span", {}, "Run ", h("b", { class: "mono" }, data.run.ids.join(", "))),
+    h("span", {}, "Vendor ", h("b", {}, data.run.vendors.join(", "))),
+    h("span", {}, h("b", {}, `${sessions}`), ` sessions over ${data.run.questions} questions`),
+    data.excluded.length ? h("span", {}, h("b", {}, `${data.excluded.length}`), " questions not scored") : null,
+    (data.not_applicable || []).length ? h("span", {}, h("b", {}, `${data.not_applicable.length}`), " not applicable here, scored as asked") : null,
+    h("span", {}, "Generated ", h("b", {}, data.run.generated_at.replace("T", " ").replace("+00:00", " UTC"))),
+  );
+  wrap.append(embedded ? meta : h("header", { class: "top" }, h("div", {}, h("div", { class: "title" }, "O11y MCP Bench ", h("span", {}, "report")), meta)));
+
+  // Views: the report, one question at a time for review, and every note. A page without
+  // session details (one built to embed) has only the report.
+  const reviewable = data.questions.some((q) => q.rubric);
+  const views = { report: h("div", { class: "view" }), review: h("div", { class: "view review", hidden: true }), notes: h("div", { class: "view notesview", hidden: true }) };
+  const tabLinks = { report: h("a", { href: "#report" }, "Report"), review: h("a", { href: "#review" }, "Review"), notes: h("a", { href: "#notes" }, "Notes") };
+  const tabBar = h("nav", { class: "tabs", "aria-label": "Views" }, Object.values(tabLinks));
+  if (reviewable) wrap.append(tabBar);
+  wrap.append(...Object.values(views));
+
+  // Variant cards
+  const order = ["clean pass", "recovered pass", "fail", "unresolved", "infrastructure"];
+  views.report.append(h("div", { class: "variants" }, data.variants.map((v) => {
+    const parts = order.filter((r) => v.results[r]);
+    return h("section", { class: "card" },
+      h("div", { class: "vhead" }, h("span", { class: "swatch", style: `background:${seriesVar(v.variant)}` }), h("span", { class: "vname" }, v.variant), h("span", { class: "muted mono" }, v.model)),
+      h("div", { class: "stat" }, h("span", { class: "value" }, pct(v.pass_rate)), h("span", { class: "muted" }, `passed · ${v.passed} of ${v.sessions}`)),
+      h("div", { class: "seg", role: "img", "aria-label": parts.map((r) => `${RESULTS[r].label} ${v.results[r]}`).join(", ") },
+        parts.map((r) => hover(h("i", { style: `flex:${v.results[r]};background:${RESULTS[r].tone}` }), `${RESULTS[r].label}\n${v.results[r]} of ${v.sessions} sessions`))),
+      h("div", { class: "legend" }, parts.map((r) => h("span", {}, h("span", { class: "swatch", style: `background:${RESULTS[r].tone}` }), `${RESULTS[r].label} ${v.results[r]}`))),
+      h("div", { class: "tiles" },
+        [["Mean score", pct(v.mean_score)], ["Critical failures", pct(v.critical_failure_rate)], ["Ungrounded answers", `${v.ungrounded}`],
+         ["Median turns", one(v.median_turns)], ["Median calls", one(v.median_calls)], ["Median tokens", compact(v.median_tokens)],
+         ["Median time", secs(v.median_seconds)], ["Median cost", money(v.median_cost)], ["Cost per correct answer", money(v.cost_per_correct)]]
+          .map(([label, value]) => h("div", { class: "tile" }, h("div", { class: "label" }, label), h("div", { class: "val num" }, value)))),
+    );
+  })));
+
+  // Pass rate by tag
+  const families = [["incident", "Incident", true], ["task_type", "Task type", true], ["difficulty", "Difficulty", true], ["signal", "Signal", false], ["capability", "Capability", false], ["set", "Set", false]];
+  const tagSection = h("section", {}, h("h2", {}, "Pass rate by tag"),
+    h("div", { class: "legend", style: "margin-bottom:8px" }, variants.map((v) => h("span", {}, h("span", { class: "swatch", style: `background:${seriesVar(v)}` }), v))));
+  for (const [prefix, title, open] of families) {
+    const rows = data.tags.filter((t) => t.tag.startsWith(`${prefix}:`));
+    if (!rows.length) continue;
+    tagSection.append(h("details", { class: "tagfam", open }, h("summary", {}, title, h("span", { class: "muted", style: "font-weight:400" }, `  ${rows.length}`)),
+      rows.map((t) => h("div", { class: "tagrow" },
+        h("div", { class: "tagname" }, t.tag.slice(prefix.length + 1), h("span", { class: "muted" }, ` · ${t.questions} question${t.questions === 1 ? "" : "s"}`)),
+        h("div", { class: "bars" }, variants.map((v) => {
+          const rate = t.pass_rate[v];
+          return h("div", { class: "barline" },
+            rate ? hover(h("span", { class: "bar", style: `width:calc(${rate * 100}% - 40px);background:${seriesVar(v)}` }), `${v} · ${t.tag}\n${pct(rate)} passed over ${t.questions} question${t.questions === 1 ? "" : "s"}`) : null,
+            h("span", { class: "v num" }, rate == null ? "–" : pct(rate)));
+        }))))));
+  }
+  views.report.append(tagSection);
+
+  // Results
+  const columns = ["", "Model", "Result", "Score", "Turns", "Calls", "Tokens", "Time", "Cost"];
+  const wide = new Set(["Tokens", "Time"]);
+  const right = new Set(["Score", "Turns", "Calls", "Tokens", "Time", "Cost"]);
+  const tbody = h("tbody");
+  const table = h("table", { class: "results" },
+    h("thead", {}, h("tr", {}, columns.map((c) => h("th", { class: `${right.has(c) ? "r" : ""} ${wide.has(c) ? "wide" : ""}` }, c)))), tbody);
+  const incidentName = (id) => (id === "none" ? "No incident" : id);
+  const incidents = [...new Set(data.questions.map((q) => q.incident))].sort((a, b) => (a === "none") - (b === "none") || a.localeCompare(b, "en", { numeric: true }));
+  let openRow = null;
+
+  function toggle(row, session) {
+    const wasOpen = openRow && openRow.row === row;
+    if (openRow) { openRow.detail.remove(); openRow.row.classList.remove("open"); openRow.row.querySelector(".chev").textContent = "▸"; openRow = null; }
+    if (wasOpen) return;
+    const detail = h("tr", { class: "detail" }, h("td", { colspan: columns.length }, panel(session)));
+    row.after(detail);
+    row.classList.add("open");
+    row.querySelector(".chev").textContent = "▾";
+    openRow = { row, detail };
+  }
+
+  for (const incident of incidents) {
+    const questions = data.questions.filter((q) => q.incident === incident);
+    const rows = [];
+    const roll = variants.map((v) => {
+      const mine = questions.filter((q) => q.scored !== false).flatMap((q) => q.sessions.filter((s) => s.variant === v));
+      return `${v} ${mine.filter((s) => s.result && s.result.endsWith("pass")).length}/${mine.length}`;
+    }).join(" · ");
+    const chev = h("span", { class: "chev" }, "▾");
+    const fold = (hidden) => {
+      chev.textContent = hidden ? "▸" : "▾";
+      if (hidden && openRow && rows.includes(openRow.row)) toggle(openRow.row);
+      for (const r of rows) r.style.display = hidden ? "none" : "";
+    };
+    const group = h("tr", { class: "group", onclick: () => fold(chev.textContent === "▾") },
+      h("td", { colspan: columns.length }, chev, `${incidentName(incident)} · ${questions.length} question${questions.length === 1 ? "" : "s"}`, h("span", { class: "roll" }, roll)));
+    tbody.append(group);
+    // Embedded in a host's frame, the table opens folded; the standalone page shows everything.
+    if (embedded) queueMicrotask(() => fold(true));
+    for (const q of questions) {
+      const qrow = h("tr", { class: "qrow" }, h("td", { colspan: columns.length },
+        h("span", { class: "qid" }, q.id),
+        q.scored === false ? h("span", { class: "pill", style: "margin-left:8px", title: q.excluded || "" }, "not scored") : null,
+        q.not_applicable ? h("span", { class: "pill", style: "margin-left:8px", title: q.not_applicable }, "N/A here") : null,
+        h("span", { class: "qtext" }, q.text.length > 110 ? `${q.text.slice(0, 110)}…` : q.text),
+        reviewable ? h("a", { class: "rlink", href: `#review/${encodeURIComponent(q.id)}` }, "Review") : null));
+      rows.push(qrow);
+      tbody.append(qrow);
+      for (const s of q.sessions) {
+        const meta = RESULTS[s.result] || { label: s.result || "–", icon: "·", tone: "var(--b-muted)" };
+        const row = h("tr", { class: s.checks ? "vrow srow" : "vrow" },
+          h("td", {}, h("span", { class: "chev" }, s.checks ? "▸" : ""), h("span", { class: "swatch", style: `display:inline-block;margin:0 8px 0 4px;background:${seriesVar(s.variant)}` }), s.variant),
+          h("td", { class: "muted mono" }, s.model),
+          h("td", {}, badge(meta)),
+          h("td", { class: "r" }, scoreBadge(s.score)),
+          h("td", { class: "r num" }, s.turns),
+          h("td", { class: "r num" }, s.call_count),
+          h("td", { class: "r num wide" }, compact(s.tokens)),
+          h("td", { class: "r num wide" }, secs(s.seconds)),
+          h("td", { class: "r num" }, money(s.cost)));
+        if (s.checks) row.addEventListener("click", () => toggle(row, s));
+        rows.push(row);
+        tbody.append(row);
+      }
+    }
+  }
+  views.report.append(h("h2", {}, "Results"), h("div", { class: "card tablewrap", style: "padding:4px 8px" }, table));
+
+  function panel(s) {
+    const met = s.checks.filter((c) => c.verdict === "MET").length;
+    const flags = [];
+    if (s.critical_failure) flags.push(h("span", { class: "badge", style: "--tone:var(--b-critical)" }, h("span", { class: "ic" }, "!"), "Critical check not met"));
+    if (s.veto && s.veto.confirmed) flags.push(h("span", { class: "badge", style: "--tone:var(--b-critical)" }, h("span", { class: "ic" }, "✗"), "Veto confirmed"));
+    if (s.ungrounded.length) flags.push(h("span", { class: "badge", style: "--tone:var(--b-warning)" }, h("span", { class: "ic" }, "?"), `${s.ungrounded.length} ungrounded ID${s.ungrounded.length === 1 ? "" : "s"}`));
+    if (s.stop !== "completed") flags.push(h("span", { class: "badge", style: "--tone:var(--b-serious)" }, h("span", { class: "ic" }, "!"), `Stopped: ${s.stop}`));
+    return h("div", { class: "panel" },
+      h("div", {}, h("h3", { style: "margin-top:0" }, "Question as asked"), h("div", { class: "qa" }, s.question)),
+      h("div", { class: "overview" }, h("span", { class: "big num" }, s.score == null ? "–" : `${Math.round(s.score * 100)}`), h("span", { class: "muted" }, `score · ${met} of ${s.checks.length} checks met`), flags),
+      h("div", {}, h("h3", {}, "Checks"), h("div", { class: "checks" }, s.checks.map((c) => {
+        const v = VERDICTS[c.verdict] || VERDICTS.UNRESOLVED;
+        return h("div", { class: "check", style: `--tone:${v.tone}` },
+          h("div", { class: "row1" }, badge(v), c.tier ? h("span", { class: "pill" }, c.tier) : null, h("span", { class: "mono" }, c.id), c.value != null ? h("span", { class: "muted num" }, `value read: ${c.value}`) : null),
+          c.text ? h("div", { class: "text" }, c.text) : null,
+          c.verdict !== "MET" ? h("div", { class: "why" }, c.reason) : null,
+          c.quote ? h("div", { class: "quote" }, `“${c.quote}”`) : null);
+      }))),
+      flagSection(s),
+      timeline(s),
+      h("div", {}, h("h3", {}, "Answer"), h("pre", { class: "answer" }, s.answer || "(no answer)")),
+      calls(s));
+  }
+
+  function flagSection(s) {
+    const items = [];
+    for (const f of s.forbidden) items.push(h("div", {}, h("b", {}, "Forbidden claim flagged: "), f.claim, f.quote ? h("div", { class: "quote mono muted" }, `“${f.quote}”`) : null));
+    if (s.backstop) items.push(h("div", {}, h("b", {}, "Core question wrong (flagged): "), s.backstop.reason));
+    if (s.veto) items.push(h("div", {}, h("b", {}, s.veto.confirmed ? "Veto confirmed: " : "Veto not confirmed: "), s.veto.reason));
+    if (s.unverified.length) items.push(h("div", {}, h("b", {}, "Quotes not found in the answer: "), s.unverified.join(", ")));
+    if (s.ungrounded.length) items.push(h("div", {}, h("b", {}, "IDs no tool output contained: "), h("span", { class: "mono" }, s.ungrounded.join(", "))));
+    return items.length ? h("div", {}, h("h3", {}, "Judge flags"), h("div", { class: "flags" }, items)) : null;
+  }
+
+  function timeline(s) {
+    const timed = s.calls.map((c, i) => ({ ...c, n: i + 1 })).filter((c) => c.start != null);
+    if (!timed.length) return null;
+    const span = Math.max(s.seconds, ...timed.map((c) => c.start + c.duration)) || 1;
+    const grid = h("div", { class: "tl" });
+    grid.append(h("div"), h("div", { class: "ticks" }, [0, 0.25, 0.5, 0.75, 1].map((f) => h("span", { style: `left:${f * 100}%` }, `${(span * f).toFixed(span < 10 ? 1 : 0)}s`))), h("div"));
+    const rowFor = (c) => {
+      const tone = c.failed ? "var(--b-critical)" : c.mcp ? "var(--b-series-1)" : "var(--b-muted)";
+      const name = c.name.replace(/^mcp__[^_]+__/, "");
+      return [
+        h("div", { class: "lab" }, h("span", { class: "muted num" }, `#${c.n}`), h("span", { class: "tag", style: `background:color-mix(in srgb, ${tone} 16%, transparent)` }, c.failed ? "error" : c.mcp ? "mcp" : "client"), h("span", { class: "name", title: c.name }, name)),
+        h("div", { class: "track" }, hover(h("i", { style: `left:${(c.start / span) * 100}%;width:${Math.max((c.duration / span) * 100, 0.4)}%;background:${tone}` }),
+          `#${c.n} ${name}\nStart +${c.start.toFixed(1)} s · ${secs(c.duration)}\n${c.classification} · ${size(c.bytes)}`)),
+        h("div", { class: "dur num" }, secs(c.duration)),
+      ];
+    };
+    timed.slice(0, 30).forEach((c) => grid.append(...rowFor(c)));
+    const out = h("div", {}, h("h3", {}, "Timeline ", h("span", { class: "muted", style: "font-weight:400" }, `· ${secs(span)} · ${s.calls.length} calls`)), grid,
+      h("div", { class: "legend", style: "margin-top:6px" }, [["MCP tool", "var(--b-series-1)"], ["Client tool", "var(--b-muted)"], ["Error", "var(--b-critical)"]].map(([l, t]) => h("span", {}, h("span", { class: "swatch", style: `background:${t}` }), l))));
+    if (timed.length > 30) {
+      const more = h("button", { class: "more", onclick: () => { timed.slice(30).forEach((c) => grid.append(...rowFor(c))); more.remove(); } }, `Show all ${timed.length} calls`);
+      out.append(more);
+    }
+    return out;
+  }
+
+  function calls(s) {
+    if (!s.calls.length) return null;
+    return h("div", {}, h("h3", {}, `Tool calls (${s.calls.length})`), s.calls.map((c, i) => h("details", { class: "call" },
+      h("summary", {}, h("span", { class: "mono" }, `#${i + 1} ${c.name}`), h("span", { class: "muted" }, ` · ${c.classification} · ${size(c.bytes)}${c.duration != null ? ` · ${secs(c.duration)}` : ""}`)),
+      h("div", { class: "muted", style: "font-size:12px" }, "Arguments"), h("pre", {}, c.arguments),
+      c.result ? [h("div", { class: "muted", style: "font-size:12px" }, "Result"), h("pre", {}, c.result)] : null)));
+  }
+
+  if ((data.not_applicable || []).length) {
+    views.report.append(h("h2", {}, "Not applicable to this vendor (scored as asked)"), h("div", { class: "card" }, h("ul", { class: "excluded", style: "margin:0;padding-left:18px" },
+      data.not_applicable.map(([id, reason]) => h("li", {}, h("span", { class: "mono" }, id), h("span", { class: "muted" }, ` — ${reason}`))))));
+  }
+  if (data.excluded.length) {
+    views.report.append(h("h2", {}, "Not scored this run"), h("div", { class: "card" }, h("ul", { class: "excluded", style: "margin:0;padding-left:18px" },
+      data.excluded.map(([id, reason]) => h("li", {}, h("span", { class: "mono" }, id), h("span", { class: "muted" }, ` — ${reason}`))))));
+  }
+  wrap.append(h("div", { class: "foot" }, "Generated by observability-mcp-bench. Answers, tool outputs and judge reasoning are embedded."));
+
+  if (!reviewable) return;
+
+  // ---- Notes. One note per target (question, rubric check, forbidden claim, answer key,
+  // session, judge verdict) plus any number of answer passages. Served by
+  // `observability-mcp-bench review`, they're saved to a file beside the report; opened from
+  // disk, they stay in this browser until exported.
+  const FORMAT = "observability-mcp-bench/review/1";
+  const enc = encodeURIComponent;
+  const now = () => new Date().toISOString();
+  const sname = (s) => (s.pass ? `${s.variant} #${s.pass}` : s.variant);
+  const passed = (s) => Boolean(s.result && s.result.endsWith("pass"));
+  const STATUS = {
+    ok: { label: "Looks right", tone: "var(--b-good)" },
+    fix: { label: "Needs a fix", tone: "var(--b-warning)" },
+    drop: { label: "Drop it", tone: "var(--b-critical)" },
+  };
+  const ISSUE = [["ok", "Fine", "var(--b-good)"], ["issue", "Issue", "var(--b-warning)"]];
+
+  const store = (() => {
+    const key = `omb-review:${data.run.ids.join(",")}`;
+    let doc = { format: FORMAT, revision: 0, notes: {} };
+    let server = false, file = "", timer = null, inflight = false, edits = 0, conflict = null, failing = false;
+    const listeners = [];
+    const state = h("span", { class: "savestate", role: "status" });
+    const actions = h("span", { class: "noterow" });
+    const bar = h("span", { class: "savebar" }, state, actions);
+    const show = (text, tone, ...buttons) => { state.textContent = text; state.style.setProperty("--tone", tone); actions.replaceChildren(...buttons); };
+    const local = () => show("Saved in this browser only. Export the notes to keep a file.", "var(--b-warning)");
+    const notify = () => listeners.forEach((f) => f());
+
+    async function load() {
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        try {
+          const response = await fetch("review", { cache: "no-store" });
+          if (response.ok) {
+            doc = await response.json();
+            server = true;
+            file = response.headers.get("X-Review-File") || "the review file";
+            show(`Saved to ${file}`, "var(--b-good)");
+            return;
+          }
+        } catch (e) { /* not the review server: fall back to this browser */ }
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        if (saved && saved.format === FORMAT) doc = saved;
+      } catch (e) { /* storage blocked */ }
+      local();
+    }
+
+    function changed() {
+      edits += 1;
+      if (!conflict) show(server ? "Saving…" : "Saving…", "var(--b-muted)");
+      clearTimeout(timer);
+      timer = setTimeout(save, 500);
+      notify();
+    }
+
+    async function save() {
+      doc.runs = data.run.ids;
+      if (!server) {
+        try { localStorage.setItem(key, JSON.stringify(doc)); edits = 0; local(); }
+        catch (e) { show("Not saved: this browser blocks storage. Export the notes before you close the page.", "var(--b-critical)"); }
+        return;
+      }
+      if (inflight || conflict) return;
+      inflight = true;
+      const sent = edits;
+      try {
+        const response = await fetch("review", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(doc) });
+        if (response.status === 409) {
+          conflict = await response.json();
+          show(`${file} changed in another tab or by hand.`, "var(--b-critical)",
+            h("button", { class: "btn", type: "button", onclick: () => { doc = conflict; conflict = null; edits = 0; show(`Saved to ${file}`, "var(--b-good)"); notify(); route(true); } }, "Load that copy"),
+            h("button", { class: "btn", type: "button", onclick: () => { doc.revision = conflict.revision; conflict = null; save(); } }, "Keep mine"));
+          return;
+        }
+        if (!response.ok) throw new Error((await response.json()).error || response.statusText);
+        doc.revision = (await response.json()).revision;
+        failing = false;
+        if (edits === sent) { edits = 0; show(`Saved to ${file}`, "var(--b-good)"); }
+      } catch (e) {
+        failing = true;
+        show(`Not saved: ${e.message || "the review server isn't answering"}. Keep this tab open; it retries.`, "var(--b-critical)");
+        clearTimeout(timer);
+        timer = setTimeout(save, 5000);
+      } finally {
+        inflight = false;
+        if (edits && !conflict && !failing) { clearTimeout(timer); timer = setTimeout(save, 200); }
+      }
+    }
+
+    window.addEventListener("beforeunload", (e) => { if (edits || conflict) { e.preventDefault(); e.returnValue = ""; } });
+
+    return {
+      bar, load, onChange: (f) => listeners.push(f),
+      get: (id) => doc.notes[id],
+      set(id, note) { if (note) doc.notes[id] = note; else delete doc.notes[id]; changed(); },
+      list: (keep) => Object.entries(doc.notes).map(([id, n]) => ({ id, ...n })).filter(keep || (() => true)),
+      doc: () => doc,
+      merge(notes) {
+        for (const [id, n] of Object.entries(notes)) {
+          if (!doc.notes[id] || (n.updated_at || "") > (doc.notes[id].updated_at || "")) doc.notes[id] = n;
+        }
+        changed();
+      },
+    };
+  })();
+  tabBar.append(store.bar);
+
+  // replaceChildren doesn't flatten arrays or skip nulls the way h() does.
+  const fill = (el, ...children) => el.replaceChildren(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  const fit = (area) => { area.style.height = "auto"; area.style.height = `${area.scrollHeight + 2}px`; };
+
+  // A note's editor: optional status chips, and a comment saved as you type. A note with no
+  // status, comment or passage is deleted.
+  function noteBox(id, base, { statuses = [], open = false, placeholder = "Comment", extra = null } = {}) {
+    const get = () => store.get(id);
+    const write = (patch) => {
+      const next = { ...(get() || {}), ...base, ...patch, updated_at: now() };
+      for (const k of Object.keys(next)) if (next[k] == null || next[k] === "") delete next[k];
+      store.set(id, next.status || (next.comment || "").trim() || next.quote ? next : null);
+      paint();
+    };
+    const chips = statuses.map(([value, label, tone, patch = {}]) => h("button", {
+      type: "button", class: "chip", style: `--tone:${tone}`,
+      onclick: () => write(get()?.status === value
+        ? { status: null, ...Object.fromEntries(Object.keys(patch).map((k) => [k, null])) }
+        : { status: value, ...patch }),
+    }, label));
+    const area = h("textarea", { class: "comment", rows: 1, placeholder, "aria-label": placeholder });
+    area.value = get()?.comment || "";
+    area.addEventListener("input", () => { write({ comment: area.value }); fit(area); });
+    const reveal = open ? null : h("button", { type: "button", class: "chip", onclick: () => { area.hidden = false; reveal.hidden = true; fit(area); area.focus(); } }, "Comment");
+    const more = extra ? extra(get, write) : null;
+    function paint() {
+      const note = get();
+      chips.forEach((chip, i) => chip.setAttribute("aria-pressed", String(note?.status === statuses[i][0])));
+      if (reveal) { const shown = Boolean(note?.comment) || document.activeElement === area; area.hidden = !shown; reveal.hidden = shown; }
+      if (more) more.paint(note);
+    }
+    paint();
+    requestAnimationFrame(() => fit(area));
+    return h("div", { class: "note" }, chips.length || more || reveal ? h("div", { class: "noterow" }, chips, more && more.el, reveal) : null, area);
+  }
+
+  // ---- Selecting text in an answer offers a note on that passage.
+  const addNote = (() => {
+    const button = h("button", { type: "button", class: "addnote", hidden: true }, "+ Note on this passage");
+    let act = null;
+    button.addEventListener("mousedown", (e) => e.preventDefault());
+    button.addEventListener("click", () => { button.hidden = true; if (act) act(); });
+    app.append(button);
+    const hide = () => { button.hidden = true; };
+    document.addEventListener("selectionchange", () => { if (window.getSelection().isCollapsed) hide(); });
+    window.addEventListener("scroll", hide, { capture: true, passive: true });
+    return {
+      hide,
+      show(rect, fn) {
+        act = fn;
+        button.hidden = false;
+        button.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - button.offsetWidth - 8))}px`;
+        button.style.top = `${rect.bottom + 8 + button.offsetHeight > window.innerHeight ? rect.top - button.offsetHeight - 8 : rect.bottom + 8}px`;
+      },
+    };
+  })();
+
+  function answerView(q, s) {
+    const text = s.answer || "";
+    const pre = h("pre", { class: "answer" });
+    const items = h("div", { class: "hlitems" });
+    let focus = null;
+    const mine = () => store.list((n) => n.target === "answer" && n.session === s.id);
+    // A passage is found by its offsets, or else by its text and the context around it.
+    function locate(n) {
+      if (text.slice(n.start, n.end) === n.quote) return [n.start, n.end];
+      let best = null, bestScore = -1;
+      for (let at = n.quote ? text.indexOf(n.quote) : -1; at !== -1; at = text.indexOf(n.quote, at + 1)) {
+        const end = at + n.quote.length;
+        const score = Number(Boolean(n.prefix) && text.slice(at - n.prefix.length, at) === n.prefix) + Number(Boolean(n.suffix) && text.slice(end, end + n.suffix.length) === n.suffix);
+        if (score > bestScore) { best = [at, end]; bestScore = score; }
+      }
+      return best;
+    }
+    function openItem(id) {
+      const item = items.querySelector(`[data-note="${CSS.escape(id)}"]`);
+      if (!item) return;
+      item.scrollIntoView({ block: "nearest" });
+      item.querySelector("textarea")?.focus();
+    }
+    function paint() {
+      const notes = mine().map((n) => ({ n, at: locate(n) })).sort((a, b) => (a.at ? a.at[0] : Infinity) - (b.at ? b.at[0] : Infinity));
+      notes.forEach((x, i) => { x.label = i + 1; });
+      const ranges = notes.filter((x) => x.at);
+      const cuts = new Set([0, text.length]);
+      for (const x of ranges) { cuts.add(x.at[0]); cuts.add(x.at[1]); }
+      if (focus) { cuts.add(focus[0]); cuts.add(focus[1]); }
+      const points = [...cuts].sort((a, b) => a - b);
+      pre.replaceChildren();
+      if (!text) pre.append("(no answer)");
+      for (let i = 0; text && i + 1 < points.length; i++) {
+        const a = points[i], b = points[i + 1];
+        const over = ranges.filter((x) => x.at[0] <= a && x.at[1] >= b);
+        const focused = focus && focus[0] <= a && focus[1] >= b;
+        if (!over.length && !focused) { pre.append(text.slice(a, b)); continue; }
+        const ends = over.filter((x) => x.at[1] === b).map((x) => x.label);
+        const mark = h("mark", { class: `${over.length ? "hl" : ""}${focused ? " focus" : ""}`, "data-label": ends.length ? ends.join(",") : null }, text.slice(a, b));
+        if (over.length) mark.addEventListener("click", () => openItem(over[over.length - 1].n.id));
+        pre.append(mark);
+      }
+      items.replaceChildren(...notes.map((x) => h("div", { class: "hlitem", "data-note": x.n.id },
+        h("div", { class: "hlhead" },
+          h("span", { class: "pill" }, `${x.label}`),
+          h("span", { class: "q" }, `“${x.n.quote.length > 220 ? `${x.n.quote.slice(0, 220)}…` : x.n.quote}”`, x.at ? null : h("span", { class: "muted" }, " (no longer in this answer)")),
+          h("button", { type: "button", class: "chip", onclick: () => { store.set(x.n.id, null); paint(); } }, "Delete")),
+        noteBox(x.n.id, {}, { open: true, placeholder: "Your note on this passage" }))));
+    }
+    function offer() {
+      const selection = window.getSelection();
+      if (!text || !selection.rangeCount || selection.isCollapsed) return;
+      const range = selection.getRangeAt(0);
+      if (!pre.contains(range.startContainer) || !pre.contains(range.endContainer)) return;
+      const before = document.createRange();
+      before.selectNodeContents(pre);
+      before.setEnd(range.startContainer, range.startOffset);
+      const start = before.toString().length, end = start + range.toString().length;
+      if (end <= start) return;
+      addNote.show(range.getBoundingClientRect(), () => {
+        const id = `answer/${s.id}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        store.set(id, { question: q.id, target: "answer", session: s.id, session_label: sname(s), quote: text.slice(start, end), start, end, prefix: text.slice(Math.max(0, start - 32), start), suffix: text.slice(end, end + 32), updated_at: now() });
+        selection.removeAllRanges();
+        paint();
+        openItem(id);
+      });
+    }
+    pre.addEventListener("mouseup", () => setTimeout(offer));
+    pre.addEventListener("keyup", offer);
+    paint();
+    return {
+      el: h("div", {}, pre, items),
+      // Shows a judge's quote in the answer; false when the answer doesn't hold it verbatim.
+      find(quote) {
+        const at = text.indexOf(quote);
+        if (at === -1) return false;
+        focus = [at, at + quote.length];
+        paint();
+        pre.querySelector("mark.focus")?.scrollIntoView({ block: "center" });
+        return true;
+      },
+    };
+  }
+
+  // ---- The review view: questions on the left, one question on the right.
+  const queue = incidents.flatMap((i) => data.questions.filter((q) => q.incident === i));
+  const byId = new Map(queue.map((q) => [q.id, q]));
+  const statusOf = (q) => store.get(`question/${q.id}`)?.status;
+  const notesOf = (q) => store.list((n) => n.question === q.id);
+  const FILTERS = [
+    ["all", "All questions", () => true],
+    ["todo", "Not reviewed yet", (q) => !statusOf(q)],
+    ["fix", "Needs a fix or drop", (q) => statusOf(q) === "fix" || statusOf(q) === "drop"],
+    ["notes", "With notes", (q) => notesOf(q).length > 0],
+    ["failed", "Failed at least once", (q) => q.sessions.some((s) => !passed(s))],
+    ["unscored", "Not scored", (q) => q.scored === false],
+    ["na", "Not applicable here", (q) => !!q.not_applicable],
+  ];
+  const search = h("input", { type: "search", placeholder: "Filter by ID or text", "aria-label": "Filter questions by ID or text" });
+  const filter = h("select", { "aria-label": "Which questions to list" }, FILTERS.map(([value, label]) => h("option", { value }, label)));
+  const progress = h("div", { class: "progress muted" });
+  const qlist = h("nav", { class: "qlist", "aria-label": "Questions" });
+  const main = h("div", { class: "rmain" });
+  views.review.append(h("aside", { class: "side card" }, search, filter, progress, qlist), main);
+  let current = null;
+
+  function visible() {
+    const term = search.value.trim().toLowerCase();
+    const keep = FILTERS.find(([value]) => value === filter.value)[2];
+    return queue.filter((q) => keep(q) && (!term || q.id.includes(term) || q.text.toLowerCase().includes(term)));
+  }
+
+  function paintSide() {
+    const shown = visible();
+    const reviewed = queue.filter(statusOf).length;
+    const fixes = queue.filter((q) => statusOf(q) === "fix" || statusOf(q) === "drop").length;
+    progress.textContent = `${reviewed} of ${queue.length} reviewed · ${fixes} to fix or drop · ${store.list().length} notes`;
+    tabLinks.notes.replaceChildren("Notes", h("span", { class: "count" }, `${store.list().length}`));
+    tabLinks.review.replaceChildren("Review", h("span", { class: "count" }, `${reviewed}/${queue.length}`));
+    fill(qlist, incidents.map((incident) => {
+      const mine = shown.filter((q) => q.incident === incident);
+      if (!mine.length) return null;
+      return [h("div", { class: "inc" }, incidentName(incident)), mine.map((q) => {
+        const status = STATUS[statusOf(q)];
+        const count = notesOf(q).length;
+        return h("a", { href: `#review/${enc(q.id)}`, class: q.scored === false ? "unscored" : null, "aria-current": current && current.q === q ? "true" : null, title: `${q.id}${q.scored === false ? " (not scored)" : ""}` },
+          h("span", { class: "dot", style: status ? `--tone:${status.tone}` : null, title: status ? status.label : "Not reviewed" }),
+          h("span", { class: "qn" }, q.id),
+          h("span", { class: "mini" }, count ? h("span", { title: `${count} note${count === 1 ? "" : "s"}` }, `✎${count}`) : null,
+            variants.map((v) => {
+              const ss = q.sessions.filter((s) => s.variant === v);
+              return h("span", { title: `${v}: ${ss.filter(passed).length} of ${ss.length} passed` }, h("i", { style: `background:${seriesVar(v)}` }), `${ss.filter(passed).length}/${ss.length}`);
+            })));
+      })];
+    }));
+    if (!qlist.children.length) qlist.append(h("div", { class: "muted" }, "No question matches."));
+  }
+  search.addEventListener("input", paintSide);
+  filter.addEventListener("change", paintSide);
+
+  const tone = (verdict) => (VERDICTS[verdict] || { label: "–", icon: "·", tone: "var(--b-muted)" });
+  const scoreText = (s) => (s.score == null ? "–" : `${Math.round(s.score * 100)}`);
+  const tolerance = (t) => [t.absolute != null ? `± ${t.absolute}` : null, t.relative != null ? `± ${Math.round(t.relative * 1000) / 10}%` : null].filter(Boolean).join(" or ");
+  const value = (v) => (v == null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+  function reviewPane(q, sid, checkId) {
+    const strips = [];
+    const tabs = h("div", { class: "stabs", role: "tablist", "aria-label": "Sessions" });
+    const body = h("div");
+    let selected = null;
+
+    const step = (delta) => {
+      const list = visible().includes(q) ? visible() : queue;
+      const next = list[list.indexOf(q) + delta];
+      if (next) location.hash = `#review/${enc(next.id)}`;
+    };
+    const head = h("div", { class: "rhead" },
+      h("div", {},
+        h("div", { class: "rq" }, q.id),
+        h("div", { class: "muted", style: "font-size:12.5px;margin-top:3px" }, [incidentName(q.incident), ...q.tags].join(" · "))),
+      h("div", {},
+        h("div", { class: "rnav" },
+          h("button", { class: "btn", type: "button", onclick: () => step(-1) }, "← Previous"),
+          `${queue.indexOf(q) + 1} of ${queue.length}`,
+          h("button", { class: "btn", type: "button", onclick: () => step(1) }, "Next →")),
+        h("div", { class: "keys" }, h("kbd", {}, "j"), " ", h("kbd", {}, "k"), " next, previous · ", h("kbd", {}, "n"), " next not reviewed · ", h("kbd", {}, "1"), "–", h("kbd", {}, `${Math.min(9, q.sessions.length)}`), " sessions")));
+
+    const question = h("section", { class: "card rsec" },
+      h("h3", {}, "Question as asked"),
+      h("div", { class: "qa" }, q.asked || q.text),
+      q.asked_at ? h("div", { class: "muted", style: "font-size:12.5px;margin-top:6px" }, `Asked live at ${q.asked_at.replace("T", " ").replace("+00:00", " UTC")}, during the run`) : null,
+      q.asked && q.asked !== q.text ? h("details", { class: "tmpl" }, h("summary", {}, "Template"), h("div", { class: "qa", style: "margin-top:6px" }, q.text)) : null,
+      h("h3", {}, "Your verdict on this question"),
+      noteBox(`question/${q.id}`, { question: q.id, target: "question" }, {
+        statuses: Object.entries(STATUS).map(([k, v]) => [k, v.label, v.tone]), open: true,
+        placeholder: "What should change in the question, rubric or key, or why it's right as is",
+      }));
+
+    const r = q.rubric;
+    const rubric = h("section", { class: "card rsec rubric" },
+      h("div", { class: "sechead" }, h("h3", {}, "Rubric"), h("span", { class: "muted", style: "font-size:12px" }, "Each check's verdict per session; click one to open it")),
+      h("div", { class: "checks" }, r.checks.map((c) => {
+        const strip = h("div", { class: "strip" });
+        strips.push(() => strip.replaceChildren(...q.sessions.map((s) => {
+          const v = (s.checks || []).find((x) => x.id === c.id);
+          const meta = tone(v && v.verdict);
+          const mine = store.get(`verdict/${s.id}/${c.id}`);
+          const cell = h("button", { type: "button", class: `vcell${mine && mine.status === "disagree" ? " disputed" : ""}`, style: `--tone:${meta.tone}`, onclick: () => select(s.id, c.id) },
+            h("span", { class: "swatch", style: `background:${seriesVar(s.variant)}` }), sname(s), h("span", { class: "ic" }, meta.icon));
+          return hover(cell, `${sname(s)}: ${v ? meta.label : "not graded"}${mine && mine.status === "disagree" ? `\nYou: should be ${tone(mine.verdict).label.toLowerCase()}` : ""}${v && v.reason ? `\n${v.reason.length > 280 ? `${v.reason.slice(0, 280)}…` : v.reason}` : ""}`);
+        })));
+        const keysFor = r.numeric.filter((n) => n.check_id === c.id);
+        return h("div", { class: "check" },
+          h("div", { class: "row1" }, h("span", { class: "pill" }, c.tier), h("span", { class: "mono" }, c.id),
+            h("span", { class: "pill" }, c.decider === "code" ? "decided by code" : "judged"),
+            c.evidence_based ? h("span", { class: "pill" }, "needs retrieved evidence") : null,
+            h("span", { class: "muted", style: "font-size:12px" }, `if not addressed: ${tone(c.missing_verdict).label.toLowerCase()}`)),
+          h("div", { class: "text" }, c.text),
+          keysFor.map((n) => h("div", { class: "muted", style: "font-size:12.5px;margin-top:4px" }, `Answer key: ${n.value} ${tolerance(n.tolerance)} (${n.path_id})`)),
+          c.template ? h("details", { class: "tmpl" }, h("summary", {}, "Template"), h("div", { class: "muted", style: "margin-top:4px" }, c.template)) : null,
+          strip,
+          noteBox(`check/${q.id}/${c.id}`, { question: q.id, target: "check", check: c.id }, { statuses: ISSUE, placeholder: "What's wrong with this check, or how it should read" }));
+      })));
+
+    const forbidden = r.forbidden.length ? h("section", { class: "card rsec rubric" },
+      h("h3", {}, "Forbidden claims"),
+      h("div", { class: "checks" }, r.forbidden.map((f) => {
+        const strip = h("div", { class: "strip" });
+        strips.push(() => strip.replaceChildren(...q.sessions.map((s) => {
+          const hit = (s.forbidden || []).find((x) => x.id === f.id || x.claim === f.text);
+          const cell = h("button", { type: "button", class: "vcell", style: `--tone:${hit ? "var(--b-critical)" : "var(--b-good)"}`, onclick: () => select(s.id) },
+            h("span", { class: "swatch", style: `background:${seriesVar(s.variant)}` }), sname(s), h("span", { class: "ic" }, hit ? "✗" : "✓"));
+          return hover(cell, `${sname(s)}: ${hit ? `flagged${hit.quote ? `\n“${hit.quote}”` : ""}` : "not flagged"}`);
+        })));
+        return h("div", { class: "check" }, h("div", { class: "row1" }, h("span", { class: "mono" }, f.id)), h("div", { class: "text" }, f.text), strip,
+          noteBox(`forbidden/${q.id}/${f.id}`, { question: q.id, target: "forbidden", claim: f.id }, { statuses: ISSUE }));
+      }))) : null;
+
+    const key = h("section", { class: "card rsec" },
+      h("h3", {}, "Answer key"),
+      q.scored === false ? h("div", { class: "banner", style: "--tone:var(--b-warning);margin-bottom:10px" }, h("b", {}, "Not scored this run. "), q.excluded || "") : null,
+      q.not_applicable ? h("div", { class: "banner", style: "--tone:var(--b-warning);margin-bottom:10px" }, h("b", {}, "Not applicable to this vendor. "), q.not_applicable) : null,
+      r.keyed ? null : h("div", { class: "muted", style: "margin-bottom:8px" }, "No key from this run: the checks show their templates."),
+      r.paths.map((p) => h("div", { class: "path" },
+        h("div", { class: "row1" }, h("span", { class: "mono", style: "font-weight:600" }, p.id), p.rows != null ? h("span", { class: "muted" }, ` · ${p.rows} row${p.rows === 1 ? "" : "s"}`) : null),
+        p.row ? h("dl", { class: "kv" }, Object.entries(p.row).map(([k, v]) => [h("dt", {}, k), h("dd", {}, value(v))])) : null,
+        Object.keys(p.facts).length || Object.keys(p.answer_keys).length ? h("dl", { class: "kv" },
+          Object.entries(p.facts).map(([k, v]) => [h("dt", {}, `{${k}}`), h("dd", { class: "muted" }, v)]),
+          Object.entries(p.answer_keys).map(([k, v]) => [h("dt", {}, `key for ${k}`), h("dd", { class: "muted" }, v)])) : null,
+        h("details", { class: "tmpl" }, h("summary", {}, "SQL as run"), h("pre", { class: "mono" }, p.sql)))),
+      noteBox(`key/${q.id}`, { question: q.id, target: "key" }, { statuses: ISSUE, placeholder: "What's wrong with the key or its query" }));
+
+    function paintTabs() {
+      tabs.replaceChildren(...q.sessions.map((s) => {
+        const meta = RESULTS[s.result] || { label: s.result || "–", icon: "·", tone: "var(--b-muted)" };
+        const count = store.list((n) => n.session === s.id).length;
+        return h("button", { type: "button", class: "stab", role: "tab", "aria-selected": String(s === selected), title: `${sname(s)} · ${meta.label}`, onclick: () => select(s.id) },
+          h("span", { class: "swatch", style: `background:${seriesVar(s.variant)}` }), sname(s),
+          h("span", { class: "ic", style: `color:${meta.tone}` }, meta.icon), h("span", { class: "n" }, scoreText(s)),
+          count ? h("span", { class: "n" }, `✎${count}`) : null);
+      }));
+    }
+
+    function select(id, check) {
+      const s = q.sessions.find((x) => x.id === id) || selected || q.sessions[0];
+      if (s && s !== selected) {
+        selected = s;
+        body.replaceChildren(sessionReview(q, s));
+        paintTabs();
+        history.replaceState(null, "", `#review/${enc(q.id)}/${enc(s.id)}`);
+      }
+      if (check) {
+        const card = body.querySelector(`[data-check="${CSS.escape(check)}"]`);
+        if (card) { card.scrollIntoView({ block: "center" }); card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash"); }
+      }
+    }
+
+    const sessions = h("section", { class: "rsec" }, h("h2", { style: "margin-top:8px" }, "Sessions"), tabs, body);
+    const el = h("div", { class: "rpane" }, head, question, rubric, forbidden, key, sessions);
+    const refresh = () => { strips.forEach((paint) => paint()); paintTabs(); };
+    refresh();
+    if (q.sessions.length) select(sid, checkId);
+    return { q, el, select, refresh, step };
+  }
+
+  function sessionReview(q, s) {
+    if (!s.checks) return h("div", { class: "muted" }, "This page has no details for this session.");
+    const meta = RESULTS[s.result] || { label: s.result || "–", icon: "·", tone: "var(--b-muted)" };
+    const answer = answerView(q, s);
+    const flags = [];
+    if (s.critical_failure) flags.push(h("span", { class: "badge", style: "--tone:var(--b-critical)" }, h("span", { class: "ic" }, "!"), "Critical check not met"));
+    if (s.veto && s.veto.confirmed) flags.push(h("span", { class: "badge", style: "--tone:var(--b-critical)" }, h("span", { class: "ic" }, "✗"), "Veto confirmed"));
+    if (s.ungrounded.length) flags.push(h("span", { class: "badge", style: "--tone:var(--b-warning)" }, h("span", { class: "ic" }, "?"), `${s.ungrounded.length} ungrounded ID${s.ungrounded.length === 1 ? "" : "s"}`));
+    if (s.stop !== "completed") flags.push(h("span", { class: "badge", style: "--tone:var(--b-serious)" }, h("span", { class: "ic" }, "!"), `Stopped: ${s.stop}`));
+    const left = h("div", { class: "left" },
+      h("div", { class: "overview" }, h("span", { class: "big num" }, scoreText(s)), badge(meta), flags,
+        h("span", { class: "muted" }, `${s.turns} turns · ${s.call_count} calls · ${compact(s.tokens)} tokens · ${secs(s.seconds)} · ${money(s.cost)}`)),
+      noteBox(`session/${s.id}`, { question: q.id, target: "session", session: s.id, session_label: sname(s) }, { open: true, placeholder: `Your notes on ${sname(s)}` }),
+      h("div", {}, h("h3", { style: "margin-top:0" }, "Checks"), h("div", { class: "checks" }, s.checks.map((c) => {
+        const v = tone(c.verdict);
+        const quote = c.quote ? h("button", { type: "button", class: "quote", title: "Show in the answer" }, `“${c.quote}”`) : null;
+        if (quote) quote.addEventListener("click", () => { if (!answer.find(c.quote)) quote.title = "The answer doesn't hold this quote verbatim"; });
+        return h("div", { class: "check", style: `--tone:${v.tone}`, "data-check": c.id },
+          h("div", { class: "row1" }, badge(v), c.tier ? h("span", { class: "pill" }, c.tier) : null, h("span", { class: "mono" }, c.id), c.value != null ? h("span", { class: "muted num" }, `value read: ${c.value}`) : null),
+          c.text ? h("div", { class: "text" }, c.text) : null,
+          h("div", { class: "why" }, c.reason),
+          quote,
+          noteBox(`verdict/${s.id}/${c.id}`, { question: q.id, target: "verdict", session: s.id, session_label: sname(s), check: c.id, judge_verdict: c.verdict }, {
+            statuses: [["agree", "Agree", "var(--b-good)", { verdict: null }], ["disagree", "Disagree", "var(--b-critical)", { verdict: c.verdict === "MET" ? "NOT_MET" : "MET" }]],
+            placeholder: "Why the verdict is right or wrong",
+            extra: (get, write) => {
+              const choose = h("select", { "aria-label": "What the verdict should be", onchange: () => write({ verdict: choose.value }) },
+                ["MET", "NOT_MET", "NOT_APPLICABLE"].filter((x) => x !== c.verdict).map((x) => h("option", { value: x }, `Should be ${VERDICTS[x].label.toLowerCase()}`)));
+              return { el: choose, paint: (note) => { choose.hidden = !note || note.status !== "disagree"; if (note && note.verdict) choose.value = note.verdict; } };
+            },
+          }));
+      }))),
+      flagSection(s),
+      timeline(s),
+      calls(s));
+    const right = h("div", { class: "right" },
+      h("h3", {}, "Answer ", h("span", { class: "muted", style: "font-weight:400" }, "· select text to note a passage")),
+      answer.el);
+    return h("div", { class: "split" }, left, right);
+  }
+
+  function showQuestion(q, sid) {
+    if (current && current.q === q) { if (sid) current.select(sid); return; }
+    current = reviewPane(q, sid);
+    main.replaceChildren(current.el);
+    paintSide();
+    const top = views.review.getBoundingClientRect().top + window.scrollY - 8;
+    if (window.scrollY > top) window.scrollTo(0, top);
+    qlist.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  }
+
+  // ---- Every note, grouped by question, with Markdown and JSON exports.
+  const describe = (n, md) => {
+    const who = n.session_label || "session";
+    const code = (x) => (md ? `\`${x}\`` : x);
+    switch (n.target) {
+      case "question": return "Question";
+      case "check": return `Check ${code(n.check)}${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
+      case "forbidden": return `Forbidden claim ${code(n.claim)}${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
+      case "key": return `Answer key${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
+      case "session": return who;
+      case "verdict": return `${who} · ${code(n.check)}: judge said ${tone(n.judge_verdict).label.toLowerCase()}${n.status === "agree" ? ", agreed" : n.status === "disagree" ? `, should be ${tone(n.verdict).label.toLowerCase()}` : ""}`;
+      case "answer": return `${who} · answer passage`;
+      default: return n.target;
+    }
+  };
+  const RANK = ["question", "check", "forbidden", "key", "session", "verdict", "answer"];
+  const sorted = (notes) => notes.sort((a, b) => RANK.indexOf(a.target) - RANK.indexOf(b.target) || (a.session_label || "").localeCompare(b.session_label || "", "en", { numeric: true }) || (a.start || 0) - (b.start || 0));
+
+  function markdown() {
+    const reviewed = queue.filter(statusOf).length;
+    const lines = [`# Review of ${data.run.ids.join(", ")}`, "", `${reviewed} of ${queue.length} questions reviewed; ${store.list().length} notes.`, ""];
+    for (const q of queue) {
+      const notes = sorted(notesOf(q));
+      if (!notes.length) continue;
+      const status = STATUS[statusOf(q)];
+      lines.push(`## ${q.id}${status ? ` — ${status.label}` : ""}`, "");
+      for (const n of notes) {
+        if (n.target === "question" && !n.comment) continue;
+        const quote = n.quote ? ` “${n.quote.replace(/\s+/g, " ").slice(0, 300)}”` : "";
+        const comment = n.comment ? `: ${n.comment.trim().replace(/\n/g, "\n  ")}` : "";
+        lines.push(`- ${describe(n, true)}${quote}${comment}`);
+      }
+      lines.push("");
+    }
+    return lines.join("\n");
+  }
+  const slug = data.run.ids.join("+").replace(/[^\w.+-]+/g, "-");
+  function download(name, text, type) {
+    const link = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+    app.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  const picker = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  picker.addEventListener("change", async () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file) return;
+    try {
+      const doc = JSON.parse(await file.text());
+      if (!doc || doc.format !== FORMAT || typeof doc.notes !== "object") throw new Error(`not a review file (${FORMAT})`);
+      store.merge(doc.notes);
+      route(true);
+    } catch (e) { alert(`Couldn't import ${file.name}: ${e.message}`); }
+  });
+  app.append(picker);
+
+  function renderNotes() {
+    const copied = h("span", { class: "muted", style: "font-size:12px" });
+    const actions = h("div", { class: "noterow" },
+      h("button", { class: "btn", type: "button", onclick: async () => {
+        try { await navigator.clipboard.writeText(markdown()); copied.textContent = "Copied."; }
+        catch (e) { download(`review-${slug}.md`, markdown(), "text/markdown"); copied.textContent = "Clipboard blocked; downloaded instead."; }
+      } }, "Copy as Markdown"),
+      h("button", { class: "btn", type: "button", onclick: () => download(`review-${slug}.md`, markdown(), "text/markdown") }, "Download Markdown"),
+      h("button", { class: "btn", type: "button", onclick: () => download(`review-${slug}.json`, JSON.stringify(store.doc(), null, 1), "application/json") }, "Export notes"),
+      h("button", { class: "btn", type: "button", onclick: () => picker.click() }, "Import notes"),
+      copied);
+    const groups = queue.map((q) => {
+      const notes = sorted(notesOf(q));
+      if (!notes.length) return null;
+      const status = STATUS[statusOf(q)];
+      return h("section", { class: "card group" },
+        h("div", { class: "sechead" }, h("a", { class: "mono", style: "font-weight:600", href: `#review/${enc(q.id)}` }, q.id),
+          status ? h("span", { class: "badge", style: `--tone:${status.tone}` }, h("span", { class: "ic" }, "●"), status.label) : h("span", { class: "muted" }, "Not reviewed")),
+        notes.map((n) => (n.target === "question" && !n.comment ? null : h("div", { class: "item" },
+          h("div", { class: "what" }, n.session ? h("a", { href: `#review/${enc(q.id)}/${enc(n.session)}` }, describe(n)) : describe(n)),
+          n.quote ? h("div", { class: "mono muted", style: "font-size:11.5px;margin-top:2px" }, `“${n.quote.length > 400 ? `${n.quote.slice(0, 400)}…` : n.quote}”`) : null,
+          n.comment ? h("div", { class: "body" }, n.comment) : null))));
+    });
+    const reviewed = queue.filter(statusOf).length;
+    fill(views.notes,
+      h("div", { class: "rhead", style: "margin-top:16px" }, h("div", {}, h("div", { class: "rq", style: "font-family:var(--b-sans)" }, "Your notes"),
+        h("div", { class: "muted", style: "font-size:12.5px;margin-top:3px" }, `${reviewed} of ${queue.length} questions reviewed · ${store.list().length} notes`)), actions),
+      groups.some(Boolean) ? groups : h("div", { class: "card muted", style: "margin-top:12px" }, "No notes yet. Open Review to start."));
+  }
+
+  // ---- Routing: #report, #review/<question>[/<session>], #notes.
+  function route(rebuild) {
+    const [name, qid, sid] = location.hash.slice(1).split("/").map((part) => decodeURIComponent(part));
+    const view = name === "review" || name === "notes" ? name : "report";
+    for (const [key, el] of Object.entries(views)) el.hidden = key !== view;
+    for (const [key, link] of Object.entries(tabLinks)) link.setAttribute("aria-current", key === view ? "page" : "false");
+    wrap.classList.toggle("wide", view !== "report");
+    if (rebuild === true) current = null;
+    if (view === "review") showQuestion(byId.get(qid) || (current && current.q) || queue[0], sid);
+    if (view === "notes") renderNotes();
+  }
+
+  let pending = false;
+  store.onChange(() => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => { pending = false; paintSide(); if (current) current.refresh(); });
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (views.review.hidden || !current || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (e.key === "j") current.step(1);
+    else if (e.key === "k") current.step(-1);
+    else if (e.key === "n") {
+      const at = queue.indexOf(current.q);
+      const next = [...queue.slice(at + 1), ...queue.slice(0, at)].find((q) => !statusOf(q));
+      if (next) location.hash = `#review/${enc(next.id)}`;
+    } else if (/^[1-9]$/.test(e.key) && current.q.sessions[Number(e.key) - 1]) current.select(current.q.sessions[Number(e.key) - 1].id);
+    else return;
+    e.preventDefault();
+  });
+
+  window.addEventListener("hashchange", () => route());
+  store.load().then(() => { paintSide(); route(); });
+})();
+</script>
+</body>
+</html>

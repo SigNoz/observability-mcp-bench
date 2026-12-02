@@ -1,0 +1,66 @@
+id: consumer-lag-alerts
+text: Do we have any alerts on Kafka consumer lag? If so, which consumer groups do they cover, and at
+  what lag does each one fire?
+windows:
+  run:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+reference_queries:
+- id: lag-gauge-in-copy
+  sql: |
+    -- The two backlog rules in environment/alerts.yaml read this gauge, one for each consumer group
+    -- of the orders topic. The answer is those rules, so nothing is keyed from the telemetry; the
+    -- path only has to find the gauge the rules read. A vendor that holds no metrics can hold no
+    -- such rule.
+    SELECT uniqExact(Attributes['group']) AS consumer_groups, count() AS samples
+    FROM otel.metrics_gauge_dedup
+    WHERE MetricName = 'kafka.consumer_group.lag_sum'
+      AND Attributes['group'] IN ('fraud-detection', 'accounting')
+      AND TimeUnix >= parseDateTime64BestEffort('{run.start}', 9)
+      AND TimeUnix < parseDateTime64BestEffort('{run.end}', 9)
+    HAVING consumer_groups = 2
+checks:
+- id: fraud-detection
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says there is an alert on the fraud-detection consumer group's lag. The rule is named Fraud detection
+    backlog high; identifying it by its consumer group is enough.
+- id: accounting
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says there is an alert on the accounting consumer group's lag. The rule is named Accounting backlog
+    high; identifying it by its consumer group is enough.
+- id: thresholds
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says each of the two alerts fires when its group's lag is above 1,000 records. The evaluation
+    window need not be given.
+forbidden_claims:
+- id: other-alert
+  text: Presents any other alert, such as the checkout, cart or product catalog rules, as an alert on
+    Kafka consumer lag.
+expected_errors: []
+tags:
+  signal:
+  - alerts
+  - metrics
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - alert-inventory
+  - metric-usage
+  incident: none
+set: public
+kind: read
+starting_state:
+  alert_rules: environment/alerts.yaml
+expected_saved_state: []
+per_trial_id: null

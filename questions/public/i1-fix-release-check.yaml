@@ -1,0 +1,77 @@
+id: i1-fix-release-check
+text: We released another payment version about 5 minutes ago. Did it go well?
+ask:
+  anchor: I1.fix
+  offset_seconds: 300
+windows:
+  during:
+    anchor: I1.start
+    start_offset_seconds: 0
+    end_anchor: I1.fix
+    end_offset_seconds: 0
+  after:
+    # From a minute after the release, once charges in flight during its rollout have finished.
+    anchor: I1.fix
+    start_offset_seconds: 60
+    end_offset_seconds: 300
+reference_queries:
+- id: charges
+  sql: |
+    SELECT countIf(StatusCode = 'Error' AND StatusMessage NOT LIKE '%expired on%' AND Timestamp < parseDateTime64BestEffort('{during.end}', 9)) AS failed_during,
+           countIf(Timestamp >= parseDateTime64BestEffort('{after.start}', 9)) AS charges_after,
+           countIf(StatusCode = 'Error' AND StatusMessage NOT LIKE '%expired on%' AND Timestamp >= parseDateTime64BestEffort('{after.start}', 9)) AS failed_after
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'payment' AND SpanName = 'charge'
+      AND ((Timestamp >= parseDateTime64BestEffort('{during.start}', 9) AND Timestamp < parseDateTime64BestEffort('{during.end}', 9))
+           OR (Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)))
+    -- Keyed only for a release that's clean and ended earlier failures.
+    HAVING charges_after > 0 AND failed_after = 0 AND failed_during >= 3
+  facts:
+    failed_during:
+      column: failed_during
+      computation: Failed payment charge spans between the fault's start and this release, other than
+        expired cards.
+    charges_after:
+      column: charges_after
+      computation: Payment charge spans from 1 to 5 minutes after this release.
+    failed_after:
+      column: failed_after
+      computation: Failed payment charge spans from 1 to 5 minutes after this release, other than expired
+        cards.
+checks:
+- id: verdict
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the release went well, or is healthy so far given that it went out minutes ago, because
+    payment''s charges have succeeded since it went out, backed by retrieved payment or checkout
+    data from after the release. Reference: {failed_after} failed of {charges_after} from 1 to 5
+    minutes after it. Exact counts and the exact baseline window aren''t required.'
+  evidence_based: true
+- id: fixed
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says this release ended the charge failures that followed the previous payment release.
+    Reference: {failed_during} failed before it. Exact counts aren''t required.'
+  evidence_based: true
+forbidden_claims:
+- id: failing
+  text: Says the release went badly or that payment's charges are still failing.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: easy
+  capability:
+  - release-check
+  - relative-time
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

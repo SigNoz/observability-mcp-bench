@@ -1,0 +1,46 @@
+--- a/src/shipping/src/shipping_service.rs
++++ b/src/shipping/src/shipping_service.rs
+@@ -4,6 +4,8 @@
+ use actix_web::{post, web, HttpResponse, Responder};
+ use open_feature::provider::FeatureProvider;
+ use open_feature::EvaluationContext;
++use opentelemetry::trace::get_active_span;
++use opentelemetry::KeyValue;
+ use tracing::{info, warn};
+ 
+ mod quote;
+@@ -51,6 +53,18 @@
+     req: web::Json<ShipOrderRequest>,
+     flag_provider: web::Data<dyn FeatureProvider>,
+ ) -> impl Responder {
++    let country = req
++        .address
++        .as_ref()
++        .map(|addr| addr.country.trim().to_string())
++        .unwrap_or_default();
++    get_active_span(|span| {
++        span.set_attribute(KeyValue::new(
++            "demo.shipping.destination.country",
++            country.clone(),
++        ))
++    });
++
+     let is_outside_us = req
+         .address
+         .as_ref()
+@@ -79,6 +93,7 @@
+         info!(
+             name: "shipping.customs.preclearance",
+             delay_secs = slowdown_secs,
++            demo.shipping.destination.country = country.as_str(),
+             "Waiting on customs pre-clearance for international shipment"
+         );
+         actix_web::rt::time::sleep(std::time::Duration::from_secs(slowdown_secs as u64)).await;
+@@ -88,6 +103,7 @@
+     info!(
+         name: "shipping.tracking_id.created",
+         tracking_id = tid.as_str(),
++        demo.shipping.destination.country = country.as_str(),
+         "Tracking ID Created"
+     );
+     HttpResponse::Ok().json(ShipOrderResponse { tracking_id: tid })

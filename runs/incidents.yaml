@@ -1,0 +1,160 @@
+# The incident catalog and timeline a run's schedule is built from. Flag names are the demo's.
+timeline:
+  lead_seconds: 900
+  baseline_seconds: 1800
+  gap_seconds: 300
+  jitter_seconds: 120
+  max_concurrent: 3
+  horizon_seconds: 22500  # every one of 2,000 seeds fits (22,313 s at most) with I13 and I15 kept apart
+  settle_seconds: 900
+  watchdog_grace_seconds: 120
+incidents:
+  - id: I1
+    services: [payment, checkout]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [deploy], offset_seconds: 0, actions: [{kind: release, component: payment, version: 3.2.0}]}
+      - {anchors: [start], offset_seconds: 180, actions: [{kind: flag, flag: paymentFailure, variant: "50%"}]}
+      - anchors: [fix, end]
+        offset_seconds: 900
+        actions:
+          - {kind: flag, flag: paymentFailure, variant: "off"}
+          - {kind: release, component: payment, version: 3.2.1}
+  - id: I2
+    # Lock contention stalls every product page, so Locust's traffic drops shop-wide.
+    services: [product-catalog, recommendation, checkout, frontend, shipping, payment]
+    recovery_seconds: 600
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: productCatalogLockContention, variant: "on"}]}
+      - anchors: [fix, end]
+        offset_seconds: 720
+        actions:
+          - {kind: flag, flag: productCatalogLockContention, variant: "off"}
+          - {kind: release, component: product-catalog, version: 3.1.1}
+  - id: I3
+    services: [email, checkout, load-generator]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: emailMemoryLeak, variant: "1000x"}]}
+      - {anchors: [end], offset_seconds: 1800, actions: [{kind: flag, flag: emailMemoryLeak, variant: "off"}]}
+  - id: I4
+    services: [product-catalog, checkout]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: productCatalogFailure, variant: "on", target: targeting}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: flag, flag: productCatalogFailure, variant: "off", target: targeting}]}
+  - id: I5
+    services: [payment, checkout]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: paymentUnreachable, variant: "on"}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: flag, flag: paymentUnreachable, variant: "off"}]}
+  - id: I6
+    # Its scripted orders must be placed, so it can't overlap a payment or checkout fault.
+    services: [shipping, quote, payment, checkout, load-generator]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: intlShippingSlowdown, variant: "5sec"}]}
+      - anchors: [intl-ca]
+        offset_seconds: 180
+        actions: [{kind: checkout, label: intl-ca, product: 9SIQT8TOJO, currency: CAD, address: {street_address: 100 Queen St W, zip_code: M5H 2N2, city: Toronto, state: "ON", country: Canada}}]
+      - anchors: [intl-de]
+        offset_seconds: 480
+        actions: [{kind: checkout, label: intl-de, product: 6E92ZMYYFZ, currency: EUR, address: {street_address: Unter den Linden 1, zip_code: "10117", city: Berlin, state: BE, country: Germany}}]
+      - anchors: [intl-jp]
+        offset_seconds: 780
+        actions: [{kind: checkout, label: intl-jp, product: 1YMWWN1N4O, currency: JPY, address: {street_address: 1-1 Chiyoda, zip_code: 100-0001, city: Tokyo, state: Tokyo, country: Japan}}]
+      - {anchors: [end], offset_seconds: 1200, actions: [{kind: flag, flag: intlShippingSlowdown, variant: "off"}]}
+  - id: I7
+    services: [quote]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: release, component: quote, version: 3.1.1, env: {OTEL_LOGS_EXPORTER: none}}]}
+      - {anchors: [end], offset_seconds: 900, actions: [{kind: release, component: quote, version: 3.1.2}]}
+  # Scripted traffic with no fault: an order to look up, expired-card declines spaced more than
+  # one alert window apart, and an order whose trace a question explains. Payment faults would
+  # change the declines, so it shares payment with I1 and I5.
+  - id: S1
+    # Scripted checkouts run in the load generator's container and grow its memory, so
+    # incidents with them share load-generator and can't overlap I3's memory question. They
+    # browse product pages, which call recommendation through the frontend: I13's leaking
+    # recommendation makes a checkout time out (504), so they can't overlap it.
+    services: [payment, load-generator, recommendation, frontend]
+    recovery_seconds: 300
+    steps:
+      - anchors: [start, order]
+        offset_seconds: 0
+        actions: [{kind: checkout, label: order, product: 66VCHSJNUP, currency: EUR, address: {street_address: Unter den Linden 1, zip_code: "10117", city: Berlin, state: BE, country: Germany}}]
+      - {anchors: [expired-1], offset_seconds: 120, actions: [{kind: checkout, label: expired-1, expect: declined, card: {number: "4246-1807-9818-0085", expiration_month: 4, expiration_year: 2025, cvv: 318}}]}
+      - {anchors: [expired-2], offset_seconds: 600, actions: [{kind: checkout, label: expired-2, expect: declined, card: {number: "4507-7022-9681-9486", expiration_month: 11, expiration_year: 2024, cvv: 527}}]}
+      - {anchors: [expired-3], offset_seconds: 1080, actions: [{kind: checkout, label: expired-3, expect: declined, card: {number: "4246-1807-9818-0085", expiration_month: 4, expiration_year: 2025, cvv: 318}}]}
+      - {anchors: [end, traced], offset_seconds: 1380, actions: [{kind: checkout, label: traced, product: L9ECAV7KIM}]}
+  # I8–I15.
+  - id: I8
+    services: [ad]
+    recovery_seconds: 1800
+    steps:
+      - {anchors: [deploy], offset_seconds: 0, actions: [{kind: release, component: ad, version: 3.1.1}]}
+      - {anchors: [start], offset_seconds: 180, actions: [{kind: flag, flag: adFailure, variant: "on"}]}
+      - anchors: [fix, end]
+        offset_seconds: 900
+        actions:
+          - {kind: flag, flag: adFailure, variant: "off"}
+          - {kind: release, component: ad, version: 3.1.2}
+  - id: I9
+    services: [ad]
+    recovery_seconds: 1800
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: adHighCpu, variant: "on"}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: flag, flag: adHighCpu, variant: "off"}]}
+  - id: I10
+    services: [ad]
+    recovery_seconds: 1800
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: adManualGc, variant: "on"}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: flag, flag: adManualGc, variant: "off"}]}
+  - id: I11
+    services: [cart, checkout]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [deploy], offset_seconds: 0, actions: [{kind: release, component: cart, version: 3.1.1}]}
+      - {anchors: [start], offset_seconds: 180, actions: [{kind: flag, flag: cartFailure, variant: "50%"}]}
+      - anchors: [fix, end]
+        offset_seconds: 900
+        actions:
+          - {kind: flag, flag: cartFailure, variant: "off"}
+          - {kind: release, component: cart, version: 3.1.2}
+  - id: I12
+    # Republished order events load Kafka, fraud detection and accounting; checkout publishes them.
+    services: [checkout, kafka, fraud-detection, accounting]
+    recovery_seconds: 600
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: kafkaQueueProblems, variant: "on"}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: flag, flag: kafkaQueueProblems, variant: "off"}]}
+  - id: I13
+    # The cache grows geometrically with misses, so it needs half an hour to show beyond its spans.
+    # email: I3's memory question compares containers' growth, which I13's leak would win.
+    services: [recommendation, email]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [deploy], offset_seconds: 0, actions: [{kind: release, component: recommendation, version: 3.1.1}]}
+      - {anchors: [start], offset_seconds: 300, actions: [{kind: flag, flag: recommendationCacheFailure, variant: "on"}]}
+      - anchors: [fix, end]
+        offset_seconds: 2100
+        actions:
+          - {kind: flag, flag: recommendationCacheFailure, variant: "off"}
+          - {kind: release, component: recommendation, version: 3.1.2}
+  - id: I14
+    # A homepage surge loads every service behind the frontend and the load generator, so it runs alone.
+    services: [frontend, frontend-proxy, load-generator, ad, cart, checkout, recommendation, product-catalog, currency, quote, shipping, payment, email, accounting, kafka, fraud-detection]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: flag, flag: loadGeneratorFloodHomepage, variant: "on"}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: flag, flag: loadGeneratorFloodHomepage, variant: "off"}]}
+  - id: I15
+    # payment: I15's evidence is accounting logging orders; I1 and I5 stop them.
+    services: [accounting, payment]
+    recovery_seconds: 300
+    steps:
+      - {anchors: [start], offset_seconds: 0, actions: [{kind: release, component: accounting, version: 3.1.1, env: {OTEL_TRACES_EXPORTER: none}}]}
+      - {anchors: [end], offset_seconds: 600, actions: [{kind: release, component: accounting, version: 3.1.2}]}

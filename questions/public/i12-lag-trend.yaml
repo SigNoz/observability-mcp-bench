@@ -1,0 +1,77 @@
+id: i12-lag-trend
+text: Between {window.start} and {window.end}, when did the fraud-detection consumer group's Kafka lag
+  first exceed 100 records, how high did it get, and when did it fall back under 10 records for good?
+windows:
+  window:
+    anchor: I12.start
+    start_offset_seconds: -600
+    end_anchor: I12.end
+    end_offset_seconds: 900
+reference_queries:
+- id: lag-by-minute
+  sql: |
+    SELECT formatDateTime(arrayFirst((m, lag) -> lag > 100, minutes, lags), '%FT%TZ', 'UTC') AS rise_at,
+           arrayMax(lags) AS peak_lag,
+           -- Cleared: the first minute after the peak from which the lag stays under 10 records.
+           arrayFirstIndex((lag, i) -> i > indexOf(lags, peak_lag) AND arrayAll(x -> x < 10, arraySlice(lags, i)), lags, arrayEnumerate(lags)) AS cleared_index,
+           formatDateTime(minutes[cleared_index], '%FT%TZ', 'UTC') AS cleared_at
+    FROM (
+      SELECT groupArray(minute) AS minutes, groupArray(lag) AS lags
+      FROM (
+        SELECT toStartOfMinute(TimeUnix) AS minute, max(Value) AS lag
+        FROM otel.metrics_gauge_dedup
+        WHERE MetricName = 'kafka.consumer_group.lag_sum' AND Attributes['group'] = 'fraud-detection' AND TimeUnix >= parseDateTime64BestEffort('{window.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{window.end}', 9)
+        GROUP BY minute
+        ORDER BY minute
+      )
+    )
+    HAVING peak_lag > 100 AND cleared_index > 0
+  answer_keys:
+    peak:
+      column: peak_lag
+      computation: Highest kafka.consumer_group.lag_sum for the fraud-detection group in the window.
+      tolerance:
+        relative: 0.15
+  facts:
+    rise_at:
+      column: rise_at
+      computation: First minute the lag exceeded 100 records.
+    cleared_at:
+      column: cleared_at
+      computation: First minute after the peak from which the lag stayed under 10 records.
+checks:
+- id: rise
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the lag first exceeded 100 records at about {rise_at}, within two minutes.
+- id: peak
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the peak lag in records (messages); it matches a valid answer key within tolerance.
+  numeric: true
+- id: cleared
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the lag fell back under 10 records for good at about {cleared_at}, within two minutes.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - metrics
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - messaging
+  - percentiles
+  incident: I12
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

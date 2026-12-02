@@ -1,0 +1,156 @@
+Reword telemetry strings that name a fault or that models know from the demo's source.
+Applies to opentelemetry-demo dedc0178918e260823323b8d95005a8cb924b007 (3.1.0).
+
+diff --git a/src/ad/src/main/java/oteldemo/AdService.java b/src/ad/src/main/java/oteldemo/AdService.java
+index 67924e4..62a53b6 100644
+--- a/src/ad/src/main/java/oteldemo/AdService.java
++++ b/src/ad/src/main/java/oteldemo/AdService.java
+@@ -240,7 +240,7 @@ public final class AdService {
+         }
+ 
+         if (ffClient.getBooleanValue(AD_MANUAL_GC_FEATURE_FLAG, false, evaluationContext)) {
+-          logger.warn("Feature Flag " + AD_MANUAL_GC_FEATURE_FLAG + " enabled, performing a manual gc now");
++          logger.warn("Heap pressure detected, requesting a full garbage collection");
+           GarbageCollectionTrigger gct = new GarbageCollectionTrigger();
+           gct.doExecute();
+         }
+diff --git a/src/cart/src/Program.cs b/src/cart/src/Program.cs
+index 84f0fb7..9f46ef2 100644
+--- a/src/cart/src/Program.cs
++++ b/src/cart/src/Program.cs
+@@ -59,7 +59,7 @@ builder.Services.AddOpenFeature(openFeatureBuilder =>
+ builder.Services.AddSingleton(x =>
+     new CartService(
+         x.GetRequiredService<ICartStore>(),
+-        new ValkeyCartStore(x.GetRequiredService<ILogger<ValkeyCartStore>>(), "badhost:1234"),
++        new ValkeyCartStore(x.GetRequiredService<ILogger<ValkeyCartStore>>(), "valkey-cart-replica:6379"),
+         x.GetRequiredService<IFeatureClient>()
+ ));
+ 
+diff --git a/src/checkout/main.go b/src/checkout/main.go
+index 90e1959..6199541 100644
+--- a/src/checkout/main.go
++++ b/src/checkout/main.go
+@@ -573,7 +573,7 @@ func (cs *checkout) convertCurrency(ctx context.Context, from *pb.Money, toCurre
+ func (cs *checkout) chargeCard(ctx context.Context, amount *pb.Money, paymentInfo *pb.CreditCardInfo) (string, error) {
+ 	paymentService := cs.paymentSvcClient
+ 	if flags.PaymentUnreachable.Value(ctx, openfeature.EvaluationContext{}) {
+-		badAddress := "badAddress:50051"
++		badAddress := "payment-v1:50051"
+ 		c := mustCreateClient(badAddress)
+ 		paymentService = pb.NewPaymentServiceClient(c)
+ 	}
+@@ -715,7 +715,7 @@ func (cs *checkout) sendToPostProcessor(ctx context.Context, result *pb.OrderRes
+ 
+ 	ffValue := flags.KafkaQueueProblems.Value(ctx, openfeature.EvaluationContext{})
+ 	if ffValue > 0 {
+-		logger.Info("Warning: FeatureFlag 'kafkaQueueProblems' is activated, overloading queue now.")
++		logger.Info("Republishing backlog of order events")
+ 		for range ffValue {
+ 			go func(msg sarama.ProducerMessage) {
+ 				cs.KafkaProducerClient.Input() <- &msg
+diff --git a/src/payment/charge.js b/src/payment/charge.js
+index 9bee638..247b51f 100644
+--- a/src/payment/charge.js
++++ b/src/payment/charge.js
+@@ -45,7 +45,7 @@ module.exports.charge = async request => {
+       if (Math.random() < numberVariant) {
+         span.setAttributes({'demo.user_context.loyalty_level': 'gold' });
+ 
+-        throw new Error('Payment request failed. Invalid token. demo.user_context.loyalty_level=gold');
++        throw new Error('Payment request failed: card issuer declined the authorization (code 05)');
+       }
+     }
+ 
+diff --git a/src/product-catalog/main.go b/src/product-catalog/main.go
+index f3bc057..a1db703 100644
+--- a/src/product-catalog/main.go
++++ b/src/product-catalog/main.go
+@@ -394,7 +394,7 @@ func (p *productCatalog) GetProduct(ctx context.Context, req *pb.GetProductReque
+ 
+ 	// GetProduct will fail on a specific product when feature flag is enabled
+ 	if p.checkProductFailure(ctx, req.Id) {
+-		msg := "Error: Product Catalog Fail Feature Flag Enabled"
++		msg := "failed to decode product record: unexpected end of JSON input"
+ 		span.SetStatus(otelcodes.Error, msg)
+ 		span.AddEvent(msg)
+ 		return nil, status.Error(codes.Internal, msg)
+@@ -467,17 +467,17 @@ func triggerLockContentionLoop(ctx context.Context) {
+ func triggerLockContention(ctx context.Context) {
+ 	tx, err := db.BeginTx(ctx, nil)
+ 	if err != nil {
+-		logger.Error("failed to begin lock contention transaction", slog.Any("error", err))
++		logger.Error("catalog maintenance: failed to begin reindex transaction", slog.Any("error", err))
+ 		return
+ 	}
+ 	defer tx.Rollback()
+ 
+ 	if _, err := tx.ExecContext(ctx, "LOCK TABLE catalog.products IN ACCESS EXCLUSIVE MODE"); err != nil {
+-		logger.Error("failed to acquire lock for lock contention scenario", slog.Any("error", err))
++		logger.Error("catalog maintenance: failed to lock catalog.products for reindex", slog.Any("error", err))
+ 		return
+ 	}
+ 
+-	logger.Info("lock contention scenario active: holding ACCESS EXCLUSIVE lock on catalog.products")
++	logger.Info("catalog maintenance: reindexing catalog.products")
+ 	select {
+ 	case <-ctx.Done():
+ 	case <-time.After(30 * time.Second):
+diff --git a/src/recommendation/recommendation_server.py b/src/recommendation/recommendation_server.py
+index 98594e7..a6f29b1 100644
+--- a/src/recommendation/recommendation_server.py
++++ b/src/recommendation/recommendation_server.py
+@@ -76,7 +76,7 @@ def get_product_list(request_product_ids):
+ 
+         # Feature flag scenario - Cache Leak
+         if check_feature_flag("recommendationCacheFailure"):
+-            span.set_attribute("demo.feature_flag.recommendation_cache", True)
++            span.set_attribute("demo.recommendation.cache.enabled", True)
+             if random.random() < 0.5 or first_run:
+                 first_run = False
+                 span.set_attribute("demo.recommendation.cache_hit", False)
+@@ -91,7 +91,7 @@ def get_product_list(request_product_ids):
+                 logger.info("get_product_list: cache hit")
+                 product_ids = cached_ids
+         else:
+-            span.set_attribute("demo.feature_flag.recommendation_cache", False)
++            span.set_attribute("demo.recommendation.cache.enabled", False)
+             cat_response = product_catalog_stub.ListProducts(demo_pb2.Empty())
+             product_ids = [x.id for x in cat_response.products]
+ 
+diff --git a/src/shipping/src/shipping_service.rs b/src/shipping/src/shipping_service.rs
+index 1738cca..ef95415 100644
+--- a/src/shipping/src/shipping_service.rs
++++ b/src/shipping/src/shipping_service.rs
+@@ -66,17 +66,9 @@ pub async fn ship_order(
+         flag_provider
+             .resolve_int_value("intlShippingSlowdown", &EvaluationContext::default())
+             .await
+-            .map(|res| {
+-                info!(
+-                    name: "shipping.feature_flag.evaluated",
+-                    feature_flag_key = "intlShippingSlowdown",
+-                    feature_flag_provider_name = "flagd",
+-                    feature_flag_variant = res.variant.as_deref().unwrap_or("unknown"),
+-                );
+-                res.value
+-            })
++            .map(|res| res.value)
+             .unwrap_or_else(|e| {
+-                warn!(name: "shipping.feature_flag.evaluation_failed", error = ?e);
++                warn!(name: "shipping.config.lookup_failed", error = ?e);
+                 0
+             })
+     } else {
+@@ -85,9 +77,9 @@ pub async fn ship_order(
+ 
+     if slowdown_secs > 0 {
+         info!(
+-            name: "shipping.international.slowdown",
++            name: "shipping.customs.preclearance",
+             delay_secs = slowdown_secs,
+-            "Delaying international shipment due to intlShippingSlowdown feature flag"
++            "Waiting on customs pre-clearance for international shipment"
+         );
+         actix_web::rt::time::sleep(std::time::Duration::from_secs(slowdown_secs as u64)).await;
+     }

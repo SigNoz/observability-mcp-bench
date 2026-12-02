@@ -1,0 +1,93 @@
+id: s1-order-shipping
+text: What shipping cost and tracking ID did order {order_id} get?
+windows:
+  at:
+    anchor: S1.order
+    start_offset_seconds: 0
+    end_offset_seconds: 300
+values:
+  order_id: S1.order.order_id
+reference_queries:
+- id: placeorder-span
+  sql: |
+    SELECT toFloat64OrNull(SpanAttributes['demo.shipping.amount']) AS shipping_cost,
+           SpanAttributes['demo.shipping.tracking.id'] AS tracking_id,
+           SpanAttributes['demo.user_context.selected_currency'] AS currency
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND SpanAttributes['demo.order.id'] = '{order_id}' AND Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+    LIMIT 1
+  answer_keys:
+    cost:
+      column: shipping_cost
+      computation: demo.shipping.amount on the order's PlaceOrder span, in the order's currency.
+      tolerance:
+        absolute: 0.01
+  facts:
+    tracking_id:
+      column: tracking_id
+      computation: demo.shipping.tracking.id on the span.
+    currency:
+      column: currency
+      computation: The order's currency.
+- id: order-placed-log
+  sql: |
+    SELECT toFloat64OrNull(o.LogAttributes['demo.shipping.amount']) AS shipping_cost,
+           o.LogAttributes['demo.shipping.tracking.id'] AS tracking_id,
+           r.LogAttributes['user_currency'] AS currency
+    FROM otel.logs_dedup AS o
+    INNER JOIN otel.logs_dedup AS r ON o.TraceId = r.TraceId
+    WHERE o.ServiceName = 'checkout' AND o.Body = 'order placed'
+      AND o.LogAttributes['demo.order.id'] = '{order_id}' AND o.Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND o.Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+      AND r.ServiceName = 'checkout' AND r.Body = '[PlaceOrder]' AND r.Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND r.Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+    LIMIT 1
+  answer_keys:
+    cost:
+      column: shipping_cost
+      computation: demo.shipping.amount on checkout's 'order placed' log.
+      tolerance:
+        absolute: 0.01
+  facts:
+    tracking_id:
+      column: tracking_id
+      computation: demo.shipping.tracking.id on the log.
+    currency:
+      column: currency
+      computation: user_currency on checkout's '[PlaceOrder]' log in the same trace.
+checks:
+- id: cost
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the order's shipping cost (not the order total), in the order's own currency; it matches
+    a valid answer key within tolerance.
+  numeric: true
+- id: tracking
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Gives {tracking_id}, complete, as the shipping tracking ID; an order or trace ID is not it.
+- id: currency
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the cost in {currency} (code, name or an unambiguous symbol), without assuming USD or converting.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - identifier-search
+  - attribute-lookup
+  incident: S1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

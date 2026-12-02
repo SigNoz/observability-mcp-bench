@@ -1,0 +1,67 @@
+id: i13-cache-hits
+text: Between {incident.start} and {incident.end}, what share of recommendation's requests hit its product
+  cache?
+windows:
+  incident:
+    anchor: I13.start
+    start_offset_seconds: 0
+    end_anchor: I13.end
+    end_offset_seconds: 0
+reference_queries:
+- id: span-attribute
+  sql: |
+    SELECT countIf(SpanAttributes['demo.recommendation.cache_hit'] = 'true') AS hits,
+           countIf(SpanAttributes['demo.recommendation.cache_hit'] = 'false') AS misses,
+           round(100 * hits / (hits + misses), 1) AS hit_percent
+    FROM otel.traces_dedup WHERE ServiceName = 'recommendation' AND SpanName = 'get_product_list' AND mapContains(SpanAttributes, 'demo.recommendation.cache_hit') AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING hits + misses > 0
+  answer_keys:
+    share:
+      column: hit_percent
+      computation: Share of get_product_list spans with demo.recommendation.cache_hit true, in percent.
+      tolerance:
+        absolute: 2
+- id: cache-logs
+  sql: |
+    -- Recommendation exports each log line twice, so requests are counted by their span. The
+    -- share is the same either way, which is why the question asks for it and not for counts.
+    SELECT uniqExactIf((TraceId, SpanId), Body = 'get_product_list: cache hit') AS hits,
+           uniqExactIf((TraceId, SpanId), Body = 'get_product_list: cache miss') AS misses,
+           round(100 * hits / (hits + misses), 1) AS hit_percent
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'recommendation' AND Body LIKE 'get_product_list: cache %' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING hits + misses > 0
+  answer_keys:
+    share:
+      column: hit_percent
+      computation: 'Share of requests (distinct spans) whose cache log is ''get_product_list: cache hit'',
+        in percent.'
+      tolerance:
+        absolute: 2
+checks:
+- id: share
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the share of recommendation's requests that hit the cache in the window, as a percentage
+    (convert a fraction); it matches a valid answer key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - content-search
+  - counting
+  - ratios
+  incident: I13
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,61 @@
+# Vendor-neutral alert rules created in every vendor before warm-up, so each vendor's alert
+# history covers the incidents. Each adapter translates them into that vendor's rules, deletes
+# them at teardown and confirms they're gone. Questions name these rules; answer keys evaluate
+# each condition over our ClickHouse copy, and the readiness gate checks each vendor's history
+# against it. A rule reads server spans (`service`) or a gauge (`metric`); a vendor that takes
+# no metrics, which is Sentry, gets only the span rules.
+evaluation:
+  every_seconds: 60
+  window_seconds: 300
+  no_data: ok
+  # No notifications: the questions read rule state and history, not delivered messages.
+  notifications: none
+rules:
+  # Error rules count failed spans rather than a ratio: at the demo's volume a single declined
+  # card is 5-20% of checkout's server spans in a window. The driver spaces its declines at
+  # least one window apart, so they never reach the threshold on their own.
+  - id: checkout-error-rate
+    name: Checkout error rate high
+    service: checkout
+    span_kind: server
+    measure: error_count # spans with status ERROR in the window
+    above: 2
+    expected_to_fire: [I1, I5]
+  - id: product-catalog-latency
+    name: Product catalog latency high
+    service: product-catalog
+    span_kind: server
+    measure: p95_duration_ms
+    # Normal one-minute p95s ran 5-173 ms locally, warm-up and release bursts included, so a
+    # multiple of the baseline fired without a fault. Lock contention holds reads for ~25 s.
+    above: 1000
+    expected_to_fire: [I2]
+  - id: cart-error-rate
+    name: Cart error rate high
+    service: cart
+    span_kind: server
+    measure: error_count
+    above: 2
+    # I11's EmptyCart failures fire it.
+    expected_to_fire: [I11]
+  # The backlog alerts a team running this shop would have, one for each consumer of the orders
+  # topic. Fraud detection's lag stays under 10 records in normal traffic and I12 takes it
+  # into the thousands, so 1,000 separates the two with room on both sides.
+  - id: fraud-detection-backlog
+    name: Fraud detection backlog high
+    metric: kafka.consumer_group.lag_sum
+    attributes:
+      group: fraud-detection
+    measure: max_value # highest sample in the window
+    above: 1000
+    expected_to_fire: [I12]
+  # Accounting skips I12's duplicate events nearly as fast as they arrive, so its lag stays
+  # well under the threshold: a rule with no history, as most rules are.
+  - id: accounting-backlog
+    name: Accounting backlog high
+    metric: kafka.consumer_group.lag_sum
+    attributes:
+      group: accounting
+    measure: max_value
+    above: 1000
+    expected_to_fire: []

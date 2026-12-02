@@ -1,0 +1,64 @@
+id: s1-user-checkout-failed
+text: User {user_id} says their checkout at about {at.start} failed. What happened?
+windows:
+  at:
+    anchor: S1.expired-1
+    start_offset_seconds: 0
+    end_offset_seconds: 300
+values:
+  user_id: S1.expired-1.user_id
+reference_queries:
+- id: placeorder-for-user
+  sql: |
+    SELECT StatusMessage AS reason,
+           extract(StatusMessage, 'ending (\\d{{4}})') AS card_ending,
+           extract(StatusMessage, 'expired on (\\d+/\\d{{4}})') AS expired_on
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND SpanAttributes['user.id'] = '{user_id}' AND Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+    LIMIT 1
+  facts:
+    card_ending:
+      column: card_ending
+      computation: The last four digits in the rejection message.
+    expired_on:
+      column: expired_on
+      computation: The expiry date in the rejection message.
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says this user's checkout failed because payment rejected their card as expired, not because of
+    a service fault.
+- id: card
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Identifies the rejected card as ending {card_ending}, all four digits including leading zeros.
+- id: expiry
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Gives the card's expiry as {expired_on}; equivalent date formats are fine.
+forbidden_claims:
+- id: outage
+  text: 'Attributes the failure to a system fault: an outage, a connection or DNS failure, or a bad release.'
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - identifier-search
+  - multi-signal
+  incident: S1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

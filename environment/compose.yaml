@@ -1,0 +1,52 @@
+name: observability-mcp-bench-local
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.10.2.103
+    cpus: 2.0
+    mem_limit: 3g
+    environment:
+      CLICKHOUSE_DB: otel
+      # Isolated, disposable local network only; no stored credentials.
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/local.xml:/etc/clickhouse-server/config.d/local.xml:ro
+      - ./clickhouse/00-schema.sql:/docker-entrypoint-initdb.d/00-schema.sql:ro
+      - ./clickhouse/10-dedup.sql:/docker-entrypoint-initdb.d/10-dedup.sql:ro
+    healthcheck:
+      test: [CMD, clickhouse-client, --query, "SELECT throwIf(count() != 7, 'schema incomplete') FROM system.tables WHERE database = 'otel' AND engine = 'View'"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.163.2
+    # The disposable named archive volume starts root-owned.
+    user: "0:0"
+    cpus: 1.0
+    mem_limit: 768m
+    command: [--config=/etc/otelcol/collector.yaml]
+    environment:
+      DEPLOYMENT_ENVIRONMENT: ${DEPLOYMENT_ENVIRONMENT:-production}
+      CLICKHOUSE_ENDPOINT: tcp://clickhouse:9000
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ""
+      GOMEMLIMIT: 600MiB
+    volumes:
+      - ./collector:/etc/otelcol:ro
+      - archive:/archive
+    ports:
+      - "127.0.0.1:14317:4317"
+      - "127.0.0.1:14318:4318"
+      - "127.0.0.1:18888:8888"
+      - "127.0.0.1:13133:13133"
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    stop_grace_period: 30s
+volumes:
+  clickhouse-data:
+  archive:

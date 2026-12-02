@@ -1,0 +1,60 @@
+id: i10-gc-passes
+text: How many 'Full garbage collections took' records did the ad service log between {incident.start}
+  and {incident.end}, and what total time do they report?
+windows:
+  incident:
+    anchor: I10.start
+    start_offset_seconds: 0
+    end_anchor: I10.end
+    end_offset_seconds: 0
+reference_queries:
+- id: gc-logs
+  sql: |
+    SELECT count() AS passes, sum(toUInt64OrZero(extract(Body, 'took: ([0-9]+) ms'))) AS total_ms
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'ad' AND Body LIKE 'Full garbage collections took:%' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING passes > 0
+  answer_keys:
+    passes:
+      column: passes
+      computation: 'ad''s ''Full garbage collections took: N ms'' log records in the window.'
+      tolerance:
+        absolute: 1
+    total:
+      column: total_ms
+      computation: The sum of N over those records, in ms.
+      tolerance:
+        relative: 0.05
+checks:
+- id: passes
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'States how many ''Full garbage collections took: N ms'' records ad logged in the window; it matches
+    a valid answer key within tolerance.'
+  numeric: true
+- id: total
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the total of the times those records report, in milliseconds (convert seconds); it matches
+    a valid answer key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - logs
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - content-search
+  - counting
+  incident: I10
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

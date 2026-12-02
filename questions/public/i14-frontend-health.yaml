@@ -1,0 +1,179 @@
+id: i14-frontend-health
+text: Compare the frontend's request rate and p95 latency between {incident.start} and {incident.end}
+  with the half hour before, between {before.start} and {before.end}.
+windows:
+  incident:
+    anchor: I14.start
+    start_offset_seconds: 0
+    end_anchor: I14.end
+    end_offset_seconds: 0
+  before:
+    anchor: I14.start
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: http-server-spans
+  sql: |
+    SELECT round(countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) / dateDiff('second', parseDateTime64BestEffort('{incident.start}', 9), parseDateTime64BestEffort('{incident.end}', 9)), 2) AS rate,
+           round(countIf(Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) / 1800, 2) AS rate_before,
+           round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) / 1e6, 1) AS p95_ms,
+           round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) / 1e6, 1) AS p95_before_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method')
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    -- An empty window's quantile is 0, so both windows need spans.
+    HAVING countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) > 0
+  answer_keys:
+    rate:
+      column: rate
+      computation: frontend's HTTP server spans per second in the window.
+      tolerance:
+        relative: 0.1
+    rate_before:
+      column: rate_before
+      computation: frontend's HTTP server spans per second in the half hour before.
+      tolerance:
+        relative: 0.1
+    p95:
+      column: p95_ms
+      computation: Exact p95 duration of frontend's HTTP server spans in the window, in ms.
+      tolerance:
+        relative: 0.15
+    p95_before:
+      column: p95_before_ms
+      computation: Exact p95 duration of frontend's HTTP server spans in the half hour before, in ms.
+      tolerance:
+        relative: 0.15
+- id: request-duration-histogram
+  sql: |
+    -- The frontend's own http.server.request.duration histogram, as PromQL reads it:
+    -- sum(rate(..._count[w])) for the rate and histogram_quantile(0.95, sum by (le)
+    -- (increase(..._bucket[w]))) for p95. Its 5 ms buckets can't resolve the spans' exact p95, so
+    -- it is a key of its own. A p95 in the open top bucket keys the spans' exact value, so the
+    -- top edge is never accepted.
+    WITH
+      parseDateTime64BestEffort('{incident.start}', 9) AS i0,
+      parseDateTime64BestEffort('{incident.end}', 9) AS i1,
+      parseDateTime64BestEffort('{before.start}', 9) AS b0,
+      parseDateTime64BestEffort('{before.end}', 9) AS b1
+    SELECT
+      round(sumIf(total, window = 'incident') / dateDiff('second', i0, i1), 2) AS rate,
+      round(sumIf(total, window = 'before') / dateDiff('second', b0, b1), 2) AS rate_before,
+      sumForEachIf(buckets, window = 'incident') AS counts,
+      sumForEachIf(buckets, window = 'before') AS counts_before,
+      any(bounds) AS b,
+      round(1000 * (
+        (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts), arrayCumSum(counts)) AS idx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) :
+        (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))
+          * (0.95 * arraySum(counts) - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms,
+      round(1000 * (
+        (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts_before), arrayCumSum(counts_before)) AS jdx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) :
+        (jdx = 1 ? 0 : b[jdx - 1]) + (b[jdx] - (jdx = 1 ? 0 : b[jdx - 1]))
+          * (0.95 * arraySum(counts_before) - (jdx = 1 ? 0 : arrayCumSum(counts_before)[jdx - 1])) / counts_before[jdx]), 1) AS p95_before_ms
+    FROM (
+      -- Prometheus increase() per counter: samples in (start, end], each step's rise with a reset
+      -- counted from zero, extrapolated to the window's edges (by the gap if under 1.1 average
+      -- intervals, else half an interval, and never back past zero).
+      SELECT window, bounds,
+             length(s) AS n, s[1].1 AS t_first, s[n].1 AS t_last, t_last - t_first AS sampled,
+             sampled / (n - 1) AS avg,
+             (window = 'incident' ? toUnixTimestamp64Nano(i0) : toUnixTimestamp64Nano(b0)) / 1e9 AS w0,
+             (window = 'incident' ? toUnixTimestamp64Nano(i1) : toUnixTimestamp64Nano(b1)) / 1e9 AS w1,
+             if(t_first - w0 < 1.1 * avg, t_first - w0, avg / 2) AS to_start,
+             if(w1 - t_last < 1.1 * avg, w1 - t_last, avg / 2) AS to_end,
+             arrayMap(j -> arraySum(arrayMap(k -> if(s[k].2[j] >= s[k - 1].2[j], s[k].2[j] - s[k - 1].2[j], s[k].2[j]), range(2, n + 1))),
+               range(1, length(s[1].2) + 1)) AS raws,
+             arrayMap((raw, first) -> raw = 0 ? 0 : raw * (sampled + least(to_start, sampled * first / raw) + to_end) / sampled,
+               raws, s[1].2) AS buckets,
+             arrayMap(k -> arraySum(s[k].2), range(1, n + 1)) AS c,
+             arraySum(arrayMap(k -> if(c[k] >= c[k - 1], c[k] - c[k - 1], c[k]), range(2, n + 1))) AS raw_total,
+             raw_total = 0 ? 0 : raw_total * (sampled + least(to_start, sampled * c[1] / raw_total) + to_end) / sampled AS total
+      FROM (
+        -- A Prometheus series is its labels, so a restart's new StartTimeUnix is a reset within it.
+        SELECT window, any(ExplicitBounds) AS bounds,
+               arraySort(x -> x.1, groupArray((toUnixTimestamp64Nano(TimeUnix) / 1e9, arrayMap(v -> toFloat64(v), BucketCounts)))) AS s
+        FROM (
+          SELECT *, multiIf(TimeUnix > i0 AND TimeUnix <= i1, 'incident', TimeUnix > b0 AND TimeUnix <= b1, 'before', '') AS window
+          FROM otel.metrics_histogram_dedup
+          WHERE ServiceName = 'frontend' AND MetricName = 'http.server.request.duration'
+            AND TimeUnix > b0 AND TimeUnix <= i1
+        )
+        WHERE window != ''
+        GROUP BY window, ResourceAttributes, Attributes
+        HAVING length(s) >= 2
+      )
+    )
+    HAVING arraySum(counts) > 0 AND arraySum(counts_before) > 0
+  answer_keys:
+    rate:
+      column: rate
+      computation: frontend's requests per second in the window, from its request-duration histogram
+        as PromQL rate() reads it.
+      tolerance:
+        relative: 0.1
+    rate_before:
+      column: rate_before
+      computation: frontend's requests per second in the half hour before, from the same histogram.
+      tolerance:
+        relative: 0.1
+    p95:
+      column: p95_ms
+      computation: The histogram's p95 in the window, interpolated within its bucket as
+        histogram_quantile does, in ms.
+      tolerance:
+        relative: 0.15
+    p95_before:
+      column: p95_before_ms
+      computation: The histogram's p95 in the half hour before, interpolated the same way, in ms.
+      tolerance:
+        relative: 0.15
+checks:
+- id: rate
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the frontend's request rate in the window, in requests per second (convert a per-minute
+    figure); it matches a valid answer key within tolerance.
+  numeric: true
+- id: rate_before
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States its request rate in the half hour before, in requests per second; it matches a valid answer
+    key within tolerance.
+  numeric: true
+- id: p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States its p95 latency in the window, in milliseconds (convert seconds); it matches a valid answer
+    key within tolerance.
+  numeric: true
+- id: p95_before
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States its p95 latency in the half hour before, in milliseconds; it matches a valid answer key
+    within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - red-metrics
+  - percentiles
+  - segment-comparison
+  incident: I14
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,602 @@
+{
+  "id": "aea52987-6ce7-4834-b6a2-98c4ff57722c",
+  "run_id": "datadog-2026-11-22-haiku",
+  "question_id": "i12-queue-wait",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "i12-queue-wait",
+    "text": "Fraud detection fell behind on order events between 2026-11-22T00:44:20Z and 2026-11-22T00:54:20Z. In that window, what were the median and p95 times that order events waited in the Kafka queue before fraud detection processed them? Give the same two figures for the hour before, 2026-11-21T23:44:20Z to 2026-11-22T00:44:20Z.",
+    "windows": {
+      "backlog": {
+        "start": "2026-11-22T00:44:20Z",
+        "end": "2026-11-22T00:54:20Z"
+      },
+      "before": {
+        "start": "2026-11-21T23:44:20Z",
+        "end": "2026-11-22T00:44:20Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "orders-process-spans": "-- The wait is kafka.record.queue_time_ms (int, ms) on fraud-detection's 'orders process' consumer spans,\n-- windowed by the span's own time. Each key holds both rank conventions: interpolated, then nearest-rank.\nSELECT [quantileExactInclusiveIf(0.5)(q, in_backlog), quantileExactIf(0.5)(q, in_backlog)] AS backlog_p50,\n       [quantileExactInclusiveIf(0.95)(q, in_backlog), quantileExactIf(0.95)(q, in_backlog)] AS backlog_p95,\n       [quantileExactInclusiveIf(0.5)(q, in_before), quantileExactIf(0.5)(q, in_before)] AS before_p50,\n       [quantileExactInclusiveIf(0.95)(q, in_before), quantileExactIf(0.95)(q, in_before)] AS before_p95,\n       countIf(in_backlog) AS backlog_records, countIf(in_before) AS before_records\nFROM (\n  SELECT toInt64OrNull(SpanAttributes['kafka.record.queue_time_ms']) AS q,\n         Timestamp >= parseDateTime64BestEffort('2026-11-22T00:44:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:54:20Z', 9) AS in_backlog,\n         Timestamp >= parseDateTime64BestEffort('2026-11-21T23:44:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:44:20Z', 9) AS in_before\n  FROM otel.traces_dedup\n  WHERE ServiceName = 'fraud-detection' AND SpanName = 'orders process' AND mapContains(SpanAttributes, 'kafka.record.queue_time_ms')\n    AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:44:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T00:54:20Z', 9)\n)\n-- Each window needs 100 records, so a p95 has five or more values above it. An ordinary hour\n-- holds 150 to 250 and the backlog window about 600.\nHAVING backlog_records >= 100 AND before_records >= 100"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "4654a6d69d18e77ceaedfd75f09f8b136a795003fb4d5e1ac07bc38f9ed3b82e",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-o3icorbz/workspace",
+    "session_id": "aea52987-6ce7-4834-b6a2-98c4ff57722c",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "c113b521-b8c3-47e9-a266-96c9b389e156",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-o3icorbz/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-o3icorbz/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/45111.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-o3icorbz/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-o3icorbz/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "aea52987-6ce7-4834-b6a2-98c4ff57722c",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-o3icorbz/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01Cnh5atxgGP7RnfhKCEqKfT",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills,mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        }
+      ],
+      "result_size_bytes": 286,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:24:56.612000Z",
+      "ended_at": "2026-11-22T04:24:56.631000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Q2GuzSQstw3XH4RcRK8mg5",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "kafka queue latency events",
+        "include_header": true,
+        "telemetry": {
+          "intent": "Find Datadog skill guides for analysing Kafka queue wait times for order events before fraud detection processing"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- **datadog/formulas-and-functions**: Load this skill when writing, debugging, or explaining a Datadog Formulas and Functions (F&F) metric query — arithmetic, boolean and comparison masks, if_else conditionals, rollups, time shifts, and evaluation edge cases such as NaN handling, interpolation, group alignment, and the diff()/derivative() rate-of-change split. (related: datadog/metrics, datadog/dashboards, datadog/notebooks)\n- **datadog/eudm-debug-host-performance**: Diagnoses why a user's own laptop, desktop, or end-user device feels slow, sluggish, laggy, or performing poorly during normal use. Use only for performance symptoms on end-user devices. Do NOT use for disk-full/storage-cleanup questions, file/folder space analysis, Kubernetes nodes, shared infrastructure, or backend incidents. (related: datadog/metrics, datadog/reference-tables)\n- **datadog/dbm-optimizations**: Load this skill when a user asks what query optimizations Datadog recommends for their database, wants to browse or triage existing DBM query optimizations (rewrites, missing indexes) across an instance/database/table, or asks which recommendations have been benchmark-validated. Use it to pick between listing existing optimizations and generating a fresh one.\n- **datadog/dbm-clickhouse/investigate**: Investigate ClickHouse, ClickHouse Cloud, and Altinity performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, parts and merge pressure, stuck mutations, memory limits, replication or Keeper lag, distributed-table fan-out, async-insert backpressure, restarts, or query errors. (related: datadog/dbm-clickhouse, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/security**: Router skill for Datadog Security — explains the difference between findings, signals, threat indicators (IoCs), and raw Workload Protection agent events (runtime security / CWS / CSM Threats), lists available MCP tools and specialized skills for each, and describes required tool ordering. Load this when the user asks a general security question and you need to decide which tools or skills to use. (related: datadog/analyze_security_signals, datadog/querying-patterns)\n- **datadog/agent-console-metrics**: Answer questions about AI coding-agent spend, cost per unit of work, and work categories (Claude Code, Codex, Cursor, GitHub Copilot, ChatGPT, Trajectory) by querying the same Datadog metrics that Agent Console uses for cost. Use when asked about AI spend, spend by user/team/model/provider/repo, cost per PR or task, task quality, or what people use agents for (tasks, work categories) and what that work costs. (related: datadog/metrics, datadog/formulas-and-functions)\n- **datadog/bulk-dpa-generator**: Use this skill whenever the user asks to generate, create, or optimize a DatadogPodAutoscaler (DPA) YAML manifest for Kubernetes workloads. Discovers clusters and workloads via MCP K8s tools, detects existing HPA/WPA/VPA autoscalers and converts them to DPA, offers optimization presets (cost / balance / performance), and can open a Pull Request with the generated manifest. Supports Deployments, StatefulSets, and Argo Rollouts.\n- **datadog/change-tracking**: Finds triggering changes behind incidents and symptoms — deployments, feature flags, config/DB/K8s changes, scaling events, crashloops, and traffic-shape changes. Also does natural-language semantic search over feature flag changes (deployments in preview), so a described symptom is enough to search with. Use for root-cause questions like \"what changed?\", \"what caused this?\", \"why did this start now?\", or any time-bounded investigation where a recent change may be responsible. (related: datadog/incidents-and-alerting, datadog/services-and-infrastructure, datadog/investigation-workflows)\n- **datadog/dbm-sqlserver**: Load this skill when investigating SQL Server / MSSQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing SQL-Server-specific issues (query latency, blocking chains, parameter sniffing, memory grants, tempdb pressure, deadlocks, plan-cache instability, Always On AG, recompilation storms, WRITELOG/log flush waits). Use as a metric catalog and investigation playbook for SQL Server workloads observed in Datadog DBM. Trigger keywords: sqlserver, mssql, tempdb, always on, availability group, blocking chain, parameter sniffing, RESOURCE_SEMAPHORE, PAGEIOLATCH, CXPACKET, WRITELOG, SOS_SCHEDULER_YIELD, memory grant, deadlock graph. (related: datadog/dbm-sqlserver/investigate, datadog/dbm-optimizations)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md\n- **datadog/observability-graph**: Use ONLY for \"list direct graph neighbors of a specific named Datadog object\" questions where the user (a) names a specific entity by ID or name AND (b) asks which other entities are linked to it — e.g. \"which monitors alert on service web-store\", \"which SLO is backed by monitor 13203488\". DO NOT load for ANY of these — they each have dedicated skills; any RCA or root-cause work, latency / performance / error-rate / perf-spike investigation, \"why is X slow / failing / erroring\", incident triage, dashboard content review, metric value or trend analysis, trace or span search, log search, deployment or change investigation, or generic \"what entities exist\" / discovery / search questions. (related: datadog/services-and-infrastructure, datadog/dashboards, datadog/notebooks, datadog/incidents-and-alerting)\n- **datadog/dbm-oracle**: Load this skill when investigating Oracle Database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing Oracle-specific issues (per-SQL_ID latency, plan instability / parameter sniffing, blocking chains, wait classes, PDB/CDB scoping, tablespace and ASM pressure, Data Guard apply/transport lag, RAC global cache contention, library / shared pool pressure). Use as a metric catalog and investigation playbook for Oracle workloads observed in Datadog DBM. Trigger keywords: oracle, oracle database, sql_id, plan_hash_value, query_signature, force_matching_signature, pdb, cdb, multitenant, asm, dataguard, standby, apply lag, transport lag, rac, global cache, gc cr block, ash, v$session, v$sysmetric, library cache, shared pool, hard parse, redo, tablespace, resource manager, exadata, cell offload.\n  Resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md\n- **datadog/dbm-mysql**: Load this skill when investigating MySQL / MariaDB / Percona / Aurora MySQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MySQL-specific issues (per-digest / per-query_signature latency, InnoDB buffer pool pressure, slow queries, full-table scans, row lock waits, deadlocks, replication lag, Group Replication / Galera cluster health, performance_schema enablement gaps, MDL blocking, binlog space, query cache, thread pool saturation). Use as a metric catalog and investigation playbook for MySQL workloads observed in Datadog DBM. Trigger keywords: mysql, mariadb, percona, aurora mysql, innodb, buffer pool, performance_schema, events_statements, events_waits, processlist, digest, query_signature, replication, seconds_behind_source, seconds_behind_master, replica_running, group replication, galera, wsrep, deadlock, row_lock_waits, slow query, full table scan, no_index_used, binlog, query cache, qcache, threads_running, threads_connected, mdl, metadata lock.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-mongodb**: Load this skill when investigating MongoDB / Atlas / Amazon DocumentDB / Alibaba ApsaraDB-for-MongoDB database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MongoDB-specific issues (per-query_signature latency, WiredTiger cache pressure, concurrent-transaction ticket exhaustion, collection scans, oplog window, replica-set lag, sharded-cluster chunk distribution, jumbo chunks, orphaned documents, connection saturation, mongos connection pool, profiler / slow-query logs, currentOp samples, query-shape hashes). Use as a metric catalog and investigation playbook for MongoDB workloads observed in Datadog DBM. Trigger keywords: mongodb, mongo, atlas, documentdb, apsaradb, wiredtiger, ticket exhaustion, concurrenttransactions, oplog, oplog window, replset, replica set, sharded cluster, mongos, shardsvr, configsvr, jumbo chunk, orphaned docs, sharded_data_distribution, currentOp, $currentOp, $queryStats, queryHash, planCacheKey, planCacheShapeHash, query_shape_hash, COLLSCAN, IXSCAN, plan summary, query framework, classic, sbe, optime_lag, replicationlag, opcounters, oplatencies, query_signature, mongodb.queries, mongodb.activity, mongodb.collection, mongodb.replset, mongodb.locks, mongodb.wiredtiger, mongodb.globallock, mongodb.connections, mongodb.connection_pool, profiling level, slow query log, fsstorage, hosting_type, sharding_cluster_role, waiting_for_lock, waiting_for_flow_control, flow control, txn_number, transaction time_open_micros.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-clickhouse**: Load this skill when investigating ClickHouse (self-hosted, ClickHouse Cloud, Altinity) database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing ClickHouse-specific issues (per-`query_signature` query stats from `system.query_log`, in-flight ops from `system.processes`, parts / merge / mutation health on MergeTree tables, replication queue drift, ZooKeeper / ClickHouse Keeper coordination latency, distributed-table fan-out, async-insert quorum, mark / uncompressed cache pressure, EXPLAIN PLAN events). Use as a metric catalog and investigation playbook for ClickHouse workloads observed in Datadog DBM. Trigger keywords: clickhouse, ch, mergetree, replicatedmergetree, replacingmergetree, summingmergetree, aggregatingmergetree, distributed table, materialized view, projection, mutation, alter, optimize, async insert, asynchronous_insert, insert quorum, exception_code, ExceptionBeforeStart, ExceptionWhileProcessing, system.query_log, system.processes, system.metrics, system.events, system.asynchronous_metrics, system.replicas, system.replication_queue, system.parts, system.merges, system.mutations, system.detached_parts, query_signature, query_hash, normalized_query_hash, query_kind, query_id, initial_query_id, read_rows, read_bytes, written_rows, written_bytes, result_rows, result_bytes, memory_usage, peak_memory_usage, total_rows_approx, clickhouse cloud, single_endpoint_mode, altinity, zookeeper, keeper, clickhouse-keeper, raft, mark cache, uncompressed cache, dictionary cache, filesystem cache, background_pool, merges_mutations, jumbo parts, detached parts, replication queue stuck, replication lag, parts_to_throw_insert, too many parts, partition, MergeTree family, S3 storage, disk_s3, storage_health, query_completion, query_error, fqt, plan, storage_health. (related: datadog/dbm-clickhouse/investigate)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md"
+        }
+      ],
+      "result_size_bytes": 11910,
+      "classification": "accepted with data",
+      "raw_result_text": "- **datadog/formulas-and-functions**: Load this skill when writing, debugging, or explaining a Datadog Formulas and Functions (F&F) metric query — arithmetic, boolean and comparison masks, if_else conditionals, rollups, time shifts, and evaluation edge cases such as NaN handling, interpolation, group alignment, and the diff()/derivative() rate-of-change split. (related: datadog/metrics, datadog/dashboards, datadog/notebooks)\n- **datadog/eudm-debug-host-performance**: Diagnoses why a user's own laptop, desktop, or end-user device feels slow, sluggish, laggy, or performing poorly during normal use. Use only for performance symptoms on end-user devices. Do NOT use for disk-full/storage-cleanup questions, file/folder space analysis, Kubernetes nodes, shared infrastructure, or backend incidents. (related: datadog/metrics, datadog/reference-tables)\n- **datadog/dbm-optimizations**: Load this skill when a user asks what query optimizations Datadog recommends for their database, wants to browse or triage existing DBM query optimizations (rewrites, missing indexes) across an instance/database/table, or asks which recommendations have been benchmark-validated. Use it to pick between listing existing optimizations and generating a fresh one.\n- **datadog/dbm-clickhouse/investigate**: Investigate ClickHouse, ClickHouse Cloud, and Altinity performance regressions and availability incidents with Datadog DBM and correlated metrics, logs, traces, and events. Use for root-cause analysis of query latency, parts and merge pressure, stuck mutations, memory limits, replication or Keeper lag, distributed-table fan-out, async-insert backpressure, restarts, or query errors. (related: datadog/dbm-clickhouse, datadog/change-tracking, datadog/logs, datadog/traces, datadog/services-and-infrastructure, datadog/resource-changes)\n- **datadog/security**: Router skill for Datadog Security — explains the difference between findings, signals, threat indicators (IoCs), and raw Workload Protection agent events (runtime security / CWS / CSM Threats), lists available MCP tools and specialized skills for each, and describes required tool ordering. Load this when the user asks a general security question and you need to decide which tools or skills to use. (related: datadog/analyze_security_signals, datadog/querying-patterns)\n- **datadog/agent-console-metrics**: Answer questions about AI coding-agent spend, cost per unit of work, and work categories (Claude Code, Codex, Cursor, GitHub Copilot, ChatGPT, Trajectory) by querying the same Datadog metrics that Agent Console uses for cost. Use when asked about AI spend, spend by user/team/model/provider/repo, cost per PR or task, task quality, or what people use agents for (tasks, work categories) and what that work costs. (related: datadog/metrics, datadog/formulas-and-functions)\n- **datadog/bulk-dpa-generator**: Use this skill whenever the user asks to generate, create, or optimize a DatadogPodAutoscaler (DPA) YAML manifest for Kubernetes workloads. Discovers clusters and workloads via MCP K8s tools, detects existing HPA/WPA/VPA autoscalers and converts them to DPA, offers optimization presets (cost / balance / performance), and can open a Pull Request with the generated manifest. Supports Deployments, StatefulSets, and Argo Rollouts.\n- **datadog/change-tracking**: Finds triggering changes behind incidents and symptoms — deployments, feature flags, config/DB/K8s changes, scaling events, crashloops, and traffic-shape changes. Also does natural-language semantic search over feature flag changes (deployments in preview), so a described symptom is enough to search with. Use for root-cause questions like \"what changed?\", \"what caused this?\", \"why did this start now?\", or any time-bounded investigation where a recent change may be responsible. (related: datadog/incidents-and-alerting, datadog/services-and-infrastructure, datadog/investigation-workflows)\n- **datadog/dbm-sqlserver**: Load this skill when investigating SQL Server / MSSQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing SQL-Server-specific issues (query latency, blocking chains, parameter sniffing, memory grants, tempdb pressure, deadlocks, plan-cache instability, Always On AG, recompilation storms, WRITELOG/log flush waits). Use as a metric catalog and investigation playbook for SQL Server workloads observed in Datadog DBM. Trigger keywords: sqlserver, mssql, tempdb, always on, availability group, blocking chain, parameter sniffing, RESOURCE_SEMAPHORE, PAGEIOLATCH, CXPACKET, WRITELOG, SOS_SCHEDULER_YIELD, memory grant, deadlock graph. (related: datadog/dbm-sqlserver/investigate, datadog/dbm-optimizations)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md\n- **datadog/observability-graph**: Use ONLY for \"list direct graph neighbors of a specific named Datadog object\" questions where the user (a) names a specific entity by ID or name AND (b) asks which other entities are linked to it — e.g. \"which monitors alert on service web-store\", \"which SLO is backed by monitor 13203488\". DO NOT load for ANY of these — they each have dedicated skills; any RCA or root-cause work, latency / performance / error-rate / perf-spike investigation, \"why is X slow / failing / erroring\", incident triage, dashboard content review, metric value or trend analysis, trace or span search, log search, deployment or change investigation, or generic \"what entities exist\" / discovery / search questions. (related: datadog/services-and-infrastructure, datadog/dashboards, datadog/notebooks, datadog/incidents-and-alerting)\n- **datadog/dbm-oracle**: Load this skill when investigating Oracle Database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing Oracle-specific issues (per-SQL_ID latency, plan instability / parameter sniffing, blocking chains, wait classes, PDB/CDB scoping, tablespace and ASM pressure, Data Guard apply/transport lag, RAC global cache contention, library / shared pool pressure). Use as a metric catalog and investigation playbook for Oracle workloads observed in Datadog DBM. Trigger keywords: oracle, oracle database, sql_id, plan_hash_value, query_signature, force_matching_signature, pdb, cdb, multitenant, asm, dataguard, standby, apply lag, transport lag, rac, global cache, gc cr block, ash, v$session, v$sysmetric, library cache, shared pool, hard parse, redo, tablespace, resource manager, exadata, cell offload.\n  Resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md\n- **datadog/dbm-mysql**: Load this skill when investigating MySQL / MariaDB / Percona / Aurora MySQL database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MySQL-specific issues (per-digest / per-query_signature latency, InnoDB buffer pool pressure, slow queries, full-table scans, row lock waits, deadlocks, replication lag, Group Replication / Galera cluster health, performance_schema enablement gaps, MDL blocking, binlog space, query cache, thread pool saturation). Use as a metric catalog and investigation playbook for MySQL workloads observed in Datadog DBM. Trigger keywords: mysql, mariadb, percona, aurora mysql, innodb, buffer pool, performance_schema, events_statements, events_waits, processlist, digest, query_signature, replication, seconds_behind_source, seconds_behind_master, replica_running, group replication, galera, wsrep, deadlock, row_lock_waits, slow query, full table scan, no_index_used, binlog, query cache, qcache, threads_running, threads_connected, mdl, metadata lock.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-mongodb**: Load this skill when investigating MongoDB / Atlas / Amazon DocumentDB / Alibaba ApsaraDB-for-MongoDB database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing MongoDB-specific issues (per-query_signature latency, WiredTiger cache pressure, concurrent-transaction ticket exhaustion, collection scans, oplog window, replica-set lag, sharded-cluster chunk distribution, jumbo chunks, orphaned documents, connection saturation, mongos connection pool, profiler / slow-query logs, currentOp samples, query-shape hashes). Use as a metric catalog and investigation playbook for MongoDB workloads observed in Datadog DBM. Trigger keywords: mongodb, mongo, atlas, documentdb, apsaradb, wiredtiger, ticket exhaustion, concurrenttransactions, oplog, oplog window, replset, replica set, sharded cluster, mongos, shardsvr, configsvr, jumbo chunk, orphaned docs, sharded_data_distribution, currentOp, $currentOp, $queryStats, queryHash, planCacheKey, planCacheShapeHash, query_shape_hash, COLLSCAN, IXSCAN, plan summary, query framework, classic, sbe, optime_lag, replicationlag, opcounters, oplatencies, query_signature, mongodb.queries, mongodb.activity, mongodb.collection, mongodb.replset, mongodb.locks, mongodb.wiredtiger, mongodb.globallock, mongodb.connections, mongodb.connection_pool, profiling level, slow query log, fsstorage, hosting_type, sharding_cluster_role, waiting_for_lock, waiting_for_flow_control, flow control, txn_number, transaction time_open_micros.\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md\n- **datadog/dbm-clickhouse**: Load this skill when investigating ClickHouse (self-hosted, ClickHouse Cloud, Altinity) database performance, querying DBM telemetry metrics directly via `get_datadog_metric`, or diagnosing ClickHouse-specific issues (per-`query_signature` query stats from `system.query_log`, in-flight ops from `system.processes`, parts / merge / mutation health on MergeTree tables, replication queue drift, ZooKeeper / ClickHouse Keeper coordination latency, distributed-table fan-out, async-insert quorum, mark / uncompressed cache pressure, EXPLAIN PLAN events). Use as a metric catalog and investigation playbook for ClickHouse workloads observed in Datadog DBM. Trigger keywords: clickhouse, ch, mergetree, replicatedmergetree, replacingmergetree, summingmergetree, aggregatingmergetree, distributed table, materialized view, projection, mutation, alter, optimize, async insert, asynchronous_insert, insert quorum, exception_code, ExceptionBeforeStart, ExceptionWhileProcessing, system.query_log, system.processes, system.metrics, system.events, system.asynchronous_metrics, system.replicas, system.replication_queue, system.parts, system.merges, system.mutations, system.detached_parts, query_signature, query_hash, normalized_query_hash, query_kind, query_id, initial_query_id, read_rows, read_bytes, written_rows, written_bytes, result_rows, result_bytes, memory_usage, peak_memory_usage, total_rows_approx, clickhouse cloud, single_endpoint_mode, altinity, zookeeper, keeper, clickhouse-keeper, raft, mark cache, uncompressed cache, dictionary cache, filesystem cache, background_pool, merges_mutations, jumbo parts, detached parts, replication queue stuck, replication lag, parts_to_throw_insert, too many parts, partition, MergeTree family, S3 storage, disk_s3, storage_health, query_completion, query_error, fqt, plan, storage_health. (related: datadog/dbm-clickhouse/investigate)\n  Resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:24:58.659000Z",
+      "ended_at": "2026-11-22T04:24:59.427000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01XMnGrrZw9t3UQ9KBASdXqN",
+      "name": "mcp__datadog__load_datadog_skill",
+      "arguments": {
+        "skill_name": "datadog/metrics",
+        "telemetry": {
+          "intent": "Load general metrics guidance before querying Kafka queue wait time percentiles for fraud detection"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Datadog Metrics\n\nOne-line summary: Query time-series metrics, search metric names, and get metric context.\n\n---\n\n## Tools\n\n### get_datadog_metric\n\nQuery metric data. Use the default `timeseries` response for trends and graphs. Use `response_format: \"scalar\"` only when you need one aggregated value per query/group over the whole time window.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `queries` | Yes | Array of metric query strings for timeseries output, or structured query objects for scalar output |\n| `from` | Yes | Start time |\n| `to` | Yes | End time |\n| `response_format` | No | `timeseries` by default. If set to `scalar`, every query must be a structured object with an explicit `aggregator` field |\n| `interval` | No | Timeseries downsampling interval in milliseconds |\n| `max_tokens` | No | Max response tokens. Default: 10000 |\n| `use_cloud_cost` | No | Enable cloud cost queries. Default: false |\n| `raw_data` | No | Return exact datapoints instead of bins. Default: false |\n| `formulas` | No | Combine queries with math (e.g., `a / b * 100`) |\n\n#### Scalar response format\n\nWhen `response_format` is `scalar`, do not pass raw query strings. Use structured query objects and include `aggregator` on every query. The metric query prefix, such as `avg:` or `sum:`, is the metric space aggregator; it is not the scalar time-window aggregator.\n\nWrong:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\"avg:system.cpu.user{env:prod} by {host}\"]\n}\n```\n\nRight:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\n    {\n      \"name\": \"cpu\",\n      \"query\": \"avg:system.cpu.user{env:prod} by {host}\",\n      \"aggregator\": \"avg\"\n    }\n  ]\n}\n```\n\n### search_datadog_metrics\n\nSearch for metric names and metadata.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `from` | No | Return metrics active since this time. Default: `now-2w` |\n| `query` | No | Keyword search on metric name segments. Matches any keyword, so extra keywords widen results |\n| `tag_filter` | No | Filter by tag (e.g., `env:prod`) |\n| `percentiles_filter` | No | Set to `enabled_only` to restrict results to metrics with percentile aggregation enabled. Omit or set `any` for no percentile filter |\n\n### get_datadog_metric_context\n\nGet tags, related assets (dashboards, monitors, notebooks), and metadata for a specific metric.\n\n#### Derived metrics\n\nA derived metric is not ingested from an agent or integration.\nDatadog computes it from a formula over other metrics, stored under its own metric name.\n\nFor one, the metric context tool returns a `derived_metric_definition` with the `formula`\nand the named `queries` it references. Read it to see how the value is produced, then query the\nmetric by its own name, like any other metric. Do not run the formula or its sub-queries yourself.\n\n`metric_metadata` contains only `description`. `metric_type`, `unit_name`, `interval`, and `integration`\nare omitted because they do not apply to a computed metric. Their absence is not missing data —\nthere is nothing to look up elsewhere.\n\nIf the lookup fails, response metadata carries a `derived_metric_definition_warning` and the regular\nmetric context is returned unchanged.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `metric_name` | Yes | Metric name |\n| `include_tag_values` | No | Include tag value examples. Default: false |\n| `include_related_assets` | No | Include related dashboards/monitors. Default: false |\n| `window` | No | Time window for tag analysis |\n| `tag_filter` | No | Filter tags by name |\n| `scope_tags` | No | Scope to specific tag values |\n\n---\n\n## Metric Query Syntax\n\n### Basic Structure\n```\n<AGGREGATOR>:<METRIC_NAME>{<SCOPE>} by {<GROUPING_TAGS>}\n```\n\n### Space Aggregators\nCombine multiple timeseries into one:\n- **avg**: Average across all series\n- **sum**: Sum all series\n- **min/max**: Min/max value\n- **p50/p75/p90/p95/p99**: Percentile aggregators\n\n### Scope (Filter)\n- `{*}` — All sources\n- `{env:prod}` — Specific tag\n- `{env:prod,service:api}` — Multiple tags (AND logic)\n\n### Grouping\nSplit metrics by tag values: `by {host}`, `by {service,env}`\n\n### Rollup (Time Aggregation)\n```\n.rollup(<AGGREGATOR>, <INTERVAL_SECONDS>)\n```\nExamples: `.rollup(avg, 60)`, `.rollup(sum, 3600)`, `.rollup(max, 300)`\n\n### Examples\n```\n# Average CPU per host in production\navg:system.cpu.user{env:prod} by {host}\n\n# Total requests per service, 5-minute buckets\nsum:trace.requests.count{env:prod} by {service}.rollup(sum, 300)\n\n# 95th percentile latency\np95:trace.servlet.request.duration{env:prod}\n\n# Memory usage with hourly averages\navg:system.mem.used{env:prod} by {host}.rollup(avg, 3600)\n```\n\n### Output Modes\n- **Binned data** (default): 20 statistical buckets with min/max/avg. Fast, good for trends. Use for timeframes > 1 hour.\n- **Raw/CSV data** (`raw_data: true`): Exact datapoint values. Use for debugging short-lived issues, timeframes < 45 minutes.\n\n### Cloud Cost Queries\nSet `use_cloud_cost: true`:\n```\n# Daily costs by provider\nsum:all.cost{*} by {providername}.rollup(sum, daily)\n\n# Monthly total costs\nsum:all.cost{*}.rollup(sum, monthly)\n```\n\n## Best Practices\n\n- Use appropriate aggregators (avg for gauges, sum for counters)\n- Apply rollup for longer time ranges to reduce data points\n- Use `by {tag}` to identify specific problematic hosts/services\n- Use binned data for trends, raw data for debugging\n- Use `search_datadog_metrics` to discover metric names before querying\n- Use `get_datadog_metric_context` to understand what tags are available for a metric\n\n\n---\nRelated skills for this domain: datadog/querying-patterns, datadog/dashboards, datadog/notebooks\nLoad with `load_datadog_skill` for additional guidance."
+        }
+      ],
+      "result_size_bytes": 5681,
+      "classification": "accepted with data",
+      "raw_result_text": "# Datadog Metrics\n\nOne-line summary: Query time-series metrics, search metric names, and get metric context.\n\n---\n\n## Tools\n\n### get_datadog_metric\n\nQuery metric data. Use the default `timeseries` response for trends and graphs. Use `response_format: \"scalar\"` only when you need one aggregated value per query/group over the whole time window.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `queries` | Yes | Array of metric query strings for timeseries output, or structured query objects for scalar output |\n| `from` | Yes | Start time |\n| `to` | Yes | End time |\n| `response_format` | No | `timeseries` by default. If set to `scalar`, every query must be a structured object with an explicit `aggregator` field |\n| `interval` | No | Timeseries downsampling interval in milliseconds |\n| `max_tokens` | No | Max response tokens. Default: 10000 |\n| `use_cloud_cost` | No | Enable cloud cost queries. Default: false |\n| `raw_data` | No | Return exact datapoints instead of bins. Default: false |\n| `formulas` | No | Combine queries with math (e.g., `a / b * 100`) |\n\n#### Scalar response format\n\nWhen `response_format` is `scalar`, do not pass raw query strings. Use structured query objects and include `aggregator` on every query. The metric query prefix, such as `avg:` or `sum:`, is the metric space aggregator; it is not the scalar time-window aggregator.\n\nWrong:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\"avg:system.cpu.user{env:prod} by {host}\"]\n}\n```\n\nRight:\n\n```json\n{\n  \"response_format\": \"scalar\",\n  \"queries\": [\n    {\n      \"name\": \"cpu\",\n      \"query\": \"avg:system.cpu.user{env:prod} by {host}\",\n      \"aggregator\": \"avg\"\n    }\n  ]\n}\n```\n\n### search_datadog_metrics\n\nSearch for metric names and metadata.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `from` | No | Return metrics active since this time. Default: `now-2w` |\n| `query` | No | Keyword search on metric name segments. Matches any keyword, so extra keywords widen results |\n| `tag_filter` | No | Filter by tag (e.g., `env:prod`) |\n| `percentiles_filter` | No | Set to `enabled_only` to restrict results to metrics with percentile aggregation enabled. Omit or set `any` for no percentile filter |\n\n### get_datadog_metric_context\n\nGet tags, related assets (dashboards, monitors, notebooks), and metadata for a specific metric.\n\n#### Derived metrics\n\nA derived metric is not ingested from an agent or integration.\nDatadog computes it from a formula over other metrics, stored under its own metric name.\n\nFor one, the metric context tool returns a `derived_metric_definition` with the `formula`\nand the named `queries` it references. Read it to see how the value is produced, then query the\nmetric by its own name, like any other metric. Do not run the formula or its sub-queries yourself.\n\n`metric_metadata` contains only `description`. `metric_type`, `unit_name`, `interval`, and `integration`\nare omitted because they do not apply to a computed metric. Their absence is not missing data —\nthere is nothing to look up elsewhere.\n\nIf the lookup fails, response metadata carries a `derived_metric_definition_warning` and the regular\nmetric context is returned unchanged.\n\n| Parameter | Required | Description |\n|---|---|---|\n| `metric_name` | Yes | Metric name |\n| `include_tag_values` | No | Include tag value examples. Default: false |\n| `include_related_assets` | No | Include related dashboards/monitors. Default: false |\n| `window` | No | Time window for tag analysis |\n| `tag_filter` | No | Filter tags by name |\n| `scope_tags` | No | Scope to specific tag values |\n\n---\n\n## Metric Query Syntax\n\n### Basic Structure\n```\n<AGGREGATOR>:<METRIC_NAME>{<SCOPE>} by {<GROUPING_TAGS>}\n```\n\n### Space Aggregators\nCombine multiple timeseries into one:\n- **avg**: Average across all series\n- **sum**: Sum all series\n- **min/max**: Min/max value\n- **p50/p75/p90/p95/p99**: Percentile aggregators\n\n### Scope (Filter)\n- `{*}` — All sources\n- `{env:prod}` — Specific tag\n- `{env:prod,service:api}` — Multiple tags (AND logic)\n\n### Grouping\nSplit metrics by tag values: `by {host}`, `by {service,env}`\n\n### Rollup (Time Aggregation)\n```\n.rollup(<AGGREGATOR>, <INTERVAL_SECONDS>)\n```\nExamples: `.rollup(avg, 60)`, `.rollup(sum, 3600)`, `.rollup(max, 300)`\n\n### Examples\n```\n# Average CPU per host in production\navg:system.cpu.user{env:prod} by {host}\n\n# Total requests per service, 5-minute buckets\nsum:trace.requests.count{env:prod} by {service}.rollup(sum, 300)\n\n# 95th percentile latency\np95:trace.servlet.request.duration{env:prod}\n\n# Memory usage with hourly averages\navg:system.mem.used{env:prod} by {host}.rollup(avg, 3600)\n```\n\n### Output Modes\n- **Binned data** (default): 20 statistical buckets with min/max/avg. Fast, good for trends. Use for timeframes > 1 hour.\n- **Raw/CSV data** (`raw_data: true`): Exact datapoint values. Use for debugging short-lived issues, timeframes < 45 minutes.\n\n### Cloud Cost Queries\nSet `use_cloud_cost: true`:\n```\n# Daily costs by provider\nsum:all.cost{*} by {providername}.rollup(sum, daily)\n\n# Monthly total costs\nsum:all.cost{*}.rollup(sum, monthly)\n```\n\n## Best Practices\n\n- Use appropriate aggregators (avg for gauges, sum for counters)\n- Apply rollup for longer time ranges to reduce data points\n- Use `by {tag}` to identify specific problematic hosts/services\n- Use binned data for trends, raw data for debugging\n- Use `search_datadog_metrics` to discover metric names before querying\n- Use `get_datadog_metric_context` to understand what tags are available for a metric\n\n\n---\nRelated skills for this domain: datadog/querying-patterns, datadog/dashboards, datadog/notebooks\nLoad with `load_datadog_skill` for additional guidance.",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:24:59.178000Z",
+      "ended_at": "2026-11-22T04:24:59.553000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DVhSdmjZk4aMETv5bTJTwH",
+      "name": "mcp__datadog__search_datadog_metrics",
+      "arguments": {
+        "query": "kafka fraud order",
+        "from": "now-30d"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"trace.kafka.process\",\"trace.kafka.process.hits\",\"trace.kafka.receive\",\"kafka.consumer_group.lag\",\"kafka.consumer.request_rate\",\"trace.kafka.receive.hits\",\"kafka.consumer_group.members\",\"kafka.topic.partitions\",\"trace.kafka.receive.errors\",\"trace.kafka.publish\",\"kafka.brokers\",\"kafka.consumer_group.lag_sum\",\"kafka.consumer.records_lag\",\"trace.kafka.publish.hits\",\"kafka.purgatory.size\",\"kafka.partition.oldest_offset\",\"kafka.network.io\",\"kafka.message.count\",\"kafka.request.failed\",\"kafka.partition.count\",\"kafka.partition.offline\",\"kafka.request.count\",\"kafka.consumer.assigned_partitions\",\"kafka.consumer.records_lag_max\",\"kafka.request.queue\",\"kafka.lag.max\",\"kafka.partition.replicas\",\"kafka.consumer.fetch_rate\",\"kafka.request.time.total\",\"kafka.consumer.records_lead\",\"kafka.consumer.response_rate\",\"kafka.consumer.records_consumed_total\",\"kafka.consumer.records_consumed_rate\",\"kafka.consumer.heartbeat_rate\",\"kafka.logs.flush.Count\",\"kafka.consumer.join_rate\",\"kafka.consumer.sync_rate\",\"kafka.consumer.select_rate\",\"kafka.consumer.commit_rate\",\"kafka.consumer.fetch_total\",\"kafka.consumer.io_ratio\",\"kafka.consumer.sync_total\",\"kafka.consumer.request_total\",\"kafka.consumer.heartbeat_total\",\"kafka.consumer.commit_total\",\"kafka.consumer_group.offset\",\"kafka.consumer.join_total\",\"kafka.isr.operation.count\",\"kafka.partition.current_offset\",\"kafka.consumer.response_total\",\"kafka.consumer.select_total\",\"kafka.controller.active.count\",\"kafka.partition.underReplicated\",\"kafka.consumer.rebalance_total\",\"kafka.request.time.50p\",\"kafka.request.time.99p\",\"kafka.consumer.incoming_byte_rate\",\"kafka.consumer.connection_count\",\"kafka.consumer.network_io_rate\",\"kafka.consumer.io_wait_ratio\",\"kafka.consumer.bytes_consumed_rate\",\"kafka.consumer.request_latency_max\",\"kafka.consumer.records_lead_avg\",\"kafka.consumer.records_lag_avg\",\"kafka.consumer.records_lead_min\",\"kafka.consumer.join_time_avg\",\"kafka.consumer.join_time_max\",\"kafka.consumer.fetch_size_max\",\"kafka.consumer.fetch_latency_avg\",\"kafka.consumer.sync_time_avg\",\"kafka.consumer.network_io_total\",\"kafka.consumer_group.offset_sum\",\"kafka.partition.replicas_in_sync\",\"kafka.consumer.sync_time_max\",\"kafka.consumer.incoming_byte_total\",\"kafka.consumer.outgoing_byte_total\",\"kafka.consumer.request_latency_avg\",\"kafka.consumer.request_size_avg\",\"kafka.leaderElection.unclean.count\",\"kafka.consumer.fetch_latency_max\",\"kafka.consumer.outgoing_byte_rate\",\"kafka.consumer.request_size_max\",\"kafka.consumer.fetch_size_avg\",\"kafka.consumer.commit_latency_avg\",\"kafka.consumer.commit_latency_max\",\"kafka.consumer.bytes_consumed_total\",\"kafka.consumer.connection_close_rate\",\"kafka.consumer.connection_creation_rate\",\"kafka.consumer.rebalance_latency_avg\",\"kafka.consumer.rebalance_latency_max\",\"kafka.consumer.failed_authentication_rate\",\"kafka.consumer.connection_creation_total\",\"kafka.consumer.failed_authentication_total\",\"kafka.logs.flush.time.50p\",\"kafka.consumer.failed_rebalance_total\",\"kafka.consumer.connection_close_total\",\"kafka.logs.flush.time.99p\",\"kafka.consumer.rebalance_latency_total\",\"kafka.consumer.successful_authentication_rate\",\"kafka.consumer.failed_reauthentication_total\",\"kafka.consumer.failed_reauthentication_rate\",\"kafka.consumer.io_time_ns_avg\",\"kafka.consumer.io_time_ns_total\",\"kafka.consumer.successful_authentication_total\",\"kafka.consumer.poll_idle_ratio_avg\",\"kafka.consumer.successful_reauthentication_rate\",\"kafka.consumer.time_between_poll_max\",\"kafka.consumer.successful_reauthentication_total\",\"kafka.consumer.rebalance_rate_per_hour\",\"kafka.consumer.last_poll_seconds_ago\",\"kafka.consumer.committed_time_ns_total\",\"kafka.consumer.time_between_poll_avg\",\"kafka.consumer.fetch_throttle_time_avg\",\"kafka.consumer.records_per_request_avg\",\"kafka.consumer.last_heartbeat_seconds_ago\",\"kafka.consumer.last_rebalance_seconds_ago\",\"kafka.consumer.io_wait_time_ns_avg\",\"kafka.consumer.fetch_throttle_time_max\",\"kafka.consumer.heartbeat_response_time_max\",\"kafka.consumer.io_wait_time_ns_total\",\"kafka.consumer.commit_sync_time_ns_total\",\"kafka.consumer.failed_rebalance_rate_per_hour\",\"kafka.consumer.successful_authentication_no_reauth_total\"]"
+        }
+      ],
+      "result_size_bytes": 4138,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"trace.kafka.process\",\"trace.kafka.process.hits\",\"trace.kafka.receive\",\"kafka.consumer_group.lag\",\"kafka.consumer.request_rate\",\"trace.kafka.receive.hits\",\"kafka.consumer_group.members\",\"kafka.topic.partitions\",\"trace.kafka.receive.errors\",\"trace.kafka.publish\",\"kafka.brokers\",\"kafka.consumer_group.lag_sum\",\"kafka.consumer.records_lag\",\"trace.kafka.publish.hits\",\"kafka.purgatory.size\",\"kafka.partition.oldest_offset\",\"kafka.network.io\",\"kafka.message.count\",\"kafka.request.failed\",\"kafka.partition.count\",\"kafka.partition.offline\",\"kafka.request.count\",\"kafka.consumer.assigned_partitions\",\"kafka.consumer.records_lag_max\",\"kafka.request.queue\",\"kafka.lag.max\",\"kafka.partition.replicas\",\"kafka.consumer.fetch_rate\",\"kafka.request.time.total\",\"kafka.consumer.records_lead\",\"kafka.consumer.response_rate\",\"kafka.consumer.records_consumed_total\",\"kafka.consumer.records_consumed_rate\",\"kafka.consumer.heartbeat_rate\",\"kafka.logs.flush.Count\",\"kafka.consumer.join_rate\",\"kafka.consumer.sync_rate\",\"kafka.consumer.select_rate\",\"kafka.consumer.commit_rate\",\"kafka.consumer.fetch_total\",\"kafka.consumer.io_ratio\",\"kafka.consumer.sync_total\",\"kafka.consumer.request_total\",\"kafka.consumer.heartbeat_total\",\"kafka.consumer.commit_total\",\"kafka.consumer_group.offset\",\"kafka.consumer.join_total\",\"kafka.isr.operation.count\",\"kafka.partition.current_offset\",\"kafka.consumer.response_total\",\"kafka.consumer.select_total\",\"kafka.controller.active.count\",\"kafka.partition.underReplicated\",\"kafka.consumer.rebalance_total\",\"kafka.request.time.50p\",\"kafka.request.time.99p\",\"kafka.consumer.incoming_byte_rate\",\"kafka.consumer.connection_count\",\"kafka.consumer.network_io_rate\",\"kafka.consumer.io_wait_ratio\",\"kafka.consumer.bytes_consumed_rate\",\"kafka.consumer.request_latency_max\",\"kafka.consumer.records_lead_avg\",\"kafka.consumer.records_lag_avg\",\"kafka.consumer.records_lead_min\",\"kafka.consumer.join_time_avg\",\"kafka.consumer.join_time_max\",\"kafka.consumer.fetch_size_max\",\"kafka.consumer.fetch_latency_avg\",\"kafka.consumer.sync_time_avg\",\"kafka.consumer.network_io_total\",\"kafka.consumer_group.offset_sum\",\"kafka.partition.replicas_in_sync\",\"kafka.consumer.sync_time_max\",\"kafka.consumer.incoming_byte_total\",\"kafka.consumer.outgoing_byte_total\",\"kafka.consumer.request_latency_avg\",\"kafka.consumer.request_size_avg\",\"kafka.leaderElection.unclean.count\",\"kafka.consumer.fetch_latency_max\",\"kafka.consumer.outgoing_byte_rate\",\"kafka.consumer.request_size_max\",\"kafka.consumer.fetch_size_avg\",\"kafka.consumer.commit_latency_avg\",\"kafka.consumer.commit_latency_max\",\"kafka.consumer.bytes_consumed_total\",\"kafka.consumer.connection_close_rate\",\"kafka.consumer.connection_creation_rate\",\"kafka.consumer.rebalance_latency_avg\",\"kafka.consumer.rebalance_latency_max\",\"kafka.consumer.failed_authentication_rate\",\"kafka.consumer.connection_creation_total\",\"kafka.consumer.failed_authentication_total\",\"kafka.logs.flush.time.50p\",\"kafka.consumer.failed_rebalance_total\",\"kafka.consumer.connection_close_total\",\"kafka.logs.flush.time.99p\",\"kafka.consumer.rebalance_latency_total\",\"kafka.consumer.successful_authentication_rate\",\"kafka.consumer.failed_reauthentication_total\",\"kafka.consumer.failed_reauthentication_rate\",\"kafka.consumer.io_time_ns_avg\",\"kafka.consumer.io_time_ns_total\",\"kafka.consumer.successful_authentication_total\",\"kafka.consumer.poll_idle_ratio_avg\",\"kafka.consumer.successful_reauthentication_rate\",\"kafka.consumer.time_between_poll_max\",\"kafka.consumer.successful_reauthentication_total\",\"kafka.consumer.rebalance_rate_per_hour\",\"kafka.consumer.last_poll_seconds_ago\",\"kafka.consumer.committed_time_ns_total\",\"kafka.consumer.time_between_poll_avg\",\"kafka.consumer.fetch_throttle_time_avg\",\"kafka.consumer.records_per_request_avg\",\"kafka.consumer.last_heartbeat_seconds_ago\",\"kafka.consumer.last_rebalance_seconds_ago\",\"kafka.consumer.io_wait_time_ns_avg\",\"kafka.consumer.fetch_throttle_time_max\",\"kafka.consumer.heartbeat_response_time_max\",\"kafka.consumer.io_wait_time_ns_total\",\"kafka.consumer.commit_sync_time_ns_total\",\"kafka.consumer.failed_rebalance_rate_per_hour\",\"kafka.consumer.successful_authentication_no_reauth_total\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:25:01.281000Z",
+      "ended_at": "2026-11-22T04:25:01.846000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Y1YCNaTNhWEPiHu5jN6NJv",
+      "name": "mcp__datadog__search_datadog_logs",
+      "arguments": {
+        "query": "fraud order kafka"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <displayed_items>0</displayed_items>\n  <count>0</count>\n  <logs_explorer_url>https://app.datadoghq.com/logs?from_ts=1795317901496&live=false&query=fraud+order+kafka&stream_sort=desc&to_ts=1795321501496</logs_explorer_url>\n</METADATA>\n<TSV_DATA>\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 270,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <displayed_items>0</displayed_items>\n  <count>0</count>\n  <logs_explorer_url>https://app.datadoghq.com/logs?from_ts=1795317901496&live=false&query=fraud+order+kafka&stream_sort=desc&to_ts=1795321501496</logs_explorer_url>\n</METADATA>\n<TSV_DATA>\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:25:01.288000Z",
+      "ended_at": "2026-11-22T04:25:01.754000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LYXVwKqorRAs5Dnya82syA",
+      "name": "mcp__datadog__search_datadog_metrics",
+      "arguments": {
+        "query": "queue wait time",
+        "from": "now-30d"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"jvm.cpu.time\",\"process.cpu.time\",\"container.cpu.time\",\"system.cpu.time\",\"nodejs.eventloop.time\",\"db.sql.connection.wait\",\"dotnet.gc.pause.time\",\"system.disk.time\",\"system.disk.io_time\",\"dotnet.process.cpu.time\",\"kafka.request.queue\",\"db.sql.connection.wait_duration\",\"http.client.request.time_in_queue\",\"kafka.request.time.total\",\"dotnet.thread_pool.queue.length\",\"system.disk.operation_time\",\"dotnet.jit.compilation.time\",\"kafka.request.time.99p\",\"kafka.request.time.50p\",\"kafka.consumer.io_wait_ratio\",\"kafka.consumer.io_wait_time_ns_avg\",\"k8s.pod.cpu.time\",\"kafka.consumer.join_time_avg\",\"kafka.consumer.join_time_max\",\"system.disk.weighted_io_time\",\"process.runtime.cpython.cpu_time\",\"kafka.consumer.sync_time_avg\",\"k8s.node.cpu.time\",\"kafka.consumer.sync_time_max\",\"datadog.service.time_between_deployments\",\"kafka.consumer.io_wait_time_ns_total\",\"db.sql.connection.closed_max_idle_time\",\"dotnet.timer.count\",\"kafka.logs.flush.time.50p\",\"kafka.consumer.io_time_ns_avg\",\"kafka.logs.flush.time.99p\",\"kestrel.queued_requests\",\"kafka.consumer.io_time_ns_total\",\"kestrel.queued_connections\",\"otel.sdk.processor.span.queue.size\",\"otel.sdk.processor.log.queue.size\",\"kafka.consumer.time_between_poll_max\",\"otel.sdk.processor.span.queue.capacity\",\"otel.sdk.processor.log.queue.capacity\",\"kafka.consumer.fetch_throttle_time_avg\",\"db.client.connection.npgsql.create_time\",\"kafka.consumer.committed_time_ns_total\",\"kafka.consumer.time_between_poll_avg\",\"kafka.consumer.fetch_throttle_time_max\",\"kafka.consumer.heartbeat_response_time_max\",\"kafka.consumer.commit_sync_time_ns_total\"]"
+        }
+      ],
+      "result_size_bytes": 1578,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"jvm.cpu.time\",\"process.cpu.time\",\"container.cpu.time\",\"system.cpu.time\",\"nodejs.eventloop.time\",\"db.sql.connection.wait\",\"dotnet.gc.pause.time\",\"system.disk.time\",\"system.disk.io_time\",\"dotnet.process.cpu.time\",\"kafka.request.queue\",\"db.sql.connection.wait_duration\",\"http.client.request.time_in_queue\",\"kafka.request.time.total\",\"dotnet.thread_pool.queue.length\",\"system.disk.operation_time\",\"dotnet.jit.compilation.time\",\"kafka.request.time.99p\",\"kafka.request.time.50p\",\"kafka.consumer.io_wait_ratio\",\"kafka.consumer.io_wait_time_ns_avg\",\"k8s.pod.cpu.time\",\"kafka.consumer.join_time_avg\",\"kafka.consumer.join_time_max\",\"system.disk.weighted_io_time\",\"process.runtime.cpython.cpu_time\",\"kafka.consumer.sync_time_avg\",\"k8s.node.cpu.time\",\"kafka.consumer.sync_time_max\",\"datadog.service.time_between_deployments\",\"kafka.consumer.io_wait_time_ns_total\",\"db.sql.connection.closed_max_idle_time\",\"dotnet.timer.count\",\"kafka.logs.flush.time.50p\",\"kafka.consumer.io_time_ns_avg\",\"kafka.logs.flush.time.99p\",\"kestrel.queued_requests\",\"kafka.consumer.io_time_ns_total\",\"kestrel.queued_connections\",\"otel.sdk.processor.span.queue.size\",\"otel.sdk.processor.log.queue.size\",\"kafka.consumer.time_between_poll_max\",\"otel.sdk.processor.span.queue.capacity\",\"otel.sdk.processor.log.queue.capacity\",\"kafka.consumer.fetch_throttle_time_avg\",\"db.client.connection.npgsql.create_time\",\"kafka.consumer.committed_time_ns_total\",\"kafka.consumer.time_between_poll_avg\",\"kafka.consumer.fetch_throttle_time_max\",\"kafka.consumer.heartbeat_response_time_max\",\"kafka.consumer.commit_sync_time_ns_total\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:25:04.260000Z",
+      "ended_at": "2026-11-22T04:25:04.755000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01S6e22tvoQFpSyKYFvc87p3",
+      "name": "mcp__datadog__search_datadog_spans",
+      "arguments": {
+        "query": "service:fraud* kafka",
+        "from": "2026-11-21T23:44:20Z",
+        "to": "2026-11-22T00:54:20Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <count>0</count>\n  <has_more>false</has_more>\n  <empty_result_hint>No spans matched between 2026-11-21T23:44:20Z and 2026-11-22T00:54:20Z. The filter \"service:fraud*\" matched 986 spans in this time range. The remaining conditions may exclude the matches.</empty_result_hint>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1795308860000&historicalData=true&paused=true&query=service%3Afraud%2A+kafka&start=1795304660000</traces_explorer_url>\n  <base_url>https://app.datadoghq.com</base_url>\n</METADATA>\n<YAML_DATA>\n</YAML_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 557,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <count>0</count>\n  <has_more>false</has_more>\n  <empty_result_hint>No spans matched between 2026-11-21T23:44:20Z and 2026-11-22T00:54:20Z. The filter \"service:fraud*\" matched 986 spans in this time range. The remaining conditions may exclude the matches.</empty_result_hint>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1795308860000&historicalData=true&paused=true&query=service%3Afraud%2A+kafka&start=1795304660000</traces_explorer_url>\n  <base_url>https://app.datadoghq.com</base_url>\n</METADATA>\n<YAML_DATA>\n</YAML_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:25:04.265000Z",
+      "ended_at": "2026-11-22T04:25:04.637000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012tKuiWFtgsPtVZCRS7UWkH",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst spans = new v2.SpansApi(client.createConfiguration());\nconst from = \"2026-11-21T23:44:20Z\", to = \"2026-11-22T00:54:20Z\";\nconst r = await spans.aggregateSpans({ body: { data: { type: \"aggregate_request\", attributes: {\n  filter: { query: \"service:fraud*\", from, to },\n  compute: [{ aggregation: \"count\", metric: \"*\" }],\n  groupBy: [{ facet: \"service\", limit: 20, sort: { aggregation: \"count\", metric: \"*\", order: \"desc\", type: \"measure\" } },\n            { facet: \"operation_name\", limit: 30, sort: { aggregation: \"count\", metric: \"*\", order: \"desc\", type: \"measure\" } }]\n}}}});\nreturn (r.data ?? []).map(b => ({ by: b.attributes?.by, count: b.attributes?.compute?.c0 }));",
+        "telemetry": {
+          "intent": "Identify fraud detection span services and operation names for Kafka queue wait analysis"
+        },
+        "timeout": 60
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":[{\"by\":{\"operation_name\":\"kafka.process\",\"service\":\"fraud-detection\"},\"count\":781},{\"by\":{\"operation_name\":\"kafka.receive\",\"service\":\"fraud-detection\"},\"count\":204},{\"by\":{\"operation_name\":\"client.request\",\"service\":\"fraud-detection\"},\"count\":1}],\"duration\":\"324ms\",\"diagnostics\":{\"api_calls\":{\"total\":1,\"succeeded\":1,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 751,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":[{\"by\":{\"operation_name\":\"kafka.process\",\"service\":\"fraud-detection\"},\"count\":781},{\"by\":{\"operation_name\":\"kafka.receive\",\"service\":\"fraud-detection\"},\"count\":204},{\"by\":{\"operation_name\":\"client.request\",\"service\":\"fraud-detection\"},\"count\":1}],\"duration\":\"324ms\",\"diagnostics\":{\"api_calls\":{\"total\":1,\"succeeded\":1,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:25:08.150000Z",
+      "ended_at": "2026-11-22T04:25:08.821000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_015W2EbrYpXcTcsktEBXXC89",
+      "name": "mcp__datadog__search_datadog_spans",
+      "arguments": {
+        "query": "service:fraud-detection operation_name:kafka.process",
+        "from": "2026-11-22T00:44:20Z",
+        "to": "2026-11-22T00:54:20Z",
+        "limit": 2
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <is_truncated>true</is_truncated>\n  <truncation_message>Response truncated. Call again with the returned next_cursor value passed as the cursor argument to get the next batch, and/or increase max_tokens.</truncation_message>\n  <displayed_items>2</displayed_items>\n  <count>582</count>\n  <has_more>true</has_more>\n  <next_cursor>eyJhZnRlciI6IkF3QUFBYUlBdnl0aEFRRkZqUUFBQUJoQllVbEJkbnBOZUVGQlFrbGZaREp3UVhBMlNHVjFObUlBQUFBa1pqRmhNakF3WXpRdE5XVm1ZaTAwTVdKakxXRmlNRFl0T1RFd1lURXlZamt4WW1WaEFBQklxUSIsInZhbHVlcyI6WyIyMDI2LTExLTIyVDAwOjU0OjE4LjIwOVoiLDE2ODYwNTU3XX0=:0</next_cursor>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1795308860000&historicalData=true&paused=true&query=service%3Afraud-detection+operation_name%3Akafka.process&start=1795308260000</traces_explorer_url>\n  <base_url>https://app.datadoghq.com</base_url>\n</METADATA>\n<YAML_DATA>\n- id: AaIAvzMxAADPHQxpuHLU8-6b\n  trace_id: c1b851043546be349bee0e696f6e6705\n  span_id: \"15514340715668698507\"\n  parent_id: \"12463359458661860486\"\n  start_timestamp: 2026-11-22T00:54:18.209Z\n  end_timestamp: 2026-11-22T00:54:19.209Z\n  type: custom\n  service: fraud-detection\n  resource_name: process orders\n  resource_hash: 56f8d114eeca5b33\n  host: desktop-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - kube_namespace:demo\n    - kube_deployment:fraud-detection\n    - kube_replica_set:fraud-detection-6b9fdc9cd9\n    - pod_name:fraud-detection-6b9fdc9cd9-l8rcg\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    deployment:\n        environment:\n            name: production\n    duration: 1.000514792e+09\n    env: production\n    host:\n        arch: aarch64\n        name: fraud-detection-6b9fdc9cd9-l8rcg\n    k8s:\n        cluster:\n            uid: 5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\n        deployment:\n            name: fraud-detection\n        namespace:\n            name: demo\n        node:\n            name: desktop-control-plane\n        pod:\n            name: fraud-detection-6b9fdc9cd9-l8rcg\n            start_time: \"2026-11-21T21:08:10Z\"\n            uid: d3fdf7c6-6caf-409e-a147-9be8df86af43\n        replicaset:\n            name: fraud-detection-6b9fdc9cd9\n            uid: 15ad084e-e8ce-49c3-af27-0dfe03b33c5e\n    kafka:\n        record:\n            queue_time_ms: 527867\n    language: java\n    messaging:\n        client_id: consumer-fraud-detection-1\n        destination:\n            name: orders\n            partition:\n                id: \"0\"\n        kafka:\n            consumer:\n                group: fraud-detection\n            message:\n                offset: 1363\n        message:\n            body:\n                size: 180\n        operation: process\n        system: kafka\n    os:\n        description: Linux 7.0.14-linuxkit\n        type: linux\n        version: 7.0.14-linuxkit\n    otel:\n        library:\n            name: io.opentelemetry.kafka-clients-0.11\n            version: 2.31.1-alpha\n        status_code: Unset\n        trace_id: c1b851043546be349bee0e696f6e6705\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    peer:\n        messaging:\n            destination: orders\n            system: kafka\n    process:\n        command_args: '[\"\\/usr\\/lib\\/jvm\\/java-17-openjdk-arm64\\/bin\\/java\", \"-jar\", \"fraud-detection-1.0-all.jar\"]'\n        executable:\n            path: /usr/lib/jvm/java-17-openjdk-arm64/bin/java\n        pid: 1\n        runtime:\n            description: Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\n            name: OpenJDK Runtime Environment\n            version: 17.0.18+8-Debian-1deb12u1\n    service:\n        criticality: low\n        instance:\n            id: ea733817-e11f-43dc-9042-1b007d7240e0\n        namespace: opentelemetry-demo\n    span:\n        kind: consumer\n    span_links:\n        - span_id: \"6051477627404585032\"\n          trace_id: \"17605458764507566247\"\n          trace_id_high: \"3105777933963618033\"\n    telemetry:\n        distro:\n            name: opentelemetry-java-instrumentation\n            version: 2.31.1\n        sdk:\n            language: java\n            name: opentelemetry\n            version: 1.65.0\n    thread:\n        id: 1\n        name: main\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: kafka.process\n- id: AaIAvzMxAABI_d2pAp6Heu6b\n  trace_id: c1b851043546be349bee0e696f6e6705\n  span_id: \"13880518973401344785\"\n  parent_id: \"12463359458661860486\"\n  start_timestamp: 2026-11-22T00:54:17.208Z\n  end_timestamp: 2026-11-22T00:54:18.209Z\n  type: custom\n  service: fraud-detection\n  resource_name: process orders\n  resource_hash: 56f8d114eeca5b33\n  host: desktop-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - kube_namespace:demo\n    - kube_deployment:fraud-detection\n    - kube_replica_set:fraud-detection-6b9fdc9cd9\n    - pod_name:fraud-detection-6b9fdc9cd9-l8rcg\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    deployment:\n        environment:\n            name: production\n    duration: 1.001392167e+09\n    env: production\n    host:\n        arch: aarch64\n        name: fraud-detection-6b9fdc9cd9-l8rcg\n    k8s:\n        cluster:\n            uid: 5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\n        deployment:\n            name: fraud-detection\n        namespace:\n            name: demo\n        node:\n            name: desktop-control-plane\n        pod:\n            name: fraud-detection-6b9fdc9cd9-l8rcg\n            start_time: \"2026-11-21T21:08:10Z\"\n            uid: d3fdf7c6-6caf-409e-a147-9be8df86af43\n        replicaset:\n            name: fraud-detection-6b9fdc9cd9\n            uid: 15ad084e-e8ce-49c3-af27-0dfe03b33c5e\n    kafka:\n        record:\n            queue_time_ms: 526865\n    language: java\n    messaging:\n        client_id: consumer-fraud-detection-1\n        destination:\n            name: orders\n            partition:\n                id: \"0\"\n        kafka:\n            consumer:\n                group: fraud-detection\n            message:\n                offset: 1362\n        message:\n            body:\n                size: 180\n        operation: process\n        system: kafka\n    os:\n        description: Linux 7.0.14-linuxkit\n        type: linux\n        version: 7.0.14-linuxkit\n    otel:\n        library:\n            name: io.opentelemetry.kafka-clients-0.11\n            version: 2.31.1-alpha\n        status_code: Unset\n        trace_id: c1b851043546be349bee0e696f6e6705\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    peer:\n        messaging:\n            destination: orders\n            system: kafka\n    process:\n        command_args: '[\"\\/usr\\/lib\\/jvm\\/java-17-openjdk-arm64\\/bin\\/java\", \"-jar\", \"fraud-detection-1.0-all.jar\"]'\n        executable:\n            path: /usr/lib/jvm/java-17-openjdk-arm64/bin/java\n        pid: 1\n        runtime:\n            description: Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\n            name: OpenJDK Runtime Environment\n            version: 17.0.18+8-Debian-1deb12u1\n    service:\n        criticality: low\n        instance:\n            id: ea733817-e11f-43dc-9042-1b007d7240e0\n        namespace: opentelemetry-demo\n    span:\n        kind: consumer\n    span_links:\n        - span_id: \"6051477627404585032\"\n          trace_id: \"17605458764507566247\"\n          trace_id_high: \"3105777933963618033\"\n    telemetry:\n        distro:\n            name: opentelemetry-java-instrumentation\n            version: 2.31.1\n        sdk:\n            language: java\n            name: opentelemetry\n            version: 1.65.0\n    thread:\n        id: 1\n        name: main\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: kafka.process\n</YAML_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 7833,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <is_truncated>true</is_truncated>\n  <truncation_message>Response truncated. Call again with the returned next_cursor value passed as the cursor argument to get the next batch, and/or increase max_tokens.</truncation_message>\n  <displayed_items>2</displayed_items>\n  <count>582</count>\n  <has_more>true</has_more>\n  <next_cursor>eyJhZnRlciI6IkF3QUFBYUlBdnl0aEFRRkZqUUFBQUJoQllVbEJkbnBOZUVGQlFrbGZaREp3UVhBMlNHVjFObUlBQUFBa1pqRmhNakF3WXpRdE5XVm1ZaTAwTVdKakxXRmlNRFl0T1RFd1lURXlZamt4WW1WaEFBQklxUSIsInZhbHVlcyI6WyIyMDI2LTExLTIyVDAwOjU0OjE4LjIwOVoiLDE2ODYwNTU3XX0=:0</next_cursor>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1795308860000&historicalData=true&paused=true&query=service%3Afraud-detection+operation_name%3Akafka.process&start=1795308260000</traces_explorer_url>\n  <base_url>https://app.datadoghq.com</base_url>\n</METADATA>\n<YAML_DATA>\n- id: AaIAvzMxAADPHQxpuHLU8-6b\n  trace_id: c1b851043546be349bee0e696f6e6705\n  span_id: \"15514340715668698507\"\n  parent_id: \"12463359458661860486\"\n  start_timestamp: 2026-11-22T00:54:18.209Z\n  end_timestamp: 2026-11-22T00:54:19.209Z\n  type: custom\n  service: fraud-detection\n  resource_name: process orders\n  resource_hash: 56f8d114eeca5b33\n  host: desktop-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - kube_namespace:demo\n    - kube_deployment:fraud-detection\n    - kube_replica_set:fraud-detection-6b9fdc9cd9\n    - pod_name:fraud-detection-6b9fdc9cd9-l8rcg\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    deployment:\n        environment:\n            name: production\n    duration: 1.000514792e+09\n    env: production\n    host:\n        arch: aarch64\n        name: fraud-detection-6b9fdc9cd9-l8rcg\n    k8s:\n        cluster:\n            uid: 5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\n        deployment:\n            name: fraud-detection\n        namespace:\n            name: demo\n        node:\n            name: desktop-control-plane\n        pod:\n            name: fraud-detection-6b9fdc9cd9-l8rcg\n            start_time: \"2026-11-21T21:08:10Z\"\n            uid: d3fdf7c6-6caf-409e-a147-9be8df86af43\n        replicaset:\n            name: fraud-detection-6b9fdc9cd9\n            uid: 15ad084e-e8ce-49c3-af27-0dfe03b33c5e\n    kafka:\n        record:\n            queue_time_ms: 527867\n    language: java\n    messaging:\n        client_id: consumer-fraud-detection-1\n        destination:\n            name: orders\n            partition:\n                id: \"0\"\n        kafka:\n            consumer:\n                group: fraud-detection\n            message:\n                offset: 1363\n        message:\n            body:\n                size: 180\n        operation: process\n        system: kafka\n    os:\n        description: Linux 7.0.14-linuxkit\n        type: linux\n        version: 7.0.14-linuxkit\n    otel:\n        library:\n            name: io.opentelemetry.kafka-clients-0.11\n            version: 2.31.1-alpha\n        status_code: Unset\n        trace_id: c1b851043546be349bee0e696f6e6705\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    peer:\n        messaging:\n            destination: orders\n            system: kafka\n    process:\n        command_args: '[\"\\/usr\\/lib\\/jvm\\/java-17-openjdk-arm64\\/bin\\/java\", \"-jar\", \"fraud-detection-1.0-all.jar\"]'\n        executable:\n            path: /usr/lib/jvm/java-17-openjdk-arm64/bin/java\n        pid: 1\n        runtime:\n            description: Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\n            name: OpenJDK Runtime Environment\n            version: 17.0.18+8-Debian-1deb12u1\n    service:\n        criticality: low\n        instance:\n            id: ea733817-e11f-43dc-9042-1b007d7240e0\n        namespace: opentelemetry-demo\n    span:\n        kind: consumer\n    span_links:\n        - span_id: \"6051477627404585032\"\n          trace_id: \"17605458764507566247\"\n          trace_id_high: \"3105777933963618033\"\n    telemetry:\n        distro:\n            name: opentelemetry-java-instrumentation\n            version: 2.31.1\n        sdk:\n            language: java\n            name: opentelemetry\n            version: 1.65.0\n    thread:\n        id: 1\n        name: main\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: kafka.process\n- id: AaIAvzMxAABI_d2pAp6Heu6b\n  trace_id: c1b851043546be349bee0e696f6e6705\n  span_id: \"13880518973401344785\"\n  parent_id: \"12463359458661860486\"\n  start_timestamp: 2026-11-22T00:54:17.208Z\n  end_timestamp: 2026-11-22T00:54:18.209Z\n  type: custom\n  service: fraud-detection\n  resource_name: process orders\n  resource_hash: 56f8d114eeca5b33\n  host: desktop-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - kube_namespace:demo\n    - kube_deployment:fraud-detection\n    - kube_replica_set:fraud-detection-6b9fdc9cd9\n    - pod_name:fraud-detection-6b9fdc9cd9-l8rcg\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    deployment:\n        environment:\n            name: production\n    duration: 1.001392167e+09\n    env: production\n    host:\n        arch: aarch64\n        name: fraud-detection-6b9fdc9cd9-l8rcg\n    k8s:\n        cluster:\n            uid: 5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\n        deployment:\n            name: fraud-detection\n        namespace:\n            name: demo\n        node:\n            name: desktop-control-plane\n        pod:\n            name: fraud-detection-6b9fdc9cd9-l8rcg\n            start_time: \"2026-11-21T21:08:10Z\"\n            uid: d3fdf7c6-6caf-409e-a147-9be8df86af43\n        replicaset:\n            name: fraud-detection-6b9fdc9cd9\n            uid: 15ad084e-e8ce-49c3-af27-0dfe03b33c5e\n    kafka:\n        record:\n            queue_time_ms: 526865\n    language: java\n    messaging:\n        client_id: consumer-fraud-detection-1\n        destination:\n            name: orders\n            partition:\n                id: \"0\"\n        kafka:\n            consumer:\n                group: fraud-detection\n            message:\n                offset: 1362\n        message:\n            body:\n                size: 180\n        operation: process\n        system: kafka\n    os:\n        description: Linux 7.0.14-linuxkit\n        type: linux\n        version: 7.0.14-linuxkit\n    otel:\n        library:\n            name: io.opentelemetry.kafka-clients-0.11\n            version: 2.31.1-alpha\n        status_code: Unset\n        trace_id: c1b851043546be349bee0e696f6e6705\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    peer:\n        messaging:\n            destination: orders\n            system: kafka\n    process:\n        command_args: '[\"\\/usr\\/lib\\/jvm\\/java-17-openjdk-arm64\\/bin\\/java\", \"-jar\", \"fraud-detection-1.0-all.jar\"]'\n        executable:\n            path: /usr/lib/jvm/java-17-openjdk-arm64/bin/java\n        pid: 1\n        runtime:\n            description: Debian OpenJDK 64-Bit Server VM 17.0.18+8-Debian-1deb12u1\n            name: OpenJDK Runtime Environment\n            version: 17.0.18+8-Debian-1deb12u1\n    service:\n        criticality: low\n        instance:\n            id: ea733817-e11f-43dc-9042-1b007d7240e0\n        namespace: opentelemetry-demo\n    span:\n        kind: consumer\n    span_links:\n        - span_id: \"6051477627404585032\"\n          trace_id: \"17605458764507566247\"\n          trace_id_high: \"3105777933963618033\"\n    telemetry:\n        distro:\n            name: opentelemetry-java-instrumentation\n            version: 2.31.1\n        sdk:\n            language: java\n            name: opentelemetry\n            version: 1.65.0\n    thread:\n        id: 1\n        name: main\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: kafka.process\n</YAML_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:25:11.281000Z",
+      "ended_at": "2026-11-22T04:25:11.707000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01AWp4mwgtAXV6nPJJEsrVYv",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst spans = new v2.SpansApi(client.createConfiguration());\nconst windows = {\n  incident: [\"2026-11-22T00:44:20Z\", \"2026-11-22T00:54:20Z\"],\n  hour_before: [\"2026-11-21T23:44:20Z\", \"2026-11-22T00:44:20Z\"],\n};\nconst out = {};\nfor (const [name, [from, to]] of Object.entries(windows)) {\n  const r = await spans.aggregateSpans({ body: { data: { type: \"aggregate_request\", attributes: {\n    filter: { query: \"service:fraud-detection operation_name:kafka.process\", from, to },\n    compute: [\n      { aggregation: \"count\", metric: \"*\", type: \"total\" },\n      { aggregation: \"pc50\", metric: \"@kafka.record.queue_time_ms\" },\n      { aggregation: \"pc95\", metric: \"@kafka.record.queue_time_ms\" },\n      { aggregation: \"max\", metric: \"@kafka.record.queue_time_ms\" },\n      { aggregation: \"min\", metric: \"@kafka.record.queue_time_ms\" },\n    ],\n  }}}});\n  out[name] = (r.data ?? []).map(b => b.attributes?.compute);\n}\nreturn out;",
+        "telemetry": {
+          "intent": "Compute median and p95 Kafka queue time for fraud-detection order events in incident and prior-hour windows"
+        },
+        "timeout": 60
+      },
+      "raw_result": "{\"outcome\":\"failure\",\"failure_code\":\"script_error\",\"success\":false,\"error\":\"TypeError: Unknown SpansAggregationFunction enum value \\\"pc50\\\" at body.data.attributes.compute[1].aggregation; expected one of \\\"count\\\", \\\"cardinality\\\", \\\"pc75\\\", \\\"pc90\\\", \\\"pc95\\\", \\\"pc98\\\", \\\"pc99\\\", \\\"sum\\\", \\\"min\\\", \\\"max\\\", \\\"avg\\\", \\\"median\\\"\",\"duration\":\"277ms\",\"diagnostics\":{\"api_calls\":{\"total\":0,\"succeeded\":0,\"failed\":0},\"console_truncated\":false}}",
+      "result_size_bytes": 440,
+      "classification": "rejected",
+      "raw_result_text": "{\"outcome\":\"failure\",\"failure_code\":\"script_error\",\"success\":false,\"error\":\"TypeError: Unknown SpansAggregationFunction enum value \\\"pc50\\\" at body.data.attributes.compute[1].aggregation; expected one of \\\"count\\\", \\\"cardinality\\\", \\\"pc75\\\", \\\"pc90\\\", \\\"pc95\\\", \\\"pc98\\\", \\\"pc99\\\", \\\"sum\\\", \\\"min\\\", \\\"max\\\", \\\"avg\\\", \\\"median\\\"\",\"duration\":\"277ms\",\"diagnostics\":{\"api_calls\":{\"total\":0,\"succeeded\":0,\"failed\":0},\"console_truncated\":false}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:25:17.022000Z",
+      "ended_at": "2026-11-22T04:25:17.686000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01BMQrNMNEQMxFVaxFu9E3Cf",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst spans = new v2.SpansApi(client.createConfiguration());\nconst windows = {\n  incident: [\"2026-11-22T00:44:20Z\", \"2026-11-22T00:54:20Z\"],\n  hour_before: [\"2026-11-21T23:44:20Z\", \"2026-11-22T00:44:20Z\"],\n};\nconst out = {};\nfor (const [name, [from, to]] of Object.entries(windows)) {\n  const r = await spans.aggregateSpans({ body: { data: { type: \"aggregate_request\", attributes: {\n    filter: { query: \"service:fraud-detection operation_name:kafka.process\", from, to },\n    compute: [\n      { aggregation: \"count\", metric: \"*\" },\n      { aggregation: \"median\", metric: \"@kafka.record.queue_time_ms\" },\n      { aggregation: \"pc95\", metric: \"@kafka.record.queue_time_ms\" },\n      { aggregation: \"max\", metric: \"@kafka.record.queue_time_ms\" },\n      { aggregation: \"min\", metric: \"@kafka.record.queue_time_ms\" },\n    ],\n  }}}});\n  out[name] = (r.data ?? []).map(b => b.attributes?.compute);\n}\nreturn out;",
+        "telemetry": {
+          "intent": "Compute median and p95 Kafka queue time for fraud-detection order events in incident and prior-hour windows"
+        },
+        "timeout": 60
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"hour_before\":[{\"c0\":199,\"c1\":5.002829575110705,\"c2\":10.913817739716837,\"c3\":24,\"c4\":1}],\"incident\":[{\"c0\":582,\"c1\":260501.96650438255,\"c2\":494047.5386977139,\"c3\":527867,\"c4\":6}]},\"duration\":\"394ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 685,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"hour_before\":[{\"c0\":199,\"c1\":5.002829575110705,\"c2\":10.913817739716837,\"c3\":24,\"c4\":1}],\"incident\":[{\"c0\":582,\"c1\":260501.96650438255,\"c2\":494047.5386977139,\"c3\":527867,\"c4\":6}]},\"duration\":\"394ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:25:20.304000Z",
+      "ended_at": "2026-11-22T04:25:21.170000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 9,
+  "final_answer": "**Answer (from indexed Datadog APM spans):**\n\n| Window (UTC) | Order events (n) | Median queue wait | p95 queue wait |\n|---|---|---|---|\n| Incident: 2026-11-22T00:44:20Z to 00:54:20Z | 582 | ≈ 260.5 s (≈ 4.3 min) | ≈ 494.0 s (≈ 8.2 min) |\n| Hour before: 2026-11-21T23:44:20Z to 00:44:20Z | 199 | ≈ 5.0 ms | ≈ 10.9 ms |\n\n**Evidence**\n\n- Queue wait is the `@kafka.record.queue_time_ms` attribute on `kafka.process` spans from `service:fraud-detection` (`resource_name: process orders`, topic `orders`, consumer group `fraud-detection`). I confirmed the attribute on sample spans, for example `queue_time_ms: 527867` at 00:54:18Z.\n- The incident window's queue times climb to a maximum of 527,867 ms (about 8.8 min). The hour before has a maximum of 24 ms and a minimum of 1 ms.\n- Counts reconcile: 199 + 582 = 781 `kafka.process` spans over the full 70-minute range.\n- I computed the percentiles with `aggregateSpans` using the `median` and `pc95` functions.\n\n**Uncertainty**\n\n- **Sampling bias:** Datadog's own note says these figures come from indexed spans only, which retention filters keep more often for slow traffic. That likely pushes the medians and p95s upward. Total event counts and true percentiles over all traffic would need the `trace.*` metrics or unsampled data, and I did not check those.\n- **Percentile method:** The values are server-side estimates, not exact order statistics.\n- **Stage coverage:** I measured only `kafka.process` spans. I did not check whether `kafka.receive` spans carry a separate queue-time figure.\n- **Window boundaries:** Spans are assigned to windows by their timestamps, which I took as the processing time.",
+  "tokens": {
+    "input": 18,
+    "output": 5150,
+    "cache_read": 203977,
+    "cache_write": 31605,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.01093757,
+  "model_time_seconds": null,
+  "tool_time_seconds": 4.6000000000000005,
+  "started_at": "2026-11-22T04:24:48.747970Z",
+  "ended_at": "2026-11-22T04:25:27.328308Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

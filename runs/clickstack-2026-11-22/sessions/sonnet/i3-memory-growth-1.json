@@ -1,0 +1,424 @@
+{
+  "id": "9ee7a3da-8e9b-4b22-b993-fe5df3bbaed3",
+  "run_id": "clickstack-2026-11-22-sonnet",
+  "question_id": "i3-memory-growth",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "i3-memory-growth",
+    "text": "Is any container leaking memory between 2026-11-21T23:33:54Z and 2026-11-22T00:13:54Z? If so, which one, and how much did its working-set memory climb?",
+    "windows": {
+      "window": {
+        "start": "2026-11-21T23:33:54Z",
+        "end": "2026-11-22T00:13:54Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "working-set": "-- Growth per pod: its peak in the window minus its last sample before it. A pod with no sample\n-- in the 5 minutes before started in the window (a release or a restart elsewhere), so its\n-- warm-up can't pass for a leak; a container grows by its pods' most.\nSELECT ranked[1].1 AS container, round(ranked[1].2 / 1048576, 1) AS growth_mib\nFROM (\n  SELECT arrayReverseSort(x -> x.2, groupArray((container, growth))) AS ranked\n  FROM (\n    SELECT container, max(growth) AS growth\n    FROM (\n      SELECT ResourceAttributes['k8s.container.name'] AS container,\n             maxIf(Value, TimeUnix >= parseDateTime64BestEffort('2026-11-21T23:33:54Z', 9))\n               - argMaxIf(Value, TimeUnix, TimeUnix < parseDateTime64BestEffort('2026-11-21T23:33:54Z', 9)) AS growth\n      FROM otel.metrics_gauge_dedup\n      WHERE MetricName = 'container.memory.working_set'\n        AND TimeUnix >= parseDateTime64BestEffort('2026-11-21T23:33:54Z', 9) - INTERVAL 5 MINUTE\n        AND TimeUnix < parseDateTime64BestEffort('2026-11-22T00:13:54Z', 9)\n      GROUP BY ResourceAttributes['k8s.pod.name'], container\n      HAVING countIf(TimeUnix < parseDateTime64BestEffort('2026-11-21T23:33:54Z', 9)) > 0\n         AND countIf(TimeUnix >= parseDateTime64BestEffort('2026-11-21T23:33:54Z', 9)) > 0\n    )\n    GROUP BY container\n  )\n)\n-- Keyed only when one container clearly grew the most: a new pod's warm-up can rival a leak.\nWHERE length(ranked) >= 1 AND ranked[1].2 > 0 AND (length(ranked) = 1 OR ranked[1].2 >= 1.5 * ranked[2].2)"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "3eb25bc2bd3a76d1ae32f24e55bbf30a773504dc38655ae4161b486f133dfa5e",
+  "tool_list": [
+    "Read",
+    "ToolSearch",
+    "mcp__clickstack__clickstack_describe_metric",
+    "mcp__clickstack__clickstack_describe_source",
+    "mcp__clickstack__clickstack_describe_table",
+    "mcp__clickstack__clickstack_emerging_signals",
+    "mcp__clickstack__clickstack_event_deltas",
+    "mcp__clickstack__clickstack_event_patterns",
+    "mcp__clickstack__clickstack_get_alert",
+    "mcp__clickstack__clickstack_get_dashboard",
+    "mcp__clickstack__clickstack_get_dashboard_tile",
+    "mcp__clickstack__clickstack_get_saved_search",
+    "mcp__clickstack__clickstack_get_webhook",
+    "mcp__clickstack__clickstack_list_metrics",
+    "mcp__clickstack__clickstack_list_sources",
+    "mcp__clickstack__clickstack_query_tile",
+    "mcp__clickstack__clickstack_query_tiles",
+    "mcp__clickstack__clickstack_search",
+    "mcp__clickstack__clickstack_search_dashboards",
+    "mcp__clickstack__clickstack_service_health",
+    "mcp__clickstack__clickstack_sql",
+    "mcp__clickstack__clickstack_table",
+    "mcp__clickstack__clickstack_timeseries",
+    "mcp__clickstack__clickstack_trace_top_time_consuming_ops",
+    "mcp__clickstack__clickstack_trace_waterfall"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-4_j_lz9j/workspace",
+    "session_id": "9ee7a3da-8e9b-4b22-b993-fe5df3bbaed3",
+    "tools": [
+      "Read",
+      "ToolSearch",
+      "mcp__clickstack__clickstack_describe_metric",
+      "mcp__clickstack__clickstack_describe_source",
+      "mcp__clickstack__clickstack_describe_table",
+      "mcp__clickstack__clickstack_emerging_signals",
+      "mcp__clickstack__clickstack_event_deltas",
+      "mcp__clickstack__clickstack_event_patterns",
+      "mcp__clickstack__clickstack_get_alert",
+      "mcp__clickstack__clickstack_get_dashboard",
+      "mcp__clickstack__clickstack_get_dashboard_tile",
+      "mcp__clickstack__clickstack_get_saved_search",
+      "mcp__clickstack__clickstack_get_webhook",
+      "mcp__clickstack__clickstack_list_metrics",
+      "mcp__clickstack__clickstack_list_sources",
+      "mcp__clickstack__clickstack_query_tile",
+      "mcp__clickstack__clickstack_query_tiles",
+      "mcp__clickstack__clickstack_search",
+      "mcp__clickstack__clickstack_search_dashboards",
+      "mcp__clickstack__clickstack_service_health",
+      "mcp__clickstack__clickstack_sql",
+      "mcp__clickstack__clickstack_table",
+      "mcp__clickstack__clickstack_timeseries",
+      "mcp__clickstack__clickstack_trace_top_time_consuming_ops",
+      "mcp__clickstack__clickstack_trace_waterfall"
+    ],
+    "mcp_servers": [
+      {
+        "name": "clickstack",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [
+      "mcp__clickstack__create_dashboard",
+      "mcp__clickstack__dashboard_examples",
+      "mcp__clickstack__query_guide"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "7c3dee6c-7b27-4b04-8fed-be5089086f27",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-4_j_lz9j/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-4_j_lz9j/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/84950.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-4_j_lz9j/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__clickstack__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-4_j_lz9j/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "9ee7a3da-8e9b-4b22-b993-fe5df3bbaed3",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-4_j_lz9j/.claude/projects",
+    "--disallowedTools",
+    "mcp__clickstack__clickstack_save_source,mcp__clickstack__clickstack_delete_source,mcp__clickstack__clickstack_save_webhook,mcp__clickstack__clickstack_delete_webhook,mcp__clickstack__clickstack_save_alert,mcp__clickstack__clickstack_save_dashboard,mcp__clickstack__clickstack_patch_dashboard,mcp__clickstack__clickstack_delete_dashboard,mcp__clickstack__clickstack_save_saved_search"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01LLYKPRGGCjxiLcXZqAqfd9",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__clickstack__clickstack_list_sources,mcp__clickstack__clickstack_list_metrics,mcp__clickstack__clickstack_timeseries,mcp__clickstack__clickstack_describe_metric,mcp__clickstack__clickstack_table",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_list_sources"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_list_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_timeseries"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_describe_metric"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_table"
+        }
+      ],
+      "result_size_bytes": 398,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_list_sources\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_list_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_timeseries\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_describe_metric\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_table\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T03:02:07.663000Z",
+      "ended_at": "2026-11-22T03:02:07.673000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011hJzJi3WUqTkSU8BPpMKbt",
+      "name": "mcp__clickstack__clickstack_list_sources",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"sources\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb9\",\n      \"name\": \"Logs\",\n      \"kind\": \"log\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_logs\",\n      \"eventAttributesColumn\": \"LogAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"body\": \"Body\",\n        \"serviceName\": \"ServiceName\",\n        \"severityText\": \"SeverityText\",\n        \"severityNumber\": \"SeverityNumber\",\n        \"eventName\": \"EventName\",\n        \"traceId\": \"TraceId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbb\",\n      \"name\": \"Traces\",\n      \"kind\": \"trace\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_traces\",\n      \"eventAttributesColumn\": \"SpanAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"spanName\": \"SpanName\",\n        \"duration\": \"Duration\",\n        \"durationPrecision\": 9,\n        \"statusCode\": \"StatusCode\",\n        \"serviceName\": \"ServiceName\",\n        \"traceId\": \"TraceId\",\n        \"spanId\": \"SpanId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbd\",\n      \"name\": \"Metrics\",\n      \"kind\": \"metric\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimeUnix\",\n      \"database\": \"default\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"metricTables\": {\n        \"gauge\": \"otel_metrics_gauge\",\n        \"histogram\": \"otel_metrics_histogram\",\n        \"sum\": \"otel_metrics_sum\",\n        \"summary\": \"otel_metrics_summary\",\n        \"exponential histogram\": \"otel_metrics_exponential_histogram\"\n      },\n      \"metricNamesPreview\": {\n        \"histogram\": [\n          \"jvm.gc.duration\",\n          \"otel.sdk.exporter.operation.duration\",\n          \"http.client.connection.duration\",\n          \"http.client.request.duration\",\n          \"db.client.connection.npgsql.create_time\",\n          \"http.server.request.duration\",\n          \"db.client.operation.duration\",\n          \"http.client.request.time_in_queue\",\n          \"otel.sdk.metric_reader.collection.duration\",\n          \"dns.lookup.duration\"\n        ],\n        \"sum\": [\n          \"k8s.pod.network.io\",\n          \"kafka.brokers\",\n          \"k8s.pod.network.errors\",\n          \"kafka.consumer_group.members\",\n          \"kafka.partition.replicas\",\n          \"k8s.node.network.io\",\n          \"k8s.pod.cpu.time\",\n          \"k8s.node.cpu.time\",\n          \"k8s.node.network.errors\",\n          \"container.cpu.time\"\n        ],\n        \"gauge\": [\n          \"container.memory.working_set\",\n          \"container.filesystem.usage\",\n          \"container.cpu.usage\",\n          \"container.filesystem.capacity\",\n          \"container.memory.page_faults\",\n          \"container.filesystem.available\",\n          \"container.memory.rss\",\n          \"container.memory.usage\",\n          \"container.memory.major_page_faults\",\n          \"k8s.daemonset.current_scheduled_nodes\"\n        ]\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbf\",\n      \"name\": \"Sessions\",\n      \"kind\": \"session\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimestampTime\",\n      \"table\": \"default.hyperdx_sessions\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\"\n    }\n  ],\n  \"connections\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb5\",\n      \"name\": \"Local ClickHouse\"\n    }\n  ],\n  \"metricsUsage\": \"Metric sources are queried with the same clickstack_timeseries / clickstack_table tools — set metricType + metricName on each select item (no describe call needed first). metricNamesPreview shows up to 10 recently-reported metric names per kind; clickstack_describe_source or clickstack_list_metrics list the full catalog. During investigations, metrics corroborate incident onset timing, quantify impact (request/error counters), and rule resource saturation in or out (cpu/memory gauges).\",\n  \"nextStep\": \"Call clickstack_describe_source with a sourceId above to get the full column schema, attribute keys, and sampled low-cardinality values before writing queries. connectionId is only needed for clickstack_sql.\"\n}"
+        }
+      ],
+      "result_size_bytes": 4171,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"sources\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb9\",\n      \"name\": \"Logs\",\n      \"kind\": \"log\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_logs\",\n      \"eventAttributesColumn\": \"LogAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"body\": \"Body\",\n        \"serviceName\": \"ServiceName\",\n        \"severityText\": \"SeverityText\",\n        \"severityNumber\": \"SeverityNumber\",\n        \"eventName\": \"EventName\",\n        \"traceId\": \"TraceId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbb\",\n      \"name\": \"Traces\",\n      \"kind\": \"trace\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_traces\",\n      \"eventAttributesColumn\": \"SpanAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"spanName\": \"SpanName\",\n        \"duration\": \"Duration\",\n        \"durationPrecision\": 9,\n        \"statusCode\": \"StatusCode\",\n        \"serviceName\": \"ServiceName\",\n        \"traceId\": \"TraceId\",\n        \"spanId\": \"SpanId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbd\",\n      \"name\": \"Metrics\",\n      \"kind\": \"metric\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimeUnix\",\n      \"database\": \"default\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"metricTables\": {\n        \"gauge\": \"otel_metrics_gauge\",\n        \"histogram\": \"otel_metrics_histogram\",\n        \"sum\": \"otel_metrics_sum\",\n        \"summary\": \"otel_metrics_summary\",\n        \"exponential histogram\": \"otel_metrics_exponential_histogram\"\n      },\n      \"metricNamesPreview\": {\n        \"histogram\": [\n          \"jvm.gc.duration\",\n          \"otel.sdk.exporter.operation.duration\",\n          \"http.client.connection.duration\",\n          \"http.client.request.duration\",\n          \"db.client.connection.npgsql.create_time\",\n          \"http.server.request.duration\",\n          \"db.client.operation.duration\",\n          \"http.client.request.time_in_queue\",\n          \"otel.sdk.metric_reader.collection.duration\",\n          \"dns.lookup.duration\"\n        ],\n        \"sum\": [\n          \"k8s.pod.network.io\",\n          \"kafka.brokers\",\n          \"k8s.pod.network.errors\",\n          \"kafka.consumer_group.members\",\n          \"kafka.partition.replicas\",\n          \"k8s.node.network.io\",\n          \"k8s.pod.cpu.time\",\n          \"k8s.node.cpu.time\",\n          \"k8s.node.network.errors\",\n          \"container.cpu.time\"\n        ],\n        \"gauge\": [\n          \"container.memory.working_set\",\n          \"container.filesystem.usage\",\n          \"container.cpu.usage\",\n          \"container.filesystem.capacity\",\n          \"container.memory.page_faults\",\n          \"container.filesystem.available\",\n          \"container.memory.rss\",\n          \"container.memory.usage\",\n          \"container.memory.major_page_faults\",\n          \"k8s.daemonset.current_scheduled_nodes\"\n        ]\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbf\",\n      \"name\": \"Sessions\",\n      \"kind\": \"session\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimestampTime\",\n      \"table\": \"default.hyperdx_sessions\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\"\n    }\n  ],\n  \"connections\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb5\",\n      \"name\": \"Local ClickHouse\"\n    }\n  ],\n  \"metricsUsage\": \"Metric sources are queried with the same clickstack_timeseries / clickstack_table tools — set metricType + metricName on each select item (no describe call needed first). metricNamesPreview shows up to 10 recently-reported metric names per kind; clickstack_describe_source or clickstack_list_metrics list the full catalog. During investigations, metrics corroborate incident onset timing, quantify impact (request/error counters), and rule resource saturation in or out (cpu/memory gauges).\",\n  \"nextStep\": \"Call clickstack_describe_source with a sourceId above to get the full column schema, attribute keys, and sampled low-cardinality values before writing queries. connectionId is only needed for clickstack_sql.\"\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T03:02:09.118000Z",
+      "ended_at": "2026-11-22T03:02:09.407000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011ANj62NTRCd2teMSnAqtCL",
+      "name": "mcp__clickstack__clickstack_describe_metric",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbd",
+        "metricName": "container.memory.working_set",
+        "kind": "gauge",
+        "startTime": "2026-11-21T23:33:54Z",
+        "endTime": "2026-11-22T00:13:54Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"metricName\": \"container.memory.working_set\",\n  \"kinds\": [\n    {\n      \"kind\": \"gauge\",\n      \"tableName\": \"otel_metrics_gauge\",\n      \"unit\": \"By\",\n      \"description\": \"Container memory working_set\",\n      \"attributeKeys\": {\n        \"ResourceAttributes\": [\n          \"deployment.environment\",\n          \"deployment.environment.name\",\n          \"k8s.container.name\",\n          \"k8s.namespace.name\",\n          \"k8s.pod.name\",\n          \"k8s.pod.uid\",\n          \"service.namespace\",\n          \"container.image.name\",\n          \"k8s.cluster.uid\",\n          \"k8s.deployment.name\",\n          \"k8s.node.name\",\n          \"k8s.pod.start_time\",\n          \"k8s.replicaset.name\",\n          \"k8s.replicaset.uid\",\n          \"service.instance.id\",\n          \"service.name\",\n          \"service.version\",\n          \"k8s.daemonset.name\",\n          \"k8s.daemonset.uid\"\n        ]\n      },\n      \"usage\": \"Gauge: use aggFn:\\\"last_value\\\"|\\\"avg\\\"|\\\"min\\\"|\\\"max\\\" on Value. Set isDelta:true for Prometheus-style delta over each bucket.\",\n      \"attributeValues\": {\n        \"ResourceAttributes['deployment.environment']\": [\n          \"production\"\n        ],\n        \"ResourceAttributes['deployment.environment.name']\": [\n          \"production\"\n        ],\n        \"ResourceAttributes['k8s.container.name']\": [\n          \"opentelemetry-collector\",\n          \"etcd\",\n          \"kube-controller-manager\",\n          \"accounting\",\n          \"kube-apiserver\",\n          \"kube-scheduler\",\n          \"checkout\",\n          \"ad\",\n          \"astronomy-db\",\n          \"cart\"\n        ],\n        \"ResourceAttributes['k8s.namespace.name']\": [\n          \"demo\",\n          \"local-path-storage\",\n          \"kube-system\"\n        ],\n        \"ResourceAttributes['k8s.pod.name']\": [\n          \"accounting-578946f79d-4ztjm\",\n          \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n          \"kube-apiserver-desktop-control-plane\",\n          \"ad-84778b69f-ktrj5\",\n          \"cart-9f8ddf884-k7d5q\",\n          \"kube-scheduler-desktop-control-plane\",\n          \"etcd-desktop-control-plane\",\n          \"kube-controller-manager-desktop-control-plane\",\n          \"astronomy-db-75fcf5f79d-fx4hf\",\n          \"checkout-b96d74f94-9m96x\"\n        ],\n        \"ResourceAttributes['k8s.pod.uid']\": [\n          \"0f9c9daa8233c72dc5e1aadd4741fa51\",\n          \"f7242150-fce7-4cdb-aef6-fbc8a4b162cb\",\n          \"028bda77fc960a7cd2f69431ee6603cb\",\n          \"f56bc406-6ea6-469b-93ec-483e16a07260\",\n          \"299edf8b-d27b-493d-9653-2c72a979cd8c\",\n          \"156faf3a-1761-43a3-83fa-1e05295c28a4\",\n          \"3b6affc75e6f956ad9a6330087c47738\",\n          \"d926efd96726d0b6aae0a39e111b611b\",\n          \"bdbb1aeb-aaec-4764-8ff0-95767755aebd\",\n          \"d396be84-94d6-4349-90c2-002175401677\"\n        ],\n        \"ResourceAttributes['service.namespace']\": [\n          \"demo\",\n          \"local-path-storage\",\n          \"kube-system\",\n          \"opentelemetry-demo\"\n        ],\n        \"ResourceAttributes['container.image.name']\": [\n          \"otel/opentelemetry-collector-contrib\",\n          \"docker.io/kindest/kindnetd\",\n          \"registry.k8s.io/kube-proxy\",\n          \"ghcr.io/open-telemetry/demo\",\n          \"docker.io/kindest/local-path-provisioner\",\n          \"ghcr.io/valkey-io/valkey\",\n          \"postgres\",\n          \"registry.k8s.io/coredns/coredns\",\n          \"opentelemetry-demo\"\n        ],\n        \"ResourceAttributes['k8s.cluster.uid']\": [\n          \"f83cc543-0a9e-4320-824c-e14841e7dfda\"\n        ],\n        \"ResourceAttributes['k8s.deployment.name']\": [\n          \"accounting\",\n          \"email\",\n          \"cluster-telemetry\",\n          \"checkout\",\n          \"currency\",\n          \"ad\",\n          \"coredns\",\n          \"astronomy-db\",\n          \"cart\"\n        ],\n        \"ResourceAttributes['k8s.node.name']\": [\n          \"desktop-control-plane\"\n        ],\n        \"ResourceAttributes['k8s.pod.start_time']\": [\n          \"2026-11-21T21:13:22Z\",\n          \"2026-11-21T22:18:31Z\",\n          \"2026-11-21T23:48:58Z\",\n          \"2026-10-30T06:01:13Z\",\n          \"2026-11-21T21:13:34Z\",\n          \"2026-11-21T21:13:20Z\",\n          \"2026-10-30T06:01:14Z\",\n          \"2026-11-21T13:33:11Z\",\n          \"2026-11-21T21:13:21Z\"\n        ]\n      },\n      \"attributeValuesMeta\": {\n        \"sampledKeys\": [\n          \"ResourceAttributes['deployment.environment']\",\n          \"ResourceAttributes['deployment.environment.name']\",\n          \"ResourceAttributes['k8s.container.name']\",\n          \"ResourceAttributes['k8s.namespace.name']\",\n          \"ResourceAttributes['k8s.pod.name']\",\n          \"ResourceAttributes['k8s.pod.uid']\",\n          \"ResourceAttributes['service.namespace']\",\n          \"ResourceAttributes['container.image.name']\",\n          \"ResourceAttributes['k8s.cluster.uid']\",\n          \"ResourceAttributes['k8s.deployment.name']\",\n          \"ResourceAttributes['k8s.node.name']\",\n          \"ResourceAttributes['k8s.pod.start_time']\"\n        ],\n        \"truncatedKeys\": [\n          \"ResourceAttributes['k8s.replicaset.name']\",\n          \"ResourceAttributes['k8s.replicaset.uid']\",\n          \"ResourceAttributes['service.instance.id']\",\n          \"ResourceAttributes['service.name']\",\n          \"ResourceAttributes['service.version']\",\n          \"ResourceAttributes['k8s.daemonset.name']\",\n          \"ResourceAttributes['k8s.daemonset.uid']\"\n        ]\n      }\n    }\n  ],\n  \"nextSteps\": {\n    \"query\": \"Example: clickstack_timeseries({ sourceId: \\\"6b0209648b0939c692affdbd\\\", select: [{ aggFn: \\\"avg\\\", metricType: \\\"gauge\\\", metricName: \\\"container.memory.working_set\\\" }] })\"\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 5517,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"metricName\": \"container.memory.working_set\",\n  \"kinds\": [\n    {\n      \"kind\": \"gauge\",\n      \"tableName\": \"otel_metrics_gauge\",\n      \"unit\": \"By\",\n      \"description\": \"Container memory working_set\",\n      \"attributeKeys\": {\n        \"ResourceAttributes\": [\n          \"deployment.environment\",\n          \"deployment.environment.name\",\n          \"k8s.container.name\",\n          \"k8s.namespace.name\",\n          \"k8s.pod.name\",\n          \"k8s.pod.uid\",\n          \"service.namespace\",\n          \"container.image.name\",\n          \"k8s.cluster.uid\",\n          \"k8s.deployment.name\",\n          \"k8s.node.name\",\n          \"k8s.pod.start_time\",\n          \"k8s.replicaset.name\",\n          \"k8s.replicaset.uid\",\n          \"service.instance.id\",\n          \"service.name\",\n          \"service.version\",\n          \"k8s.daemonset.name\",\n          \"k8s.daemonset.uid\"\n        ]\n      },\n      \"usage\": \"Gauge: use aggFn:\\\"last_value\\\"|\\\"avg\\\"|\\\"min\\\"|\\\"max\\\" on Value. Set isDelta:true for Prometheus-style delta over each bucket.\",\n      \"attributeValues\": {\n        \"ResourceAttributes['deployment.environment']\": [\n          \"production\"\n        ],\n        \"ResourceAttributes['deployment.environment.name']\": [\n          \"production\"\n        ],\n        \"ResourceAttributes['k8s.container.name']\": [\n          \"opentelemetry-collector\",\n          \"etcd\",\n          \"kube-controller-manager\",\n          \"accounting\",\n          \"kube-apiserver\",\n          \"kube-scheduler\",\n          \"checkout\",\n          \"ad\",\n          \"astronomy-db\",\n          \"cart\"\n        ],\n        \"ResourceAttributes['k8s.namespace.name']\": [\n          \"demo\",\n          \"local-path-storage\",\n          \"kube-system\"\n        ],\n        \"ResourceAttributes['k8s.pod.name']\": [\n          \"accounting-578946f79d-4ztjm\",\n          \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n          \"kube-apiserver-desktop-control-plane\",\n          \"ad-84778b69f-ktrj5\",\n          \"cart-9f8ddf884-k7d5q\",\n          \"kube-scheduler-desktop-control-plane\",\n          \"etcd-desktop-control-plane\",\n          \"kube-controller-manager-desktop-control-plane\",\n          \"astronomy-db-75fcf5f79d-fx4hf\",\n          \"checkout-b96d74f94-9m96x\"\n        ],\n        \"ResourceAttributes['k8s.pod.uid']\": [\n          \"0f9c9daa8233c72dc5e1aadd4741fa51\",\n          \"f7242150-fce7-4cdb-aef6-fbc8a4b162cb\",\n          \"028bda77fc960a7cd2f69431ee6603cb\",\n          \"f56bc406-6ea6-469b-93ec-483e16a07260\",\n          \"299edf8b-d27b-493d-9653-2c72a979cd8c\",\n          \"156faf3a-1761-43a3-83fa-1e05295c28a4\",\n          \"3b6affc75e6f956ad9a6330087c47738\",\n          \"d926efd96726d0b6aae0a39e111b611b\",\n          \"bdbb1aeb-aaec-4764-8ff0-95767755aebd\",\n          \"d396be84-94d6-4349-90c2-002175401677\"\n        ],\n        \"ResourceAttributes['service.namespace']\": [\n          \"demo\",\n          \"local-path-storage\",\n          \"kube-system\",\n          \"opentelemetry-demo\"\n        ],\n        \"ResourceAttributes['container.image.name']\": [\n          \"otel/opentelemetry-collector-contrib\",\n          \"docker.io/kindest/kindnetd\",\n          \"registry.k8s.io/kube-proxy\",\n          \"ghcr.io/open-telemetry/demo\",\n          \"docker.io/kindest/local-path-provisioner\",\n          \"ghcr.io/valkey-io/valkey\",\n          \"postgres\",\n          \"registry.k8s.io/coredns/coredns\",\n          \"opentelemetry-demo\"\n        ],\n        \"ResourceAttributes['k8s.cluster.uid']\": [\n          \"f83cc543-0a9e-4320-824c-e14841e7dfda\"\n        ],\n        \"ResourceAttributes['k8s.deployment.name']\": [\n          \"accounting\",\n          \"email\",\n          \"cluster-telemetry\",\n          \"checkout\",\n          \"currency\",\n          \"ad\",\n          \"coredns\",\n          \"astronomy-db\",\n          \"cart\"\n        ],\n        \"ResourceAttributes['k8s.node.name']\": [\n          \"desktop-control-plane\"\n        ],\n        \"ResourceAttributes['k8s.pod.start_time']\": [\n          \"2026-11-21T21:13:22Z\",\n          \"2026-11-21T22:18:31Z\",\n          \"2026-11-21T23:48:58Z\",\n          \"2026-10-30T06:01:13Z\",\n          \"2026-11-21T21:13:34Z\",\n          \"2026-11-21T21:13:20Z\",\n          \"2026-10-30T06:01:14Z\",\n          \"2026-11-21T13:33:11Z\",\n          \"2026-11-21T21:13:21Z\"\n        ]\n      },\n      \"attributeValuesMeta\": {\n        \"sampledKeys\": [\n          \"ResourceAttributes['deployment.environment']\",\n          \"ResourceAttributes['deployment.environment.name']\",\n          \"ResourceAttributes['k8s.container.name']\",\n          \"ResourceAttributes['k8s.namespace.name']\",\n          \"ResourceAttributes['k8s.pod.name']\",\n          \"ResourceAttributes['k8s.pod.uid']\",\n          \"ResourceAttributes['service.namespace']\",\n          \"ResourceAttributes['container.image.name']\",\n          \"ResourceAttributes['k8s.cluster.uid']\",\n          \"ResourceAttributes['k8s.deployment.name']\",\n          \"ResourceAttributes['k8s.node.name']\",\n          \"ResourceAttributes['k8s.pod.start_time']\"\n        ],\n        \"truncatedKeys\": [\n          \"ResourceAttributes['k8s.replicaset.name']\",\n          \"ResourceAttributes['k8s.replicaset.uid']\",\n          \"ResourceAttributes['service.instance.id']\",\n          \"ResourceAttributes['service.name']\",\n          \"ResourceAttributes['service.version']\",\n          \"ResourceAttributes['k8s.daemonset.name']\",\n          \"ResourceAttributes['k8s.daemonset.uid']\"\n        ]\n      }\n    }\n  ],\n  \"nextSteps\": {\n    \"query\": \"Example: clickstack_timeseries({ sourceId: \\\"6b0209648b0939c692affdbd\\\", select: [{ aggFn: \\\"avg\\\", metricType: \\\"gauge\\\", metricName: \\\"container.memory.working_set\\\" }] })\"\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T03:02:11.750000Z",
+      "ended_at": "2026-11-22T03:02:11.860000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01TPPnSyWq3zvcgejAmcpk76",
+      "name": "mcp__clickstack__clickstack_table",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbd",
+        "select": [
+          {
+            "aggFn": "min",
+            "metricType": "gauge",
+            "metricName": "container.memory.working_set",
+            "alias": "min"
+          },
+          {
+            "aggFn": "max",
+            "metricType": "gauge",
+            "metricName": "container.memory.working_set",
+            "alias": "max"
+          },
+          {
+            "aggFn": "avg",
+            "metricType": "gauge",
+            "metricName": "container.memory.working_set",
+            "alias": "avg_first10m",
+            "where": "TimeUnix < '2026-11-21 23:43:54'",
+            "whereLanguage": "sql"
+          },
+          {
+            "aggFn": "avg",
+            "metricType": "gauge",
+            "metricName": "container.memory.working_set",
+            "alias": "avg_last10m",
+            "where": "TimeUnix >= '2026-11-22 00:03:54'",
+            "whereLanguage": "sql"
+          }
+        ],
+        "groupBy": "ResourceAttributes['k8s.namespace.name'], ResourceAttributes['k8s.pod.name'], ResourceAttributes['k8s.container.name']",
+        "startTime": "2026-11-21T23:33:54Z",
+        "endTime": "2026-11-22T00:13:54Z",
+        "orderBy": "max DESC",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"min\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"max\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"avg_first10m\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"avg_last10m\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.pod.name')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.container.name')\",\n        \"type\": \"String\"\n      }\n    ],\n    \"data\": [\n      {\n        \"min\": 619970560,\n        \"max\": 638672896,\n        \"avg_first10m\": 620440780.8,\n        \"avg_last10m\": 634908672,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kafka\"\n      },\n      {\n        \"min\": 309055488,\n        \"max\": 314499072,\n        \"avg_first10m\": 313736396.8,\n        \"avg_last10m\": 313062120.72727275,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-apiserver-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-apiserver\"\n      },\n      {\n        \"min\": 251027456,\n        \"max\": 251826176,\n        \"avg_first10m\": 251244953.6,\n        \"avg_last10m\": 251464983.27272728,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"fraud-detection-6b9fdc9cd9-tg84q\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"fraud-detection\"\n      },\n      {\n        \"min\": 225943552,\n        \"max\": 236163072,\n        \"avg_first10m\": 229358796.8,\n        \"avg_last10m\": null,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"ad-787f8c8655-mdm48\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"ad\"\n      },\n      {\n        \"min\": 201801728,\n        \"max\": 212070400,\n        \"avg_first10m\": null,\n        \"avg_last10m\": 211175237.8181818,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"ad-84778b69f-ktrj5\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"ad\"\n      },\n      {\n        \"min\": 156078080,\n        \"max\": 156647424,\n        \"avg_first10m\": 156197273.6,\n        \"avg_last10m\": 156544279.27272728,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"accounting-578946f79d-4ztjm\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"accounting\"\n      },\n      {\n        \"min\": 116301824,\n        \"max\": 132980736,\n        \"avg_first10m\": 129212825.6,\n        \"avg_last10m\": 125985512.72727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"otel-collector-agent-8gq47\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"opentelemetry-collector\"\n      },\n      {\n        \"min\": 111030272,\n        \"max\": 120545280,\n        \"avg_first10m\": 113092608,\n        \"avg_last10m\": 118636916.36363636,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"opentelemetry-collector\"\n      },\n      {\n        \"min\": 105070592,\n        \"max\": 109764608,\n        \"avg_first10m\": 108573900.8,\n        \"avg_last10m\": 109379584,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"frontend-7b55c7487b-fc5st\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"frontend\"\n      },\n      {\n        \"min\": 91639808,\n        \"max\": 104370176,\n        \"avg_first10m\": 92549120,\n        \"avg_last10m\": 91968605.0909091,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-controller-manager-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-controller-manager\"\n      },\n      {\n        \"min\": 54259712,\n        \"max\": 104288256,\n        \"avg_first10m\": 85177958.4,\n        \"avg_last10m\": 76187238.4,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"email-995859694-2ss48\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"email\"\n      },\n      {\n        \"min\": 80678912,\n        \"max\": 81559552,\n        \"avg_first10m\": 80689971.2,\n        \"avg_last10m\": 81029678.54545455,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"load-generator-7dd4f4c448-7rgd7\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"load-generator\"\n      },\n      {\n        \"min\": 71057408,\n        \"max\": 71712768,\n        \"avg_first10m\": 71131955.2,\n        \"avg_last10m\": 71461050.18181819,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"payment-dd4f9f874-bmqwx\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"payment\"\n      },\n      {\n        \"min\": 68280320,\n        \"max\": 70475776,\n        \"avg_first10m\": 68595712,\n        \"avg_last10m\": 69870312.72727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cart-9f8ddf884-k7d5q\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"cart\"\n      },\n      {\n        \"min\": 67694592,\n        \"max\": 70197248,\n        \"avg_first10m\": 69128192,\n        \"avg_last10m\": 68351813.81818181,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"etcd-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"etcd\"\n      },\n      {\n        \"min\": 50614272,\n        \"max\": 52518912,\n        \"avg_first10m\": 50627379.2,\n        \"avg_last10m\": 51771205.81818182,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"recommendation-7956b75799-49t2w\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"recommendation\"\n      },\n      {\n        \"min\": 42569728,\n        \"max\": 43630592,\n        \"avg_first10m\": 42996531.2,\n        \"avg_last10m\": 43019543.27272727,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-scheduler-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-scheduler\"\n      },\n      {\n        \"min\": 40488960,\n        \"max\": 43163648,\n        \"avg_first10m\": 42479616,\n        \"avg_last10m\": 42513128.72727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"astronomy-db-75fcf5f79d-fx4hf\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"astronomy-db\"\n      },\n      {\n        \"min\": 36589568,\n        \"max\": 38674432,\n        \"avg_first10m\": 37502566.4,\n        \"avg_last10m\": 36968634.18181818,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"coredns-589f44dc88-psk9b\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"coredns\"\n      },\n      {\n        \"min\": 19406848,\n        \"max\": 38330368,\n        \"avg_first10m\": 26720665.6,\n        \"avg_last10m\": 26262807.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kindnet-sl4tc\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kindnet-cni\"\n      },\n      {\n        \"min\": 28442624,\n        \"max\": 29233152,\n        \"avg_first10m\": 28501196.8,\n        \"avg_last10m\": 28446347.636363637,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-proxy-fhf9v\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-proxy\"\n      },\n      {\n        \"min\": 23937024,\n        \"max\": 25702400,\n        \"avg_first10m\": 24877875.2,\n        \"avg_last10m\": 24564084.363636363,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"coredns-589f44dc88-2n58l\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"coredns\"\n      },\n      {\n        \"min\": 24735744,\n        \"max\": 25526272,\n        \"avg_first10m\": 25006080,\n        \"avg_last10m\": 24869050.181818184,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"frontend-proxy-656c5d86d7-mcl2v\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"frontend-proxy\"\n      },\n      {\n        \"min\": 21049344,\n        \"max\": 22212608,\n        \"avg_first10m\": 21267251.2,\n        \"avg_last10m\": 21875991.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"product-catalog-fc9688c98-4lkgx\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"product-catalog\"\n      },\n      {\n        \"min\": 20926464,\n        \"max\": 21409792,\n        \"avg_first10m\": 20930560,\n        \"avg_last10m\": 21226589.09090909,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"quote-6996bbc694-cm5jc\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"quote\"\n      },\n      {\n        \"min\": 17616896,\n        \"max\": 18423808,\n        \"avg_first10m\": 17626316.8,\n        \"avg_last10m\": 17651153.454545453,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"checkout-b96d74f94-9m96x\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"checkout\"\n      },\n      {\n        \"min\": 18059264,\n        \"max\": 18169856,\n        \"avg_first10m\": 18076876.8,\n        \"avg_last10m\": 18094266.181818184,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"opamp-server-84559f75f4-xc4h6\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"opamp-server\"\n      },\n      {\n        \"min\": 17014784,\n        \"max\": 17059840,\n        \"avg_first10m\": 17056153.6,\n        \"avg_last10m\": 17034519.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"local-path-storage\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"local-path-provisioner-855c7b7774-b9d5j\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"local-path-provisioner\"\n      },\n      {\n        \"min\": 10739712,\n        \"max\": 11046912,\n        \"avg_first10m\": 10755276.8,\n        \"avg_last10m\": 10808599.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"shipping-648c995768-tntks\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"shipping\"\n      },\n      {\n        \"min\": 9940992,\n        \"max\": 10465280,\n        \"avg_first10m\": 10203136,\n        \"avg_last10m\": 10203136,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"valkey-cart-774dc7fd9f-4f754\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"valkey-cart\"\n      },\n      {\n        \"min\": 5435392,\n        \"max\": 5435392,\n        \"avg_first10m\": 5435392,\n        \"avg_last10m\": 5435392,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"telemetry-docs-654699d64d-5wts5\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"telemetry-docs\"\n      },\n      {\n        \"min\": 5025792,\n        \"max\": 5025792,\n        \"avg_first10m\": 5025792,\n        \"avg_last10m\": 5025792,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"image-provider-56b4bd8f98-j6crg\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"image-provider\"\n      },\n      {\n        \"min\": 3502080,\n        \"max\": 3784704,\n        \"avg_first10m\": 3518873.6,\n        \"avg_last10m\": 3546018.909090909,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"currency-778f6d4cf6-kbw8b\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"currency\"\n      }\n    ],\n    \"rows\": 33,\n    \"rows_before_limit_at_least\": 33,\n    \"statistics\": {\n      \"elapsed\": 0.148861708,\n      \"rows_read\": 1251820,\n      \"bytes_read\": 263004650\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 13777,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"min\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"max\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"avg_first10m\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"avg_last10m\",\n        \"type\": \"Nullable(Float64)\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.pod.name')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.container.name')\",\n        \"type\": \"String\"\n      }\n    ],\n    \"data\": [\n      {\n        \"min\": 619970560,\n        \"max\": 638672896,\n        \"avg_first10m\": 620440780.8,\n        \"avg_last10m\": 634908672,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kafka\"\n      },\n      {\n        \"min\": 309055488,\n        \"max\": 314499072,\n        \"avg_first10m\": 313736396.8,\n        \"avg_last10m\": 313062120.72727275,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-apiserver-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-apiserver\"\n      },\n      {\n        \"min\": 251027456,\n        \"max\": 251826176,\n        \"avg_first10m\": 251244953.6,\n        \"avg_last10m\": 251464983.27272728,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"fraud-detection-6b9fdc9cd9-tg84q\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"fraud-detection\"\n      },\n      {\n        \"min\": 225943552,\n        \"max\": 236163072,\n        \"avg_first10m\": 229358796.8,\n        \"avg_last10m\": null,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"ad-787f8c8655-mdm48\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"ad\"\n      },\n      {\n        \"min\": 201801728,\n        \"max\": 212070400,\n        \"avg_first10m\": null,\n        \"avg_last10m\": 211175237.8181818,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"ad-84778b69f-ktrj5\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"ad\"\n      },\n      {\n        \"min\": 156078080,\n        \"max\": 156647424,\n        \"avg_first10m\": 156197273.6,\n        \"avg_last10m\": 156544279.27272728,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"accounting-578946f79d-4ztjm\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"accounting\"\n      },\n      {\n        \"min\": 116301824,\n        \"max\": 132980736,\n        \"avg_first10m\": 129212825.6,\n        \"avg_last10m\": 125985512.72727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"otel-collector-agent-8gq47\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"opentelemetry-collector\"\n      },\n      {\n        \"min\": 111030272,\n        \"max\": 120545280,\n        \"avg_first10m\": 113092608,\n        \"avg_last10m\": 118636916.36363636,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"opentelemetry-collector\"\n      },\n      {\n        \"min\": 105070592,\n        \"max\": 109764608,\n        \"avg_first10m\": 108573900.8,\n        \"avg_last10m\": 109379584,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"frontend-7b55c7487b-fc5st\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"frontend\"\n      },\n      {\n        \"min\": 91639808,\n        \"max\": 104370176,\n        \"avg_first10m\": 92549120,\n        \"avg_last10m\": 91968605.0909091,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-controller-manager-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-controller-manager\"\n      },\n      {\n        \"min\": 54259712,\n        \"max\": 104288256,\n        \"avg_first10m\": 85177958.4,\n        \"avg_last10m\": 76187238.4,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"email-995859694-2ss48\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"email\"\n      },\n      {\n        \"min\": 80678912,\n        \"max\": 81559552,\n        \"avg_first10m\": 80689971.2,\n        \"avg_last10m\": 81029678.54545455,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"load-generator-7dd4f4c448-7rgd7\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"load-generator\"\n      },\n      {\n        \"min\": 71057408,\n        \"max\": 71712768,\n        \"avg_first10m\": 71131955.2,\n        \"avg_last10m\": 71461050.18181819,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"payment-dd4f9f874-bmqwx\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"payment\"\n      },\n      {\n        \"min\": 68280320,\n        \"max\": 70475776,\n        \"avg_first10m\": 68595712,\n        \"avg_last10m\": 69870312.72727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cart-9f8ddf884-k7d5q\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"cart\"\n      },\n      {\n        \"min\": 67694592,\n        \"max\": 70197248,\n        \"avg_first10m\": 69128192,\n        \"avg_last10m\": 68351813.81818181,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"etcd-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"etcd\"\n      },\n      {\n        \"min\": 50614272,\n        \"max\": 52518912,\n        \"avg_first10m\": 50627379.2,\n        \"avg_last10m\": 51771205.81818182,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"recommendation-7956b75799-49t2w\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"recommendation\"\n      },\n      {\n        \"min\": 42569728,\n        \"max\": 43630592,\n        \"avg_first10m\": 42996531.2,\n        \"avg_last10m\": 43019543.27272727,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-scheduler-desktop-control-plane\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-scheduler\"\n      },\n      {\n        \"min\": 40488960,\n        \"max\": 43163648,\n        \"avg_first10m\": 42479616,\n        \"avg_last10m\": 42513128.72727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"astronomy-db-75fcf5f79d-fx4hf\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"astronomy-db\"\n      },\n      {\n        \"min\": 36589568,\n        \"max\": 38674432,\n        \"avg_first10m\": 37502566.4,\n        \"avg_last10m\": 36968634.18181818,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"coredns-589f44dc88-psk9b\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"coredns\"\n      },\n      {\n        \"min\": 19406848,\n        \"max\": 38330368,\n        \"avg_first10m\": 26720665.6,\n        \"avg_last10m\": 26262807.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kindnet-sl4tc\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kindnet-cni\"\n      },\n      {\n        \"min\": 28442624,\n        \"max\": 29233152,\n        \"avg_first10m\": 28501196.8,\n        \"avg_last10m\": 28446347.636363637,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kube-proxy-fhf9v\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"kube-proxy\"\n      },\n      {\n        \"min\": 23937024,\n        \"max\": 25702400,\n        \"avg_first10m\": 24877875.2,\n        \"avg_last10m\": 24564084.363636363,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"kube-system\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"coredns-589f44dc88-2n58l\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"coredns\"\n      },\n      {\n        \"min\": 24735744,\n        \"max\": 25526272,\n        \"avg_first10m\": 25006080,\n        \"avg_last10m\": 24869050.181818184,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"frontend-proxy-656c5d86d7-mcl2v\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"frontend-proxy\"\n      },\n      {\n        \"min\": 21049344,\n        \"max\": 22212608,\n        \"avg_first10m\": 21267251.2,\n        \"avg_last10m\": 21875991.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"product-catalog-fc9688c98-4lkgx\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"product-catalog\"\n      },\n      {\n        \"min\": 20926464,\n        \"max\": 21409792,\n        \"avg_first10m\": 20930560,\n        \"avg_last10m\": 21226589.09090909,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"quote-6996bbc694-cm5jc\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"quote\"\n      },\n      {\n        \"min\": 17616896,\n        \"max\": 18423808,\n        \"avg_first10m\": 17626316.8,\n        \"avg_last10m\": 17651153.454545453,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"checkout-b96d74f94-9m96x\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"checkout\"\n      },\n      {\n        \"min\": 18059264,\n        \"max\": 18169856,\n        \"avg_first10m\": 18076876.8,\n        \"avg_last10m\": 18094266.181818184,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"opamp-server-84559f75f4-xc4h6\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"opamp-server\"\n      },\n      {\n        \"min\": 17014784,\n        \"max\": 17059840,\n        \"avg_first10m\": 17056153.6,\n        \"avg_last10m\": 17034519.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"local-path-storage\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"local-path-provisioner-855c7b7774-b9d5j\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"local-path-provisioner\"\n      },\n      {\n        \"min\": 10739712,\n        \"max\": 11046912,\n        \"avg_first10m\": 10755276.8,\n        \"avg_last10m\": 10808599.272727273,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"shipping-648c995768-tntks\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"shipping\"\n      },\n      {\n        \"min\": 9940992,\n        \"max\": 10465280,\n        \"avg_first10m\": 10203136,\n        \"avg_last10m\": 10203136,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"valkey-cart-774dc7fd9f-4f754\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"valkey-cart\"\n      },\n      {\n        \"min\": 5435392,\n        \"max\": 5435392,\n        \"avg_first10m\": 5435392,\n        \"avg_last10m\": 5435392,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"telemetry-docs-654699d64d-5wts5\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"telemetry-docs\"\n      },\n      {\n        \"min\": 5025792,\n        \"max\": 5025792,\n        \"avg_first10m\": 5025792,\n        \"avg_last10m\": 5025792,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"image-provider-56b4bd8f98-j6crg\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"image-provider\"\n      },\n      {\n        \"min\": 3502080,\n        \"max\": 3784704,\n        \"avg_first10m\": 3518873.6,\n        \"avg_last10m\": 3546018.909090909,\n        \"arrayElement(ResourceAttributes, 'k8s.namespace.name')\": \"demo\",\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"currency-778f6d4cf6-kbw8b\",\n        \"arrayElement(ResourceAttributes, 'k8s.container.name')\": \"currency\"\n      }\n    ],\n    \"rows\": 33,\n    \"rows_before_limit_at_least\": 33,\n    \"statistics\": {\n      \"elapsed\": 0.148861708,\n      \"rows_read\": 1251820,\n      \"bytes_read\": 263004650\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T03:02:16.359000Z",
+      "ended_at": "2026-11-22T03:02:16.525000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01EX9iEJHWxRvHCcfmg5BGTZ",
+      "name": "mcp__clickstack__clickstack_timeseries",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbd",
+        "select": [
+          {
+            "aggFn": "last_value",
+            "metricType": "gauge",
+            "metricName": "container.memory.working_set",
+            "alias": "ws"
+          }
+        ],
+        "where": "ResourceAttributes['k8s.container.name'] IN ('kafka','opentelemetry-collector') AND ResourceAttributes['k8s.pod.name'] IN ('kafka-5ccf4bcc7f-4fjp7','cluster-telemetry-58d8c8dcd7-sfgjr')",
+        "whereLanguage": "sql",
+        "groupBy": "ResourceAttributes['k8s.pod.name']",
+        "startTime": "2026-11-21T23:33:54Z",
+        "endTime": "2026-11-22T00:13:54Z",
+        "granularity": "5 minute"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"ws\",\n        \"type\": \"Float64\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.pod.name')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"ws\": 115007488,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:35:00Z\"\n      },\n      {\n        \"ws\": 620392448,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:35:00Z\"\n      },\n      {\n        \"ws\": 620208128,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:40:00Z\"\n      },\n      {\n        \"ws\": 111538176,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:40:00Z\"\n      },\n      {\n        \"ws\": 119013376,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:45:00Z\"\n      },\n      {\n        \"ws\": 628264960,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:45:00Z\"\n      },\n      {\n        \"ws\": 119418880,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:50:00Z\"\n      },\n      {\n        \"ws\": 627789824,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:50:00Z\"\n      },\n      {\n        \"ws\": 118669312,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:55:00Z\"\n      },\n      {\n        \"ws\": 630247424,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:55:00Z\"\n      },\n      {\n        \"ws\": 634294272,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:00:00Z\"\n      },\n      {\n        \"ws\": 118497280,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:00:00Z\"\n      },\n      {\n        \"ws\": 118501376,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:05:00Z\"\n      },\n      {\n        \"ws\": 634458112,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:05:00Z\"\n      },\n      {\n        \"ws\": 118497280,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:10:00Z\"\n      },\n      {\n        \"ws\": 638672896,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:10:00Z\"\n      }\n    ],\n    \"rows\": 16,\n    \"statistics\": {\n      \"elapsed\": 0.029291583,\n      \"rows_read\": 62847,\n      \"bytes_read\": 6044560\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 3419,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"ws\",\n        \"type\": \"Float64\"\n      },\n      {\n        \"name\": \"arrayElement(ResourceAttributes, 'k8s.pod.name')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"ws\": 115007488,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:35:00Z\"\n      },\n      {\n        \"ws\": 620392448,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:35:00Z\"\n      },\n      {\n        \"ws\": 620208128,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:40:00Z\"\n      },\n      {\n        \"ws\": 111538176,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:40:00Z\"\n      },\n      {\n        \"ws\": 119013376,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:45:00Z\"\n      },\n      {\n        \"ws\": 628264960,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:45:00Z\"\n      },\n      {\n        \"ws\": 119418880,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:50:00Z\"\n      },\n      {\n        \"ws\": 627789824,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:50:00Z\"\n      },\n      {\n        \"ws\": 118669312,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:55:00Z\"\n      },\n      {\n        \"ws\": 630247424,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:55:00Z\"\n      },\n      {\n        \"ws\": 634294272,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:00:00Z\"\n      },\n      {\n        \"ws\": 118497280,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:00:00Z\"\n      },\n      {\n        \"ws\": 118501376,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:05:00Z\"\n      },\n      {\n        \"ws\": 634458112,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:05:00Z\"\n      },\n      {\n        \"ws\": 118497280,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"cluster-telemetry-58d8c8dcd7-sfgjr\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:10:00Z\"\n      },\n      {\n        \"ws\": 638672896,\n        \"arrayElement(ResourceAttributes, 'k8s.pod.name')\": \"kafka-5ccf4bcc7f-4fjp7\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:10:00Z\"\n      }\n    ],\n    \"rows\": 16,\n    \"statistics\": {\n      \"elapsed\": 0.029291583,\n      \"rows_read\": 62847,\n      \"bytes_read\": 6044560\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T03:02:20.453000Z",
+      "ended_at": "2026-11-22T03:02:20.510000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 6,
+  "final_answer": "**Possibly, but the evidence is weak. The `kafka` container (pod `kafka-5ccf4bcc7f-4fjp7`, namespace `demo`) is the only plausible leak.** Its working set rose steadily over the window, but only by about 3%, and 40 minutes is short.\n\nI used `container.memory.working_set` (gauge) from the Metrics source, grouped by pod and container. The window was 23:33:54Z to 00:13:54Z.\n\n**Kafka working set over the window (last value in each 5-minute bucket):**\n\n| Time (UTC) | Working set |\n|---|---|\n| 23:35 | 620.4 MB |\n| 23:40 | 620.2 MB |\n| 23:45 | 628.3 MB |\n| 23:50 | 627.8 MB |\n| 23:55 | 630.2 MB |\n| 00:00 | 634.3 MB |\n| 00:05 | 634.5 MB |\n| 00:10 | 638.7 MB |\n\n- **Climb:** about +18 MB (+3%), from a minimum of 619.97 MB to a maximum of 638.67 MB. Comparing the first 10 minutes to the last 10 minutes gives an average of 620.4 MB rising to 634.9 MB, so +14.5 MB.\n- **Shape:** it is mostly upward with no drops, apart from small dips at 23:40 and 23:50. That is consistent with a leak.\n- **Size:** kafka is the largest container in the cluster, and a 3% rise could be JVM heap or page-cache growth.\n\n**Other containers I ruled out:**\n- **`cluster-telemetry` (opentelemetry-collector):** it went from about 113 MB to 119 MB on average. It peaked at 119.4 MB at 23:50, then stayed flat around 118.5 MB, so it isn't a continuing climb.\n- **`ad`:** its pod was replaced. `ad-787f8c8655-mdm48` stops reporting and `ad-84778b69f-ktrj5` appears. The pod start times in the metric attributes include 23:48:58Z, so this is probably a restart or rollout rather than a leak.\n- **The remaining roughly 30 containers:** all flat or fluctuating within about 1–2% of their own level, or falling. The larger swings were `email` (54 to 104 MB, then lower) and `kindnet-cni` (19 to 38 MB, then lower). Neither is a sustained rise.\n\n**Uncertainty:**\n- I only looked at a 40-minute window, so I can't tell a true leak from warm-up or normal growth. Checking kafka over several hours would settle it.\n- I didn't check other memory metrics such as `container.memory.rss` or `container.memory.usage`. I also didn't look at kafka's JVM metrics or logs.\n- My first-10-minute and last-10-minute comparison used timestamp filters. I treated them as UTC, which I believe is correct but didn't verify.",
+  "tokens": {
+    "input": 14,
+    "output": 2508,
+    "cache_read": 86690,
+    "cache_write": 26024,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.137873,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.632,
+  "started_at": "2026-11-22T03:02:04.124999Z",
+  "ended_at": "2026-11-22T03:02:28.572582Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

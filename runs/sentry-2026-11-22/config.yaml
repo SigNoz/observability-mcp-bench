@@ -1,0 +1,33 @@
+# Sentry's hosted service read through @sentry/mcp-server 0.50.0, run locally over stdio with
+# only the `inspect` skill, pinned to one organisation and its otel-prod project, on a
+# read-only token (org, project, team and event read). Sessions get 46 read-only tools
+# (expected-tools.txt). The 24 excluded tools are every tool of 0.50.0 that isn't read-only:
+# two that `inspect` lists (one reports to Sentry's onboarding page, one sends feedback to the
+# server's maintainers) and the 22 of the other skills, which the server doesn't list here. No
+# LLM key reaches the server and the organisation hides AI features, so neither an embedded
+# agent nor Seer translates a search: queries run as Sentry search syntax. `env` starts it with
+# SENTRY_CLI_NO_TELEMETRY=1, without which 0.50.0 reports every command to a project of
+# Sentry's. Haiku 5.5 and Sonnet 5.5 at medium effort, Claude Code 2.1.330.
+base:
+  vendor: sentry
+  server: {kind: image, image: "npm:@sentry/mcp-server@0.50.0"}
+  client:
+    binary_path: /home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude
+    version: 2.1.330
+    flags: []
+  model: claude-haiku-5-5
+  effort: medium
+  excluded_tools: [onboarding_status_update, submit_feedback_to_sentry_team, add_issue_note, add_team_to_project, analyze_issue_with_seer, create_alert_rule, create_dsn, create_metric_monitor, create_monitor, create_team, create_uptime_monitor, delete_alert_rule, delete_metric_monitor, delete_monitor_environment, delete_uptime_monitor, link_issue, remove_team_from_project, unlink_issue, update_alert_rule, update_dsn, update_issue, update_metric_monitor, update_project, update_uptime_monitor]
+  skills_enabled: false
+  harness:
+    cost_cap_usd: 1.5
+    wall_clock_seconds: 900
+    connection:
+      type: stdio
+      command: /usr/bin/env
+      args: ["SENTRY_CLI_NO_TELEMETRY=1", "/home/user/.local/share/observability-mcp-bench/sentry-mcp/0.50.0/node_modules/.bin/sentry-mcp", "--skills=inspect", "--org=example-org", "--project=otel-prod"]
+      env:
+        SENTRY_AUTH_TOKEN: {variable: SENTRY_MCP_TOKEN}
+variants:
+  haiku: {}
+  sonnet: {model: claude-sonnet-5-5}

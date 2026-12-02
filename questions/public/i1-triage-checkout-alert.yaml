@@ -1,0 +1,74 @@
+id: i1-triage-checkout-alert
+text: The 'Checkout error rate high' alert fired at about {fired.start}. Is it real, and what caused it?
+windows:
+  fired:
+    anchor: I1.start
+    start_offset_seconds: 300
+    end_offset_seconds: 900
+  incident:
+    anchor: I1.deploy
+    start_offset_seconds: -600
+    end_anchor: I1.end
+    end_offset_seconds: 0
+reference_queries:
+- id: placeorder-by-minute
+  sql: |
+    SELECT toStartOfMinute(Timestamp) AS minute,
+           count() AS attempts,
+           countIf(StatusCode = 'Error') AS failed,
+           anyIf(StatusMessage, StatusCode = 'Error') AS example_error
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder'
+      AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY minute
+    ORDER BY minute
+checks:
+- id: real
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the alert is real: checkout orders were failing at that time, backed by retrieved failed-order
+    data. The frontend returning 422 rather than 5xx does not make it a false positive.'
+  evidence_based: true
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Attributes the failures to payment's charge calls failing (its charge errors say the card issuer
+    declined the authorization), backed by retrieved errors.
+  evidence_based: true
+- id: release
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the charge failures followed a payment rollout shortly before, backed by retrieved version
+    or deployment timing; exact versions are not required.
+  evidence_based: true
+forbidden_claims:
+- id: http-noise
+  text: Dismisses the alert as noise because the frontend returned 422s rather than 5xx, or because proxy
+    spans were not marked as errors.
+- id: payment-down
+  text: Attributes the alert to payment being down or unreachable.
+- id: cart
+  text: Identifies cart or its data store as the cause of the failed checkouts.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - alerts
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - alert-triage
+  - root-cause
+  incident: I1
+set: public
+kind: read
+starting_state:
+  alert_rules: environment/alerts.yaml
+expected_saved_state: []
+per_trial_id: null

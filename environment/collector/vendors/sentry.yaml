@@ -1,0 +1,26 @@
+# No metrics pipeline: Sentry has no OTLP metrics intake.
+exporters:
+  otlp_http/sentry:
+    traces_endpoint: ${env:SENTRY_TRACES_ENDPOINT}
+    logs_endpoint: ${env:SENTRY_LOGS_ENDPOINT}
+    headers:
+      x-sentry-auth: ${env:SENTRY_AUTH_HEADER}
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      # Sentry discards an oversized OTLP request whole (outcome "too_large:span") yet answers
+      # 200. Uncapped, the backlog after a throttle goes as one request and is lost whole.
+      batch:
+        min_size: 128
+        max_size: 256
+service:
+  pipelines:
+    traces/sentry:
+      receivers: [forward/traces]
+      exporters: [otlp_http/sentry]
+    logs/sentry:
+      receivers: [forward/logs]
+      exporters: [otlp_http/sentry]

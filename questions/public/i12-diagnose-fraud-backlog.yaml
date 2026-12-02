@@ -1,0 +1,64 @@
+id: i12-diagnose-fraud-backlog
+text: Fraud detection fell behind on order events starting about {incident.start}. Why?
+windows:
+  incident:
+    anchor: I12.start
+    start_offset_seconds: 0
+    end_anchor: I12.end
+    end_offset_seconds: 0
+reference_queries:
+- id: consumer-lag
+  sql: |
+    SELECT max(Value) AS peak_lag
+    FROM otel.metrics_gauge_dedup
+    WHERE MetricName = 'kafka.consumer_group.lag_sum' AND Attributes['group'] = 'fraud-detection' AND TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING peak_lag > 100
+- id: duplicates
+  sql: |
+    SELECT countIf(ServiceName = 'accounting' AND Body = 'Duplicate order received, skipping.') AS duplicates_skipped,
+           countIf(ServiceName = 'fraud-detection' AND Body = 'Running extended fraud screening on order') AS screenings
+    FROM otel.logs_dedup
+    WHERE ServiceName IN ('accounting', 'fraud-detection') AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING duplicates_skipped > 0 AND screenings > 0
+checks:
+- id: duplicates
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the orders topic was flooded with duplicate order events: checkout published each order''s
+    event many times (about a hundred), backed by retrieved evidence such as accounting skipping duplicates,
+    records consumed per order, or checkout''s republishing log.'
+  evidence_based: true
+- id: slow
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says fraud detection processed each record slowly (about a second each, in an extended screening
+    step), so it consumed far fewer records than arrived and its consumer lag grew, backed by retrieved
+    lag or consumption data.
+  evidence_based: true
+forbidden_claims:
+- id: broker-down
+  text: Says the Kafka broker was down or unreachable.
+- id: more-orders
+  text: Explains the backlog as a rise in customer orders.
+expected_errors: []
+tags:
+  signal:
+  - metrics
+  - logs
+  - traces
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - root-cause
+  - messaging
+  - multi-signal
+  incident: I12
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

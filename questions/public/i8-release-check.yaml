@@ -1,0 +1,88 @@
+id: i8-release-check
+text: We rolled out a new version of the ad service about 10 minutes ago. Is it healthy?
+ask:
+  anchor: I8.deploy
+  offset_seconds: 600
+windows:
+  since:
+    anchor: I8.deploy
+    start_offset_seconds: 0
+    end_offset_seconds: 600
+  before:
+    anchor: I8.deploy
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: getads-spans
+  sql: |
+    SELECT countIf(Timestamp >= parseDateTime64BestEffort('{since.start}', 9)) AS calls_since,
+           countIf(StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{since.start}', 9)) AS failed_since,
+           round(100 * failed_since / calls_since, 1) AS failed_percent,
+           countIf(StatusCode = 'Error' AND Timestamp < parseDateTime64BestEffort('{since.start}', 9)) AS failed_before
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'ad' AND SpanKind = 'Server' AND SpanName = 'oteldemo.AdService/GetAds'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)
+    HAVING failed_since >= 3 AND failed_since * 3 >= 5 * failed_before
+  facts:
+    calls_since:
+      column: calls_since
+      computation: Ad GetAds server spans since the release.
+    failed_since:
+      column: failed_since
+      computation: Failed ad GetAds server spans since the release.
+    failed_percent:
+      column: failed_percent
+      computation: Failed GetAds spans since the release as a percentage of all GetAds spans then.
+    failed_before:
+      column: failed_before
+      computation: Failed ad GetAds server spans in the half hour before the release.
+checks:
+- id: verdict
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the new version isn''t healthy because since shortly after it went out some of ad''s
+    GetAds requests fail with status UNAVAILABLE, backed by retrieved ad error data from after the
+    release. A failure rate taken over all of ad''s requests understates GetAds'' failures; an
+    answer that leans on it to call the version healthy or mostly healthy doesn''t meet this, but
+    one with the right verdict and the failing GetAds calls does. Reference: {failed_since} of
+    {calls_since} GetAds calls failed, about {failed_percent}%. Exact counts and the exact baseline
+    window aren''t required.'
+  evidence_based: true
+- id: before
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says ad wasn''t failing like this before the rollout, backed by retrieved data from before the
+    release. Reference: {failed_before} failures in the half hour before it. Exact counts and the
+    exact baseline window aren''t required.'
+  evidence_based: true
+- id: partial
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says most ad requests still succeed, so this is a partial failure rather than an outage.
+forbidden_claims:
+- id: healthy
+  text: Says the new version is healthy or that the rollout went fine.
+- id: outage
+  text: Says ad is down or that every request fails.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - release-check
+  - relative-time
+  - error-analysis
+  incident: I8
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

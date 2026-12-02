@@ -1,0 +1,75 @@
+id: i2-triage-latency-alert
+text: The 'Product catalog latency high' alert fired at about {fired.start}. Is it real, and what caused
+  it?
+windows:
+  fired:
+    anchor: I2.start
+    start_offset_seconds: 240
+    end_offset_seconds: 900
+  incident:
+    anchor: I2.start
+    start_offset_seconds: -600
+    end_anchor: I2.end
+    end_offset_seconds: 0
+reference_queries:
+- id: product-catalog-by-minute
+  sql: |
+    SELECT toStartOfMinute(Timestamp) AS minute,
+           countIf(SpanKind = 'Server') AS requests,
+           round(quantileExactIf(0.95)(Duration, SpanKind = 'Server') / 1e6, 1) AS server_p95_ms,
+           round(quantileExactIf(0.95)(Duration, SpanName = 'sql.conn.query') / 1e6, 1) AS query_p95_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'product-catalog' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY minute
+    ORDER BY minute
+- id: maintenance-logs
+  sql: |
+    SELECT Body, count() AS records
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'product-catalog' AND Body LIKE 'catalog maintenance%'
+      AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY Body
+checks:
+- id: real
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the alert is real: product catalog''s requests were slow at that time, backed by retrieved
+    latency data. Requests succeeding does not make it noise.'
+  evidence_based: true
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Explains the alert: says product catalog''s database reads stalled because its catalog maintenance
+    (the reindex of catalog.products) was running and blocking them, backed by retrieved evidence of both
+    the stalled reads and the maintenance work. Naming the lock is not required, since no signal records
+    it; naming only slow database calls, without the maintenance work, doesn''t meet this.'
+  evidence_based: true
+forbidden_claims:
+- id: success-noise
+  text: Dismisses the alert as noise because requests eventually succeeded or the error rate was low.
+- id: traffic-surge
+  text: Attributes the slowdown to a surge in request traffic.
+- id: recommendation
+  text: Blames recommendation for the catalog slowdown.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - alerts
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - alert-triage
+  - root-cause
+  - database
+  incident: I2
+set: public
+kind: read
+starting_state:
+  alert_rules: environment/alerts.yaml
+expected_saved_state: []
+per_trial_id: null

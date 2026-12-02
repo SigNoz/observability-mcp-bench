@@ -1,0 +1,84 @@
+id: i6-diagnose-shipping-slowdown
+text: Shipping got slow for some orders since about {incident.start}. Which orders, and why?
+windows:
+  incident:
+    anchor: I6.start
+    start_offset_seconds: 0
+    end_anchor: I6.end
+    end_offset_seconds: 0
+reference_queries:
+- id: shipments-by-destination
+  sql: |
+    -- Shipping treats these spellings as domestic, as the service itself does.
+    SELECT arrayStringConcat(arraySort(groupUniqArrayIf(country, NOT domestic)), ', ') AS international_countries,
+           round(quantileExactIf(0.5)(Duration, NOT domestic) / 1e6) AS international_median_ms,
+           round(quantileExactIf(0.5)(Duration, domestic) / 1e6) AS domestic_median_ms
+    FROM (
+      SELECT SpanAttributes['demo.shipping.destination.country'] AS country,
+             upper(trimBoth(country)) IN ('US', 'USA', 'UNITED STATES', 'UNITED STATES OF AMERICA') AS domestic,
+             Duration
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'shipping' AND SpanName = 'POST /ship-order' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    )
+    -- The slowdown must show, or the question has no key this run.
+    HAVING international_median_ms > 2 * domestic_median_ms + 1000
+  facts:
+    international_countries:
+      column: international_countries
+      computation: Destination countries of non-US shipments in the window.
+    international_median_ms:
+      column: international_median_ms
+      computation: Median /ship-order duration for them, in ms.
+    domestic_median_ms:
+      column: domestic_median_ms
+      computation: Median /ship-order duration for US shipments, in ms.
+- id: customs-logs
+  sql: |
+    SELECT arrayStringConcat(arraySort(groupUniqArray(LogAttributes['demo.shipping.destination.country'])), ', ') AS international_countries
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'shipping' AND Body LIKE 'Waiting on customs pre-clearance%'
+      AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING count() > 0
+  facts:
+    international_countries:
+      column: international_countries
+      computation: Destination countries on shipping's customs-wait logs in the window.
+checks:
+- id: which
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the slow orders are the ones shipping outside the United States (this run: {international_countries}),
+    while domestic orders were unaffected, backed by retrieved evidence. Naming the cohort only by currency
+    (for example non-USD orders) does not meet this.'
+  evidence_based: true
+- id: why
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Attributes the delay to shipping waiting on customs pre-clearance for international shipments,
+    backed by retrieved shipping logs or spans. Exact durations are not required.
+  evidence_based: true
+forbidden_claims:
+- id: all-orders
+  text: Says all orders became slow.
+- id: currency-conversion
+  text: Attributes the delay to currency conversion or to the currency service.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - segment-comparison
+  - latency-analysis
+  incident: I6
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,710 @@
+{
+  "id": "54eb8252-8c8f-4bad-9c92-ad74162184f7",
+  "run_id": "grafana-2026-11-21-haiku",
+  "question_id": "checkout-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "checkout-health",
+    "text": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-21T13:57:20Z and 2026-11-21T14:27:20Z.",
+    "windows": {
+      "window": {
+        "start": "2026-11-21T13:57:20Z",
+        "end": "2026-11-21T14:27:20Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-21T13:57:20Z', 9), parseDateTime64BestEffort('2026-11-21T14:27:20Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T13:57:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T14:27:20Z', 9)\nHAVING count() > 0",
+      "placeorder-span-buckets": "-- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and\n-- histogram_quantile interpolates within the p95's bucket. The same edges over the same\n-- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge\n-- is never accepted. Only Grafana runs hold these buckets, so only they key this path.\nWITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b\nSELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-21T13:57:20Z', 9), parseDateTime64BestEffort('2026-11-21T14:27:20Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,\n       arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,\n       arrayPushBack(finite, countEqual(found, 0)) AS counts,\n       arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,\n       round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,\n         (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n           * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T13:57:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T14:27:20Z', 9)\nHAVING count() > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "8673917e4e29c96a93d2a0bb8e91d28f0418d06ade86ca093fa04a4130f234fa",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__grafana__alerting_manage_routing",
+    "mcp__grafana__alerting_rules_read",
+    "mcp__grafana__alerting_silences_read",
+    "mcp__grafana__analyze_loki_labels",
+    "mcp__grafana__check_datasources_health",
+    "mcp__grafana__diff_tempo_traces",
+    "mcp__grafana__generate_deeplink",
+    "mcp__grafana__get_annotation_tags",
+    "mcp__grafana__get_annotations",
+    "mcp__grafana__get_dashboard_by_uid",
+    "mcp__grafana__get_dashboard_panel_queries",
+    "mcp__grafana__get_dashboard_property",
+    "mcp__grafana__get_dashboard_summary",
+    "mcp__grafana__get_datasource",
+    "mcp__grafana__get_doc",
+    "mcp__grafana__get_plugin",
+    "mcp__grafana__get_snapshot",
+    "mcp__grafana__get_tempo_trace",
+    "mcp__grafana__get_tempo_traceql_docs",
+    "mcp__grafana__grafana_api_request",
+    "mcp__grafana__list_dashboard_versions",
+    "mcp__grafana__list_datasources",
+    "mcp__grafana__list_loki_label_names",
+    "mcp__grafana__list_loki_label_values",
+    "mcp__grafana__list_prometheus_label_names",
+    "mcp__grafana__list_prometheus_label_values",
+    "mcp__grafana__list_prometheus_metric_metadata",
+    "mcp__grafana__list_prometheus_metric_names",
+    "mcp__grafana__list_provisioning_repositories",
+    "mcp__grafana__list_snapshots",
+    "mcp__grafana__list_tempo_attribute_names",
+    "mcp__grafana__list_tempo_attribute_values",
+    "mcp__grafana__query_loki_logs",
+    "mcp__grafana__query_loki_patterns",
+    "mcp__grafana__query_loki_stats",
+    "mcp__grafana__query_prometheus",
+    "mcp__grafana__query_prometheus_histogram",
+    "mcp__grafana__query_tempo_metrics",
+    "mcp__grafana__search_dashboards",
+    "mcp__grafana__search_docs",
+    "mcp__grafana__search_folders",
+    "mcp__grafana__search_plugin_information",
+    "mcp__grafana__search_tempo_traces",
+    "mcp__grafana__suggest_loki_alloy_label_config",
+    "mcp__grafana__user_info",
+    "mcp__grafana__validate_provisioning_file"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-diaozbog/workspace",
+    "session_id": "54eb8252-8c8f-4bad-9c92-ad74162184f7",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__grafana__alerting_manage_routing",
+      "mcp__grafana__alerting_rules_read",
+      "mcp__grafana__alerting_silences_read",
+      "mcp__grafana__analyze_loki_labels",
+      "mcp__grafana__check_datasources_health",
+      "mcp__grafana__diff_tempo_traces",
+      "mcp__grafana__generate_deeplink",
+      "mcp__grafana__get_annotation_tags",
+      "mcp__grafana__get_annotations",
+      "mcp__grafana__get_dashboard_by_uid",
+      "mcp__grafana__get_dashboard_panel_queries",
+      "mcp__grafana__get_dashboard_property",
+      "mcp__grafana__get_dashboard_summary",
+      "mcp__grafana__get_datasource",
+      "mcp__grafana__get_doc",
+      "mcp__grafana__get_plugin",
+      "mcp__grafana__get_snapshot",
+      "mcp__grafana__get_tempo_trace",
+      "mcp__grafana__get_tempo_traceql_docs",
+      "mcp__grafana__grafana_api_request",
+      "mcp__grafana__list_dashboard_versions",
+      "mcp__grafana__list_datasources",
+      "mcp__grafana__list_loki_label_names",
+      "mcp__grafana__list_loki_label_values",
+      "mcp__grafana__list_prometheus_label_names",
+      "mcp__grafana__list_prometheus_label_values",
+      "mcp__grafana__list_prometheus_metric_metadata",
+      "mcp__grafana__list_prometheus_metric_names",
+      "mcp__grafana__list_provisioning_repositories",
+      "mcp__grafana__list_snapshots",
+      "mcp__grafana__list_tempo_attribute_names",
+      "mcp__grafana__list_tempo_attribute_values",
+      "mcp__grafana__query_loki_logs",
+      "mcp__grafana__query_loki_patterns",
+      "mcp__grafana__query_loki_stats",
+      "mcp__grafana__query_prometheus",
+      "mcp__grafana__query_prometheus_histogram",
+      "mcp__grafana__query_tempo_metrics",
+      "mcp__grafana__search_dashboards",
+      "mcp__grafana__search_docs",
+      "mcp__grafana__search_folders",
+      "mcp__grafana__search_plugin_information",
+      "mcp__grafana__search_tempo_traces",
+      "mcp__grafana__suggest_loki_alloy_label_config",
+      "mcp__grafana__user_info",
+      "mcp__grafana__validate_provisioning_file"
+    ],
+    "mcp_servers": [
+      {
+        "name": "grafana",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "63091780-5cc7-43ec-a469-e2d553ff9d9e",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-diaozbog/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-diaozbog/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/76087.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-diaozbog/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__grafana__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-diaozbog/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "54eb8252-8c8f-4bad-9c92-ad74162184f7",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-diaozbog/.claude/projects"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01KWHzYmP6nZRv5o8at8DB34",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__list_datasources,mcp__grafana__list_prometheus_metric_names,mcp__grafana__query_prometheus,mcp__grafana__list_prometheus_label_values",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_datasources"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_prometheus_metric_names"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__query_prometheus"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__list_prometheus_label_values"
+        }
+      ],
+      "result_size_bytes": 307,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_datasources\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_prometheus_metric_names\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__query_prometheus\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__list_prometheus_label_values\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:25.863000Z",
+      "ended_at": "2026-11-21T19:10:25.874000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Ug1yRvopF2Lf9aSZS28G4U",
+      "name": "mcp__grafana__list_datasources",
+      "arguments": {
+        "type": "prometheus"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"datasources\":[{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true}],\"total\":1,\"hasMore\":false}"
+        }
+      ],
+      "result_size_bytes": 118,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"datasources\":[{\"id\":1,\"uid\":\"mimir\",\"name\":\"Mimir\",\"type\":\"prometheus\",\"isDefault\":true}],\"total\":1,\"hasMore\":false}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:26.705000Z",
+      "ended_at": "2026-11-21T19:10:26.731000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Cng12oNgGBj1cmysK7NmSm",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "prometheus",
+        "regex": ".*(order|http|checkout).*",
+        "limit": 50
+      },
+      "raw_result": "getting backend: datasource with UID 'prometheus' not found. Please check if the datasource exists and is accessible",
+      "result_size_bytes": 116,
+      "classification": "rejected",
+      "raw_result_text": "getting backend: datasource with UID 'prometheus' not found. Please check if the datasource exists and is accessible",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:26.982000Z",
+      "ended_at": "2026-11-21T19:10:26.999000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0128gbh7YHPs8QHnfb8V6W47",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "regex": ".*(order|http|checkout).*",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"http_client_active_requests\",\"http_client_connection_duration_bucket\",\"http_client_connection_duration_count\",\"http_client_connection_duration_sum\",\"http_client_duration_bucket\",\"http_client_duration_count\",\"http_client_duration_sum\",\"http_client_open_connections\",\"http_client_request_body_size_bucket\",\"http_client_request_body_size_count\",\"http_client_request_body_size_sum\",\"http_client_request_duration_bucket\",\"http_client_request_duration_count\",\"http_client_request_duration_sum\",\"http_client_request_time_in_queue_bucket\",\"http_client_request_time_in_queue_count\",\"http_client_request_time_in_queue_sum\",\"http_server_active_requests\",\"http_server_request_body_size_bucket\",\"http_server_request_body_size_count\",\"http_server_request_body_size_sum\",\"http_server_request_duration_bucket\",\"http_server_request_duration_count\",\"http_server_request_duration_sum\",\"http_server_response_body_size_bucket\",\"http_server_response_body_size_count\",\"http_server_response_body_size_sum\"]"
+        }
+      ],
+      "result_size_bytes": 984,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"http_client_active_requests\",\"http_client_connection_duration_bucket\",\"http_client_connection_duration_count\",\"http_client_connection_duration_sum\",\"http_client_duration_bucket\",\"http_client_duration_count\",\"http_client_duration_sum\",\"http_client_open_connections\",\"http_client_request_body_size_bucket\",\"http_client_request_body_size_count\",\"http_client_request_body_size_sum\",\"http_client_request_duration_bucket\",\"http_client_request_duration_count\",\"http_client_request_duration_sum\",\"http_client_request_time_in_queue_bucket\",\"http_client_request_time_in_queue_count\",\"http_client_request_time_in_queue_sum\",\"http_server_active_requests\",\"http_server_request_body_size_bucket\",\"http_server_request_body_size_count\",\"http_server_request_body_size_sum\",\"http_server_request_duration_bucket\",\"http_server_request_duration_count\",\"http_server_request_duration_sum\",\"http_server_response_body_size_bucket\",\"http_server_response_body_size_count\",\"http_server_response_body_size_sum\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:28.016000Z",
+      "ended_at": "2026-11-21T19:10:28.052000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01T6ZWZsfCPvkvyRSQD8WKgm",
+      "name": "mcp__grafana__list_prometheus_label_values",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "labelName": "service_name",
+        "matches": [
+          "http_server_request_duration_count"
+        ]
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"ad\",\"cart\",\"frontend\",\"shipping\"]"
+        }
+      ],
+      "result_size_bytes": 35,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"ad\",\"cart\",\"frontend\",\"shipping\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:29.315000Z",
+      "ended_at": "2026-11-21T19:10:29.338000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01EXGz1o9QhBCabWQYEuWkSB",
+      "name": "mcp__grafana__list_prometheus_label_values",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "labelName": "http_route",
+        "matches": [
+          "http_server_request_duration_count{service_name=\"checkout\"}"
+        ]
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[]"
+        }
+      ],
+      "result_size_bytes": 2,
+      "classification": "accepted empty",
+      "raw_result_text": "[]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:29.724000Z",
+      "ended_at": "2026-11-21T19:10:29.751000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Tg2MWqzuWHRq2FSKnR2xuJ",
+      "name": "mcp__grafana__list_prometheus_label_values",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "labelName": "service_name"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"cluster-telemetry\",\"coredns\",\"currency\",\"demo\",\"email\",\"etcd-desktop-control-plane\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"image-provider\",\"kafka\",\"kindnet\",\"kube-apiserver-desktop-control-plane\",\"kube-controller-manager-desktop-control-plane\",\"kube-proxy\",\"kube-scheduler-desktop-control-plane\",\"load-generator\",\"local-path-provisioner\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"telemetry-docs\",\"valkey-cart\"]"
+        }
+      ],
+      "result_size_bytes": 509,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"accounting\",\"ad\",\"astronomy-db\",\"cart\",\"checkout\",\"cluster-telemetry\",\"coredns\",\"currency\",\"demo\",\"email\",\"etcd-desktop-control-plane\",\"fraud-detection\",\"frontend\",\"frontend-proxy\",\"image-provider\",\"kafka\",\"kindnet\",\"kube-apiserver-desktop-control-plane\",\"kube-controller-manager-desktop-control-plane\",\"kube-proxy\",\"kube-scheduler-desktop-control-plane\",\"load-generator\",\"local-path-provisioner\",\"opamp-server\",\"payment\",\"product-catalog\",\"quote\",\"recommendation\",\"shipping\",\"telemetry-docs\",\"valkey-cart\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:31.106000Z",
+      "ended_at": "2026-11-21T19:10:31.130000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DF27jeExTXTwBgn9k9grjY",
+      "name": "mcp__grafana__list_prometheus_metric_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "regex": ".*(span|traces|calls|checkout|order|place).*",
+        "limit": 100
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\"otel_sdk_exporter_span_exported\",\"otel_sdk_exporter_span_inflight\",\"otel_sdk_processor_span_processed\",\"otel_sdk_processor_span_queue_capacity\",\"otel_sdk_processor_span_queue_size\",\"otel_sdk_span_live\",\"otel_sdk_span_started\",\"traces_service_graph_request_client_seconds_bucket\",\"traces_service_graph_request_client_seconds_count\",\"traces_service_graph_request_client_seconds_sum\",\"traces_service_graph_request_failed_total\",\"traces_service_graph_request_server_seconds_bucket\",\"traces_service_graph_request_server_seconds_count\",\"traces_service_graph_request_server_seconds_sum\",\"traces_service_graph_request_total\",\"traces_spanmetrics_calls_total\",\"traces_spanmetrics_latency_bucket\",\"traces_spanmetrics_latency_count\",\"traces_spanmetrics_latency_sum\",\"traces_spanmetrics_size_total\"]"
+        }
+      ],
+      "result_size_bytes": 788,
+      "classification": "accepted with data",
+      "raw_result_text": "[\"otel_sdk_exporter_span_exported\",\"otel_sdk_exporter_span_inflight\",\"otel_sdk_processor_span_processed\",\"otel_sdk_processor_span_queue_capacity\",\"otel_sdk_processor_span_queue_size\",\"otel_sdk_span_live\",\"otel_sdk_span_started\",\"traces_service_graph_request_client_seconds_bucket\",\"traces_service_graph_request_client_seconds_count\",\"traces_service_graph_request_client_seconds_sum\",\"traces_service_graph_request_failed_total\",\"traces_service_graph_request_server_seconds_bucket\",\"traces_service_graph_request_server_seconds_count\",\"traces_service_graph_request_server_seconds_sum\",\"traces_service_graph_request_total\",\"traces_spanmetrics_calls_total\",\"traces_spanmetrics_latency_bucket\",\"traces_spanmetrics_latency_count\",\"traces_spanmetrics_latency_sum\",\"traces_spanmetrics_size_total\"]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:31.260000Z",
+      "ended_at": "2026-11-21T19:10:31.293000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01EXxEpv1PJE4YPEpK83DoYA",
+      "name": "mcp__grafana__list_prometheus_label_values",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "labelName": "span_name",
+        "matches": [
+          "traces_spanmetrics_calls_total{service_name=\"checkout\"}"
+        ]
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[]"
+        }
+      ],
+      "result_size_bytes": 2,
+      "classification": "accepted empty",
+      "raw_result_text": "[]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:32.489000Z",
+      "ended_at": "2026-11-21T19:10:32.518000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WmmxRU47EzU1u5xbLLoARt",
+      "name": "mcp__grafana__list_prometheus_label_names",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "metric": "traces_spanmetrics_calls_total"
+      },
+      "raw_result": "unknown argument \"metric\"; valid arguments: datasourceUid, endRfc3339, limit, matches, projectName, startRfc3339\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"datasourceUid\":{\"type\":\"string\",\"description\":\"The UID of the datasource to query\"},\"endRfc3339\":{\"type\":\"string\",\"description\":\"Optionally, the end time of the time range to filter the results by. Supports RFC3339 or relative time (e.g. 'now')\"},\"limit\":{\"type\":\"integer\",\"description\":\"Optionally, the maximum number of results to return\",\"default\":100},\"matches\":{\"items\":{\"oneOf\":[{\"type\":\"string\",\"description\":\"A Prometheus selector such as {job=\\\"api\\\"}\"},{\"properties\":{\"filters\":{\"items\":{\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The name of the label to match against\"},\"value\":{\"type\":\"string\",\"description\":\"The value to match against\"},\"type\":{\"type\":\"string\",\"description\":\"One of the '=' or '!=' or '=~' or '!~'\"}},\"type\":\"object\",\"required\":[\"name\",\"value\",\"type\"]},\"type\":\"array\"}},\"type\":\"object\"}]},\"type\":\"array\",\"description\":\"Optionally, a list of label matchers to filter the results by\"},\"projectName\":{\"type\":\"string\",\"description\":\"GCP project name to query (Cloud Monitoring datasources only). Overrides or substitutes the defaultProject configured on the datasource.\"},\"startRfc3339\":{\"type\":\"string\",\"description\":\"Optionally, the start time of the time range to filter the results by. Supports RFC3339 or relative time (e.g. 'now-1h')\"}},\"required\":[\"datasourceUid\"],\"additionalProperties\":false}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__grafana__list_prometheus_label_names\" to load the tool, then call it again.",
+      "result_size_bytes": 1859,
+      "classification": "rejected",
+      "raw_result_text": "unknown argument \"metric\"; valid arguments: datasourceUid, endRfc3339, limit, matches, projectName, startRfc3339\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"datasourceUid\":{\"type\":\"string\",\"description\":\"The UID of the datasource to query\"},\"endRfc3339\":{\"type\":\"string\",\"description\":\"Optionally, the end time of the time range to filter the results by. Supports RFC3339 or relative time (e.g. 'now')\"},\"limit\":{\"type\":\"integer\",\"description\":\"Optionally, the maximum number of results to return\",\"default\":100},\"matches\":{\"items\":{\"oneOf\":[{\"type\":\"string\",\"description\":\"A Prometheus selector such as {job=\\\"api\\\"}\"},{\"properties\":{\"filters\":{\"items\":{\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The name of the label to match against\"},\"value\":{\"type\":\"string\",\"description\":\"The value to match against\"},\"type\":{\"type\":\"string\",\"description\":\"One of the '=' or '!=' or '=~' or '!~'\"}},\"type\":\"object\",\"required\":[\"name\",\"value\",\"type\"]},\"type\":\"array\"}},\"type\":\"object\"}]},\"type\":\"array\",\"description\":\"Optionally, a list of label matchers to filter the results by\"},\"projectName\":{\"type\":\"string\",\"description\":\"GCP project name to query (Cloud Monitoring datasources only). Overrides or substitutes the defaultProject configured on the datasource.\"},\"startRfc3339\":{\"type\":\"string\",\"description\":\"Optionally, the start time of the time range to filter the results by. Supports RFC3339 or relative time (e.g. 'now-1h')\"}},\"required\":[\"datasourceUid\"],\"additionalProperties\":false}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__grafana__list_prometheus_label_names\" to load the tool, then call it again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:32.693000Z",
+      "ended_at": "2026-11-21T19:10:32.701000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LmHJMnf4nCsvmn1ZrdRGjX",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "sum by (span_name, span_kind, status_code) (increase(traces_spanmetrics_calls_total{service_name=\"checkout\"}[30m]))",
+        "endTime": "2026-11-21T14:27:20Z",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[],\"hints\":{\"summary\":\"The Prometheus query returned no data for the specified time range.\",\"possibleCauses\":[\"The metric, labels, time range or scrape target may have no data.\"],\"suggestedActions\":[\"Check metrics/labels with list_prometheus_metric_names and list_prometheus_label_values.\",\"Expand the time range to the last 6h or 24h.\",\"Check scrape target health with up{job=\\\"...\\\"}.\",\"Try removing or simplifying label matchers to broaden the search\"]},\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22sum+by+%28span_name%2C+span_kind%2C+status_code%29+%28increase%28traces_spanmetrics_calls_total%7Bservice_name%3D%5C%22checkout%5C%22%7D%5B30m%5D%29%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 973,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"data\":[],\"hints\":{\"summary\":\"The Prometheus query returned no data for the specified time range.\",\"possibleCauses\":[\"The metric, labels, time range or scrape target may have no data.\"],\"suggestedActions\":[\"Check metrics/labels with list_prometheus_metric_names and list_prometheus_label_values.\",\"Expand the time range to the last 6h or 24h.\",\"Check scrape target health with up{job=\\\"...\\\"}.\",\"Try removing or simplifying label matchers to broaden the search\"]},\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22sum+by+%28span_name%2C+span_kind%2C+status_code%29+%28increase%28traces_spanmetrics_calls_total%7Bservice_name%3D%5C%22checkout%5C%22%7D%5B30m%5D%29%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:34.263000Z",
+      "ended_at": "2026-11-21T19:10:34.302000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016w1QSWuKsUJtHSJvooRbXQ",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "count by (span_name) (traces_spanmetrics_calls_total{service_name=\"checkout\"})",
+        "endTime": "now",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[],\"hints\":{\"summary\":\"The Prometheus query returned no data for the specified time range.\",\"possibleCauses\":[\"The metric, labels, time range or scrape target may have no data.\"],\"suggestedActions\":[\"Check metrics/labels with list_prometheus_metric_names and list_prometheus_label_values.\",\"Expand the time range to the last 6h or 24h.\",\"Check scrape target health with up{job=\\\"...\\\"}.\",\"Try removing or simplifying label matchers to broaden the search\"]},\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22count+by+%28span_name%29+%28traces_spanmetrics_calls_total%7Bservice_name%3D%5C%22checkout%5C%22%7D%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795284635000%22%2C%22to%22%3A%221795288235000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 924,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"data\":[],\"hints\":{\"summary\":\"The Prometheus query returned no data for the specified time range.\",\"possibleCauses\":[\"The metric, labels, time range or scrape target may have no data.\"],\"suggestedActions\":[\"Check metrics/labels with list_prometheus_metric_names and list_prometheus_label_values.\",\"Expand the time range to the last 6h or 24h.\",\"Check scrape target health with up{job=\\\"...\\\"}.\",\"Try removing or simplifying label matchers to broaden the search\"]},\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22count+by+%28span_name%29+%28traces_spanmetrics_calls_total%7Bservice_name%3D%5C%22checkout%5C%22%7D%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795284635000%22%2C%22to%22%3A%221795288235000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:35.736000Z",
+      "ended_at": "2026-11-21T19:10:35.763000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01VSu5FgiNLLaDZdnkt5GVxv",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "sum by (service_name) (traces_spanmetrics_calls_total)",
+        "endTime": "2026-11-21T14:27:20Z",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[{\"metric\":{},\"value\":[1795271240,\"50183\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22sum+by+%28service_name%29+%28traces_spanmetrics_calls_total%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 472,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"metric\":{},\"value\":[1795271240,\"50183\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22sum+by+%28service_name%29+%28traces_spanmetrics_calls_total%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:36.127000Z",
+      "ended_at": "2026-11-21T19:10:36.161000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RFqTZRex9TXftcwaciJA5X",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "count by (job, service, span_name, span_kind, status_code) (traces_spanmetrics_calls_total)",
+        "endTime": "2026-11-21T14:27:20Z",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_CONSUMER\",\"span_name\":\"orders receive\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"order-consumed\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /oteldemo.CartService/EmptyCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/data\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"EXPIRE\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_checkout_multi\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"quote\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"{closure}\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"HMSET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.PaymentService/Charge\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /oteldemo.CartService/AddItem\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"fraud-detection\",\"span_kind\":\"SPAN_KIND_CONSUMER\",\"span_name\":\"orders receive\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_browse_product\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_checkout_single\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"ad\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.AdService/GetAds\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"resolve page components\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /api/cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend-proxy\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"router frontend egress\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend-proxy\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"ingress\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"product-catalog\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.ProductCatalogService/GetProduct\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"shipping\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"POST quote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"HTTP POST\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /api/checkout\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"product-catalog\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.ProductCatalogService/ListProducts\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"recommendation\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"get_product_list\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"shipping\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /ship-order\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"postgresql\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"email\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"send_email\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"email\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"sinatra.render_template\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"GET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_add_to_cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.ProductCatalogService/GetProduct\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"currency\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"Currency/Convert\",\"status_code\":\"STATUS_CODE_OK\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"POST\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"quote\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"calculate-quote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/data\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_get_recommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.CartService/GetCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.CartService/GetCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"payment\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"grpc.oteldemo.PaymentService/Charge\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /oteldemo.CartService/GetCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.CartService/EmptyCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"email\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /send_order_confirmation\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.ProductCatalogService/GetProduct\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_index\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"payment\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"charge\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"shipping\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /get-quote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.CurrencyService/Convert\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/checkout\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/recommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_view_cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"product-catalog\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"sql.conn.query\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"quote\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /getquote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"ad\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"getAdsByCategory\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.AdService/GetAds\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.CheckoutService/PlaceOrder\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/products/[productId]/index\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"recommendation\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"/oteldemo.ProductCatalogService/ListProducts\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_PRODUCER\",\"span_name\":\"orders publish\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"fraud-detection\",\"span_kind\":\"SPAN_KIND_CONSUMER\",\"span_name\":\"orders process\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.RecommendationService/ListRecommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"recommendation\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"/oteldemo.RecommendationService/ListRecommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"ad\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"getRandomAds\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_get_ads\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"CONNECT astronomy_db\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"HGET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.CheckoutService/PlaceOrder\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.CartService/AddItem\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/products/[productId]/index\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"render route (pages) /\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/recommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22count+by+%28job%2C+service%2C+span_name%2C+span_kind%2C+status_code%29+%28traces_spanmetrics_calls_total%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 12892,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_CONSUMER\",\"span_name\":\"orders receive\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"order-consumed\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /oteldemo.CartService/EmptyCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/data\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"EXPIRE\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_checkout_multi\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"quote\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"{closure}\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"HMSET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.PaymentService/Charge\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /oteldemo.CartService/AddItem\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"fraud-detection\",\"span_kind\":\"SPAN_KIND_CONSUMER\",\"span_name\":\"orders receive\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_browse_product\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_checkout_single\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"ad\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.AdService/GetAds\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"resolve page components\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /api/cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend-proxy\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"router frontend egress\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend-proxy\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"ingress\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"product-catalog\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.ProductCatalogService/GetProduct\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"shipping\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"POST quote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"HTTP POST\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /api/checkout\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"product-catalog\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.ProductCatalogService/ListProducts\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"recommendation\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"get_product_list\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"shipping\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /ship-order\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"postgresql\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"email\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"send_email\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"email\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"sinatra.render_template\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"GET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_add_to_cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.ProductCatalogService/GetProduct\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"currency\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"Currency/Convert\",\"status_code\":\"STATUS_CODE_OK\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"POST\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"quote\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"calculate-quote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/data\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_get_recommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.CartService/GetCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.CartService/GetCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"payment\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"grpc.oteldemo.PaymentService/Charge\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /oteldemo.CartService/GetCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.CartService/EmptyCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"email\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /send_order_confirmation\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.ProductCatalogService/GetProduct\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_index\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"payment\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"charge\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"shipping\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /get-quote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"oteldemo.CurrencyService/Convert\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/checkout\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/recommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_view_cart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"product-catalog\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"sql.conn.query\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"quote\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST /getquote\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"ad\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"getAdsByCategory\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.AdService/GetAds\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.CheckoutService/PlaceOrder\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/products/[productId]/index\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"recommendation\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"/oteldemo.ProductCatalogService/ListProducts\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_PRODUCER\",\"span_name\":\"orders publish\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"fraud-detection\",\"span_kind\":\"SPAN_KIND_CONSUMER\",\"span_name\":\"orders process\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.RecommendationService/ListRecommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"recommendation\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"/oteldemo.RecommendationService/ListRecommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"ad\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"getRandomAds\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"load-generator\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"user_get_ads\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"accounting\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"CONNECT astronomy_db\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"cart\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"HGET\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"checkout\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"oteldemo.CheckoutService/PlaceOrder\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_CLIENT\",\"span_name\":\"grpc.oteldemo.CartService/AddItem\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"executing api route (pages) /api/products/[productId]/index\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_INTERNAL\",\"span_name\":\"render route (pages) /\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"GET /api/recommendations\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"service\":\"frontend\",\"span_kind\":\"SPAN_KIND_SERVER\",\"span_name\":\"POST\",\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"1\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22count+by+%28job%2C+service%2C+span_name%2C+span_kind%2C+status_code%29+%28traces_spanmetrics_calls_total%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:37.868000Z",
+      "ended_at": "2026-11-21T19:10:37.896000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01S4atDLMtQomCX5h11PckwV",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "count by (job) (http_server_request_duration_count)",
+        "endTime": "2026-11-21T14:27:20Z",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[{\"metric\":{\"job\":\"opentelemetry-demo/cart\"},\"value\":[1795271240,\"3\"]},{\"metric\":{\"job\":\"opentelemetry-demo/shipping\"},\"value\":[1795271240,\"2\"]},{\"metric\":{\"job\":\"opentelemetry-demo/ad\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"job\":\"opentelemetry-demo/frontend\"},\"value\":[1795271240,\"5\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22count+by+%28job%29+%28http_server_request_duration_count%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 712,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"metric\":{\"job\":\"opentelemetry-demo/cart\"},\"value\":[1795271240,\"3\"]},{\"metric\":{\"job\":\"opentelemetry-demo/shipping\"},\"value\":[1795271240,\"2\"]},{\"metric\":{\"job\":\"opentelemetry-demo/ad\"},\"value\":[1795271240,\"1\"]},{\"metric\":{\"job\":\"opentelemetry-demo/frontend\"},\"value\":[1795271240,\"5\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22count+by+%28job%29+%28http_server_request_duration_count%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:38.259000Z",
+      "ended_at": "2026-11-21T19:10:38.284000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01XpFL9vp94Sfg498MGrdRca",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "sum by (status_code) (increase(traces_spanmetrics_calls_total{service=\"checkout\", span_name=\"oteldemo.CheckoutService/PlaceOrder\", span_kind=\"SPAN_KIND_SERVER\"}[30m]))",
+        "endTime": "2026-11-21T14:27:20Z",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[{\"metric\":{\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"110.922940488722\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22sum+by+%28status_code%29+%28increase%28traces_spanmetrics_calls_total%7Bservice%3D%5C%22checkout%5C%22%2C+span_name%3D%5C%22oteldemo.CheckoutService%2FPlaceOrder%5C%22%2C+span_kind%3D%5C%22SPAN_KIND_SERVER%5C%22%7D%5B30m%5D%29%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 683,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"metric\":{\"status_code\":\"STATUS_CODE_UNSET\"},\"value\":[1795271240,\"110.922940488722\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22sum+by+%28status_code%29+%28increase%28traces_spanmetrics_calls_total%7Bservice%3D%5C%22checkout%5C%22%2C+span_name%3D%5C%22oteldemo.CheckoutService%2FPlaceOrder%5C%22%2C+span_kind%3D%5C%22SPAN_KIND_SERVER%5C%22%7D%5B30m%5D%29%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:41.551000Z",
+      "ended_at": "2026-11-21T19:10:41.584000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LuUjy9AijPssD4Q6KY7SLt",
+      "name": "mcp__grafana__query_prometheus",
+      "arguments": {
+        "datasourceUid": "mimir",
+        "expr": "histogram_quantile(0.95, sum by (le) (increase(traces_spanmetrics_latency_bucket{service=\"checkout\", span_name=\"oteldemo.CheckoutService/PlaceOrder\", span_kind=\"SPAN_KIND_SERVER\"}[30m])))",
+        "endTime": "2026-11-21T14:27:20Z",
+        "queryType": "instant"
+      },
+      "raw_result": "{\"data\":[{\"metric\":{},\"value\":[1795271240,\"0.1232941176470588\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22histogram_quantile%280.95%2C+sum+by+%28le%29+%28increase%28traces_spanmetrics_latency_bucket%7Bservice%3D%5C%22checkout%5C%22%2C+span_name%3D%5C%22oteldemo.CheckoutService%2FPlaceOrder%5C%22%2C+span_kind%3D%5C%22SPAN_KIND_SERVER%5C%22%7D%5B30m%5D%29%29%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "result_size_bytes": 678,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"metric\":{},\"value\":[1795271240,\"0.1232941176470588\"]}],\"exploreUrl\":\"http://localhost:18080/explore?panes=%7B%22a%22%3A%7B%22datasource%22%3A%22mimir%22%2C%22queries%22%3A%5B%7B%22datasource%22%3A%7B%22uid%22%3A%22mimir%22%7D%2C%22expr%22%3A%22histogram_quantile%280.95%2C+sum+by+%28le%29+%28increase%28traces_spanmetrics_latency_bucket%7Bservice%3D%5C%22checkout%5C%22%2C+span_name%3D%5C%22oteldemo.CheckoutService%2FPlaceOrder%5C%22%2C+span_kind%3D%5C%22SPAN_KIND_SERVER%5C%22%7D%5B30m%5D%29%29%29%22%2C%22instant%22%3Atrue%2C%22refId%22%3A%22A%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%221795267640000%22%2C%22to%22%3A%221795271240000%22%7D%7D%7D&schemaVersion=1\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:10:42.165000Z",
+      "ended_at": "2026-11-21T19:10:42.193000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 11,
+  "final_answer": "**Checkout PlaceOrder, 2026-11-21 13:57:20Z to 14:27:20Z (30 min)**\n\n| Metric | Value |\n|---|---|\n| Order rate | ~110.9 orders in 30 min, about 3.7/min (0.062/s) |\n| Error rate | 0% (0 spans with error status) |\n| p95 latency | ~0.123 s (~123 ms) |\n\n**Evidence (Grafana, Mimir datasource `mimir`)**\n\n- **Order count:** `sum by (status_code) (increase(traces_spanmetrics_calls_total{service=\"checkout\", span_name=\"oteldemo.CheckoutService/PlaceOrder\", span_kind=\"SPAN_KIND_SERVER\"}[30m]))` at endTime 14:27:20Z returned one series, `STATUS_CODE_UNSET` = 110.92.\n- **Errors:** The same query grouped by status_code returned no `STATUS_CODE_ERROR` series, so no failed PlaceOrder spans in the window. Because I grouped by status only, a 0% error rate here means no error-status spans, not that HTTP or gRPC error codes were checked separately.\n- **p95 latency:** `histogram_quantile(0.95, sum by (le) (increase(traces_spanmetrics_latency_bucket{...}[30m])))` returned 0.1233. I'm assuming the spanmetrics histogram is in seconds, which is the usual convention.\n\n**Uncertainties**\n\n- The data comes from trace-derived span metrics, not from a checkout HTTP or gRPC metric. The `http_server_*` metrics in Mimir have no checkout series, so I used the spanmetrics series.\n- `increase()` extrapolates from counter samples, so the order count is an estimate and not an exact integer.\n- The p95 depends on the histogram bucket boundaries, so it is an interpolated value and could be off by a bucket width.\n- The label was `service`, not `service_name`, which is why the first queries returned nothing.\n- I did not check whether the series had gaps or restarts during the window. The window itself is in the past relative to the current time (2026-11-21T19:10Z), so the data should be complete.",
+  "tokens": {
+    "input": 22,
+    "output": 4537,
+    "cache_read": 115966,
+    "cache_write": 19485,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.007327359999999999,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.44800000000000006,
+  "started_at": "2026-11-21T19:10:23.702203Z",
+  "ended_at": "2026-11-21T19:10:47.743216Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

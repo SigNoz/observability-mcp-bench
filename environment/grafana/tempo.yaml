@@ -1,0 +1,58 @@
+# Tempo 3.1.1, monolithic (-target=all, no Kafka), local filesystem storage.
+# Based on example/docker-compose/single-binary/tempo.yaml at v3.1.1, without its Tempo MCP
+# server, external labels or native histograms.
+stream_over_http_enabled: true
+
+server:
+  http_listen_port: 3200
+  log_level: warn
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+# Span metrics and service graphs at their documented defaults, remote-written to Mimir.
+metrics_generator:
+  storage:
+    path: /var/tempo/generator/wal
+    remote_write:
+      - url: http://mimir:9009/api/v1/push
+        send_exemplars: true
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+
+# Retention runs as a backend-scheduler job executed by the backend worker; both read
+# block_retention. 336h is Tempo's default, stated so the window is explicit.
+backend_scheduler:
+  provider:
+    compaction:
+      compaction:
+        block_retention: 336h
+backend_worker:
+  compaction:
+    block_retention: 336h
+
+# New-style (scoped) overrides only; legacy overrides stay disabled (the default).
+overrides:
+  defaults:
+    ingestion:
+      # The defaults (10,000 live traces, 30 MB/s) fit the demo; raised so nothing is refused.
+      max_traces_per_user: 100000
+      rate_limit_bytes: 60000000
+      burst_size_bytes: 60000000
+    global:
+      max_bytes_per_trace: 50000000
+    metrics_generator:
+      processors: [span-metrics, service-graphs]
+
+usage_report:
+  reporting_enabled: false

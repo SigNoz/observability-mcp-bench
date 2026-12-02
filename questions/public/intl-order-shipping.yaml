@@ -1,0 +1,64 @@
+id: intl-order-shipping
+text: Order {order_id} was placed at about {at.start}. Which country was it shipped to, and how long did
+  the shipping service take to process it?
+windows:
+  at:
+    anchor: I6.intl-ca
+    start_offset_seconds: 0
+    end_offset_seconds: 300
+values:
+  order_id: I6.intl-ca.order_id
+reference_queries:
+- id: ship-order-span
+  sql: |
+    SELECT s.SpanAttributes['demo.shipping.destination.country'] AS country, round(s.Duration / 1e6) AS ship_ms
+    FROM otel.traces_dedup AS s
+    WHERE s.ServiceName = 'shipping' AND s.SpanName = 'POST /ship-order' AND s.Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND s.Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+      AND s.TraceId IN (
+        SELECT TraceId FROM otel.traces_dedup
+        WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND SpanAttributes['demo.order.id'] = '{order_id}' AND Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+      )
+    LIMIT 1
+  answer_keys:
+    duration:
+      column: ship_ms
+      computation: Duration of shipping's /ship-order server span in the order's trace, in ms.
+      tolerance:
+        absolute: 100
+        relative: 0.1
+  facts:
+    country:
+      column: country
+      computation: demo.shipping.destination.country on that span.
+checks:
+- id: country
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the order was shipped to {country}.
+- id: duration
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how long shipping took to process the order (its /ship-order request), in milliseconds
+    (convert seconds); it matches a valid answer key within tolerance. The whole checkout's duration is
+    not this.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - identifier-search
+  - trace-correlation
+  incident: I6
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

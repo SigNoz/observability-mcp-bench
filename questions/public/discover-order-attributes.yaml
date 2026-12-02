@@ -1,0 +1,55 @@
+id: discover-order-attributes
+text: Which attributes on checkout's order spans carry the order ID and the user's selected currency?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: placeorder-keys
+  sql: |
+    SELECT if(has(keys, 'demo.order.id'), 'demo.order.id', NULL) AS order_key,
+           if(has(keys, 'demo.user_context.selected_currency'), 'demo.user_context.selected_currency', NULL) AS currency_key
+    FROM (
+      SELECT groupUniqArrayArray(mapKeys(SpanAttributes)) AS keys
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    )
+  facts:
+    order_key:
+      column: order_key
+      computation: The PlaceOrder attribute holding the order ID.
+    currency_key:
+      column: currency_key
+      computation: The PlaceOrder attribute holding the selected currency.
+checks:
+- id: order
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names {order_key} as the attribute on checkout's order spans that carries the order ID. A vendor's
+    namespace prefix on the same key is fine.
+- id: currency
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names {currency_key} as the attribute on checkout's order spans that carries the user's selected
+    currency. A vendor's namespace prefix on the same key is fine.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - schema-discovery
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

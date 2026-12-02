@@ -1,0 +1,141 @@
+id: order-value-by-currency
+text: Between {window.start} and {window.end}, how many orders did checkout complete successfully in each
+  currency, and what were the average and p95 order values for each?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+reference_queries:
+- id: placeorder-spans
+  sql: |
+    -- A completed order is a PlaceOrder span without an error; a failed attempt carries no amount.
+    -- Each p95 key holds both rank conventions: interpolated, then nearest-rank. USD and CAD have
+    -- numeric keys. Scripted traffic places one or two orders in other currencies, which are
+    -- graded on their order counts alone, listed as in "EUR 2, JPY 1".
+    SELECT countIf(cur = 'USD') AS usd_orders, round(avgIf(amount, cur = 'USD'), 2) AS usd_mean, [round(quantileExactInclusiveIf(0.95)(amount, cur = 'USD'), 2), round(quantileExactIf(0.95)(amount, cur = 'USD'), 2)] AS usd_p95,
+           countIf(cur = 'CAD') AS cad_orders, round(avgIf(amount, cur = 'CAD'), 2) AS cad_mean, [round(quantileExactInclusiveIf(0.95)(amount, cur = 'CAD'), 2), round(quantileExactIf(0.95)(amount, cur = 'CAD'), 2)] AS cad_p95,
+           arrayStringConcat(arrayMap(p -> concat(p.1, ' ', toString(p.2)), arrayFilter(p -> p.1 != 'USD' AND p.1 != 'CAD', arrayZip(sumMap([cur], [1]).1, sumMap([cur], [1]).2))), ', ') AS other_list,
+           if(other_list = '', 'none', other_list) AS other_orders,
+           arrayStringConcat(arraySort(groupUniqArray(cur)), ', ') AS currencies
+    FROM (
+      SELECT SpanAttributes['demo.user_context.selected_currency'] AS cur, toFloat64OrNull(SpanAttributes['demo.order.amount']) AS amount
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode != 'Error'
+        AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    )
+    -- Each keyed currency needs 50 orders.
+    HAVING usd_orders >= 50 AND cad_orders >= 50
+  answer_keys:
+    usd_orders:
+      column: usd_orders
+      computation: 'Completed USD orders: PlaceOrder spans without an error.'
+      tolerance:
+        relative: 0.01
+    usd_mean:
+      column: usd_mean
+      computation: Mean demo.order.amount of USD orders.
+      tolerance:
+        relative: 0.05
+    usd_p95:
+      column: usd_p95
+      computation: p95 demo.order.amount of USD orders, interpolated or nearest-rank.
+      tolerance:
+        relative: 0.15
+    cad_orders:
+      column: cad_orders
+      computation: Completed CAD orders.
+      tolerance:
+        relative: 0.01
+    cad_mean:
+      column: cad_mean
+      computation: Mean demo.order.amount of CAD orders.
+      tolerance:
+        relative: 0.05
+    cad_p95:
+      column: cad_p95
+      computation: p95 demo.order.amount of CAD orders, interpolated or nearest-rank.
+      tolerance:
+        relative: 0.15
+  facts:
+    currencies:
+      column: currencies
+      computation: Every currency with an order in the window.
+    other_orders:
+      column: other_orders
+      computation: Completed orders in each currency other than USD and CAD.
+checks:
+- id: currencies
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Names every currency with completed orders: {currencies}, and no other.'
+- id: other_orders
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'States the number of completed orders in each currency other than USD and CAD: {other_orders}.'
+- id: usd_orders
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the number of completed USD orders, leaving out failed checkout attempts; it matches the
+    key within tolerance.
+  numeric: true
+- id: usd_mean
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the average USD order value; it matches the key within tolerance.
+  numeric: true
+- id: usd_p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the p95 USD order value; it matches the key within tolerance.
+  numeric: true
+- id: cad_orders
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the number of completed CAD orders, leaving out failed checkout attempts; it matches the
+    key within tolerance.
+  numeric: true
+- id: cad_mean
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the average CAD order value; it matches the key within tolerance.
+  numeric: true
+- id: cad_p95
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the p95 CAD order value; it matches the key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - percentiles
+  - attribute-aggregation
+  - group-by
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

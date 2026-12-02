@@ -1,0 +1,75 @@
+id: map-checkout-dependencies
+text: Which services does checkout call, and which services consume the order events it publishes?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: child-and-linked-spans
+  sql: |
+    SELECT (
+             SELECT arrayStringConcat(arraySort(groupUniqArray(child.ServiceName)), ', ')
+             FROM otel.traces_dedup AS child
+             INNER JOIN (
+               SELECT SpanId FROM otel.traces_dedup
+               WHERE ServiceName = 'checkout' AND SpanKind = 'Client' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+             ) AS parent ON child.ParentSpanId = parent.SpanId
+             WHERE child.SpanKind = 'Server' AND child.ServiceName != 'checkout'
+               AND child.Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND child.Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+           ) AS called,
+           (
+             -- Consumers start their own traces and link to the producer span.
+             SELECT arrayStringConcat(arraySort(groupUniqArray(ServiceName)), ', ')
+             FROM otel.traces_dedup
+             WHERE SpanKind = 'Consumer' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+               AND hasAny(Links.SpanId, (
+                 SELECT groupArray(SpanId) FROM otel.traces_dedup
+                 WHERE ServiceName = 'checkout' AND SpanKind = 'Producer' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+               ))
+           ) AS consumers
+    HAVING called != '' AND consumers != ''
+  facts:
+    called:
+      column: called
+      computation: Services with server spans whose parent is a checkout client span.
+    consumers:
+      column: consumers
+      computation: Services with consumer spans linked to a checkout producer span.
+checks:
+- id: called
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Lists the services checkout calls, matching {called} with none missing or extra. Order is irrelevant;
+    also listing the message broker or the feature-flag service as something checkout talks to is not
+    an extra.
+- id: consumers
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Lists the services that consume checkout's order events, matching {consumers} with none missing
+    or extra, and presents them as consumers of the events rather than services checkout calls.
+forbidden_claims:
+- id: frontend-direction
+  text: Lists frontend as a service checkout calls rather than a caller of checkout.
+- id: broker-consumer
+  text: Names the Kafka broker as the consumer of the order events instead of the consuming services.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - dependency-mapping
+  - messaging
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

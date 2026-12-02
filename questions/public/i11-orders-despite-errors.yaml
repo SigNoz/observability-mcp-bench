@@ -1,0 +1,67 @@
+id: i11-orders-despite-errors
+text: How many of cart's EmptyCart calls failed between {incident.start} and {incident.end}, and how many
+  orders were still placed in those same checkouts?
+windows:
+  incident:
+    anchor: I11.start
+    start_offset_seconds: 0
+    end_anchor: I11.end
+    end_offset_seconds: 0
+reference_queries:
+- id: spans
+  sql: |
+    SELECT (
+             SELECT count() FROM otel.traces_dedup
+             WHERE ServiceName = 'cart' AND SpanKind = 'Server' AND SpanName LIKE '%CartService/EmptyCart' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+           ) AS failed_emptycart,
+           (
+             SELECT count() FROM otel.traces_dedup
+             WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode != 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+               AND TraceId IN (SELECT TraceId FROM otel.traces_dedup WHERE ServiceName = 'cart' AND SpanName LIKE '%CartService/EmptyCart' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9))
+           ) AS orders_placed
+    -- Enough failures that a 5% tolerance stays exact and can't admit zero.
+    HAVING failed_emptycart >= 5
+  answer_keys:
+    failed:
+      column: failed_emptycart
+      computation: Failed EmptyCart server spans in the window.
+      tolerance:
+        relative: 0.05
+    placed:
+      column: orders_placed
+      computation: Successful PlaceOrder server spans in traces with a failed EmptyCart span.
+      tolerance:
+        relative: 0.05
+checks:
+- id: failed
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the number of failed EmptyCart calls in the window, each counted once; it matches a valid
+    answer key within tolerance.
+  numeric: true
+- id: placed
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many orders were still placed in the checkouts whose EmptyCart call failed; it matches
+    a valid answer key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: hard
+  capability:
+  - counting
+  - trace-correlation
+  incident: I11
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

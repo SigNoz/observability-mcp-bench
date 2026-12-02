@@ -1,0 +1,524 @@
+{
+  "id": "01ef932c-ed01-40a1-bee3-904ab9770cc9",
+  "run_id": "datadog-2026-11-22-sonnet",
+  "question_id": "i10-diagnose-ad-stalls",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "i10-diagnose-ad-stalls",
+    "text": "Ad requests were intermittently slow between 2026-11-22T01:29:20Z and 2026-11-22T01:39:20Z. Why?",
+    "windows": {
+      "incident": {
+        "start": "2026-11-22T01:29:20Z",
+        "end": "2026-11-22T01:39:20Z"
+      },
+      "before": {
+        "start": "2026-11-22T00:59:20Z",
+        "end": "2026-11-22T01:29:20Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "gc-metric": "-- Major collections counted by the JVM, summed per cumulative series: a restarted process starts a\n-- new series (its own start time) from zero, so counts from different processes never subtract.\nSELECT sum(greatest(0, last_in - base)) AS major_gcs\nFROM (\n  SELECT StartTimeUnix, ResourceAttributes['service.instance.id'] AS instance,\n         maxIf(Count, TimeUnix >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND TimeUnix < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)) AS last_in,\n         if(countIf(TimeUnix >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND TimeUnix < parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9)) > 0, maxIf(Count, TimeUnix >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND TimeUnix < parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9)),\n            if(StartTimeUnix >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9), 0, minIf(Count, TimeUnix >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND TimeUnix < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)))) AS base\n  FROM otel.metrics_histogram_dedup\n  WHERE ServiceName = 'ad' AND MetricName = 'jvm.gc.duration' AND Attributes['jvm.gc.action'] = 'end of major GC'\n    AND TimeUnix >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND TimeUnix < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)\n  GROUP BY StartTimeUnix, instance\n  HAVING countIf(TimeUnix >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND TimeUnix < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)) > 0\n)\nHAVING major_gcs > 10",
+      "gc-logs": "SELECT count() AS passes, max(toUInt64OrZero(extract(Body, 'took: ([0-9]+) ms'))) AS longest_ms\nFROM otel.logs_dedup\nWHERE ServiceName = 'ad' AND Body LIKE 'Full garbage collections took:%' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)\nHAVING passes > 0",
+      "getads-latency": "SELECT round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)) / 1e6) AS p95_ms,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9)) / 1e6) AS p95_before_ms,\n       (countIf(Timestamp >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)) / dateDiff('second', parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9), parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)))\n         / (countIf(Timestamp >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9))\n            / (60 * uniqExactIf(intDiv(dateDiff('second', parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9), Timestamp), 60), Timestamp >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9)))) AS traffic_ratio\nFROM otel.traces_dedup\nWHERE ServiceName = 'ad' AND SpanKind = 'Server'\n  AND Timestamp >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)\n-- Keyed only for stalls that traffic can't explain: requests within a third of their earlier rate.\n-- The earlier rate is over the minutes with data, so a gap (the host asleep) can't dilute it.\nHAVING countIf(Timestamp >= parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:39:20Z', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('2026-11-22T00:59:20Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T01:29:20Z', 9)) > 0 AND p95_ms > 5 * p95_before_ms AND traffic_ratio BETWEEN 0.67 AND 1.5"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "4654a6d69d18e77ceaedfd75f09f8b136a795003fb4d5e1ac07bc38f9ed3b82e",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ie6ig_ce/workspace",
+    "session_id": "01ef932c-ed01-40a1-bee3-904ab9770cc9",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "3b0fbf0c-c963-4ff0-823c-13d3cfffd941",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ie6ig_ce/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ie6ig_ce/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/30702.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ie6ig_ce/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ie6ig_ce/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "01ef932c-ed01-40a1-bee3-904ab9770cc9",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ie6ig_ce/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01H83VXo9jJRXfe8EyoMprvd",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk,mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        }
+      ],
+      "result_size_bytes": 286,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:01:01.380000Z",
+      "ended_at": "2026-11-22T04:01:01.395000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LHcshUj7NuR7AJVLo5x1GJ",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "latency traces apm investigation",
+        "telemetry": {
+          "intent": "Discover skills for investigating ad request latency"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- datadog/triage-flaky-test (resources: references/fix-patterns.md)\n- datadog/llm-obs-eval-trace-rca\n- datadog/llm-obs-experiment-promoter\n- datadog/investigating-cpu-contention (resources: references/metric-catalog.md)\n- datadog/dbm-oracle/investigate\n- datadog/dbm-postgresql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md)\n- datadog/eudm-debug-host-performance\n- datadog/service-remapping (resources: references/domain-knowledge.md)\n- datadog/dbm-postgresql/investigate\n- datadog/dbm-optimizations\n- datadog/dbm-mysql/investigate\n- datadog/ddsql (resources: references/rum.md)\n- datadog/dbm-sqlserver/investigate\n- datadog/formulas-and-functions\n- datadog/network-paths\n- datadog/dbm-mongodb/investigate\n- datadog/dbm-clickhouse/investigate\n- datadog/security\n- datadog/llm-obs-curate-dataset-records\n- datadog/bulk-dpa-generator\n- datadog/resource-changes\n- datadog/reference-tables\n- datadog/change-tracking\n- datadog/code-exec (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/dbm-sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph\n- datadog/dbm-oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/dbm-mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)"
+        }
+      ],
+      "result_size_bytes": 2294,
+      "classification": "accepted with data",
+      "raw_result_text": "- datadog/triage-flaky-test (resources: references/fix-patterns.md)\n- datadog/llm-obs-eval-trace-rca\n- datadog/llm-obs-experiment-promoter\n- datadog/investigating-cpu-contention (resources: references/metric-catalog.md)\n- datadog/dbm-oracle/investigate\n- datadog/dbm-postgresql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md)\n- datadog/eudm-debug-host-performance\n- datadog/service-remapping (resources: references/domain-knowledge.md)\n- datadog/dbm-postgresql/investigate\n- datadog/dbm-optimizations\n- datadog/dbm-mysql/investigate\n- datadog/ddsql (resources: references/rum.md)\n- datadog/dbm-sqlserver/investigate\n- datadog/formulas-and-functions\n- datadog/network-paths\n- datadog/dbm-mongodb/investigate\n- datadog/dbm-clickhouse/investigate\n- datadog/security\n- datadog/llm-obs-curate-dataset-records\n- datadog/bulk-dpa-generator\n- datadog/resource-changes\n- datadog/reference-tables\n- datadog/change-tracking\n- datadog/code-exec (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/dbm-sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph\n- datadog/dbm-oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/dbm-mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:01:03.272000Z",
+      "ended_at": "2026-11-22T04:01:03.643000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011pWXMjvkURwyNw2FE4AuFV",
+      "name": "mcp__datadog__search_datadog_sdk",
+      "arguments": {
+        "code": "return catalog.operations.filter(o=>[\"SpansApi\",\"MonitorsApi\",\"EventsApi\"].includes(o.api)&&/aggregateSpans|listEvents|searchMonitors/.test(o.method)).map(o=>({id:o.id,sig:o.signature}))",
+        "telemetry": {
+          "intent": "Find span aggregation operations"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[{\"id\":\"v1.EventsApi.listEvents\",\"sig\":\"listEvents(param: EventsApiListEventsRequest, options?: Configuration): Promise\\u003cEventListResponse\\u003e\"},{\"id\":\"v1.MonitorsApi.searchMonitors\",\"sig\":\"searchMonitors(param?: MonitorsApiSearchMonitorsRequest, options?: Configuration): Promise\\u003cMonitorSearchResponse\\u003e\"},{\"id\":\"v2.EventsApi.listEvents\",\"sig\":\"listEvents(param?: EventsApiListEventsRequest, options?: Configuration): Promise\\u003cEventsListResponse\\u003e\"},{\"id\":\"v2.EventsApi.listEventsWithPagination\",\"sig\":\"listEventsWithPagination(param?: EventsApiListEventsRequest, options?: Configuration): AsyncGenerator\\u003cEventResponse\\u003e\"},{\"id\":\"v2.SpansApi.aggregateSpans\",\"sig\":\"aggregateSpans(param: SpansApiAggregateSpansRequest, options?: Configuration): Promise\\u003cSpansAggregateResponse\\u003e\"}]"
+        }
+      ],
+      "result_size_bytes": 821,
+      "classification": "accepted with data",
+      "raw_result_text": "[{\"id\":\"v1.EventsApi.listEvents\",\"sig\":\"listEvents(param: EventsApiListEventsRequest, options?: Configuration): Promise\\u003cEventListResponse\\u003e\"},{\"id\":\"v1.MonitorsApi.searchMonitors\",\"sig\":\"searchMonitors(param?: MonitorsApiSearchMonitorsRequest, options?: Configuration): Promise\\u003cMonitorSearchResponse\\u003e\"},{\"id\":\"v2.EventsApi.listEvents\",\"sig\":\"listEvents(param?: EventsApiListEventsRequest, options?: Configuration): Promise\\u003cEventsListResponse\\u003e\"},{\"id\":\"v2.EventsApi.listEventsWithPagination\",\"sig\":\"listEventsWithPagination(param?: EventsApiListEventsRequest, options?: Configuration): AsyncGenerator\\u003cEventResponse\\u003e\"},{\"id\":\"v2.SpansApi.aggregateSpans\",\"sig\":\"aggregateSpans(param: SpansApiAggregateSpansRequest, options?: Configuration): Promise\\u003cSpansAggregateResponse\\u003e\"}]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:01:04.092000Z",
+      "ended_at": "2026-11-22T04:01:05.680000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01J4F4oBDUu1iqMHfR3pbVY2",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst spans = new v2.SpansApi(client.createConfiguration());\nasync function q(query, from, to, facet, agg=\"pc95\"){\n const r = await spans.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query,from,to},compute:[{aggregation:agg,metric:\"@duration\"},{aggregation:\"count\",metric:\"*\"}],groupBy:[{facet,limit:15,sort:{aggregation:\"count\",metric:\"*\",order:\"desc\",type:\"measure\"}}]}}}});\n return (r.data??[]).map(b=>({k:b.attributes?.by?.[facet],p95ms:Math.round(b.attributes.compute.c0/1e6),n:b.attributes.compute.c1}));\n}\nconst [inW,before]=await Promise.all([\n q(\"*\",\"2026-11-22T01:29:20Z\",\"2026-11-22T01:39:20Z\",\"service\"),\n q(\"*\",\"2026-11-22T01:00:00Z\",\"2026-11-22T01:29:00Z\",\"service\")]);\nreturn {inW,before};",
+        "telemetry": {
+          "intent": "Compare per-service p95 latency during vs before incident window"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"before\":[{\"k\":\"frontend\",\"n\":8560,\"p95ms\":33},{\"k\":\"frontend-proxy\",\"n\":4000,\"p95ms\":38},{\"k\":\"product-catalog\",\"n\":3812,\"p95ms\":8},{\"k\":\"load-generator\",\"n\":3347,\"p95ms\":57},{\"k\":\"cart\",\"n\":2673,\"p95ms\":2},{\"k\":\"checkout\",\"n\":1332,\"p95ms\":28},{\"k\":\"recommendation\",\"n\":389,\"p95ms\":167},{\"k\":\"ad\",\"n\":356,\"p95ms\":7},{\"k\":\"quote\",\"n\":324,\"p95ms\":1},{\"k\":\"currency\",\"n\":308,\"p95ms\":0},{\"k\":\"shipping\",\"n\":285,\"p95ms\":6},{\"k\":\"email\",\"n\":284,\"p95ms\":18},{\"k\":\"accounting\",\"n\":217,\"p95ms\":37618},{\"k\":\"fraud-detection\",\"n\":142,\"p95ms\":93},{\"k\":\"payment\",\"n\":142,\"p95ms\":6}],\"inW\":[{\"k\":\"frontend\",\"n\":3091,\"p95ms\":1473},{\"k\":\"product-catalog\",\"n\":1489,\"p95ms\":8},{\"k\":\"frontend-proxy\",\"n\":1396,\"p95ms\":1473},{\"k\":\"load-generator\",\"n\":1178,\"p95ms\":1503},{\"k\":\"cart\",\"n\":933,\"p95ms\":2},{\"k\":\"checkout\",\"n\":442,\"p95ms\":36},{\"k\":\"recommendation\",\"n\":216,\"p95ms\":11},{\"k\":\"email\",\"n\":116,\"p95ms\":20},{\"k\":\"ad\",\"n\":110,\"p95ms\":1764},{\"k\":\"quote\",\"n\":90,\"p95ms\":1},{\"k\":\"accounting\",\"n\":89,\"p95ms\":36143},{\"k\":\"currency\",\"n\":89,\"p95ms\":0},{\"k\":\"shipping\",\"n\":89,\"p95ms\":10},{\"k\":\"payment\",\"n\":60,\"p95ms\":11},{\"k\":\"fraud-detection\",\"n\":58,\"p95ms\":90}]},\"duration\":\"407ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 1647,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"before\":[{\"k\":\"frontend\",\"n\":8560,\"p95ms\":33},{\"k\":\"frontend-proxy\",\"n\":4000,\"p95ms\":38},{\"k\":\"product-catalog\",\"n\":3812,\"p95ms\":8},{\"k\":\"load-generator\",\"n\":3347,\"p95ms\":57},{\"k\":\"cart\",\"n\":2673,\"p95ms\":2},{\"k\":\"checkout\",\"n\":1332,\"p95ms\":28},{\"k\":\"recommendation\",\"n\":389,\"p95ms\":167},{\"k\":\"ad\",\"n\":356,\"p95ms\":7},{\"k\":\"quote\",\"n\":324,\"p95ms\":1},{\"k\":\"currency\",\"n\":308,\"p95ms\":0},{\"k\":\"shipping\",\"n\":285,\"p95ms\":6},{\"k\":\"email\",\"n\":284,\"p95ms\":18},{\"k\":\"accounting\",\"n\":217,\"p95ms\":37618},{\"k\":\"fraud-detection\",\"n\":142,\"p95ms\":93},{\"k\":\"payment\",\"n\":142,\"p95ms\":6}],\"inW\":[{\"k\":\"frontend\",\"n\":3091,\"p95ms\":1473},{\"k\":\"product-catalog\",\"n\":1489,\"p95ms\":8},{\"k\":\"frontend-proxy\",\"n\":1396,\"p95ms\":1473},{\"k\":\"load-generator\",\"n\":1178,\"p95ms\":1503},{\"k\":\"cart\",\"n\":933,\"p95ms\":2},{\"k\":\"checkout\",\"n\":442,\"p95ms\":36},{\"k\":\"recommendation\",\"n\":216,\"p95ms\":11},{\"k\":\"email\",\"n\":116,\"p95ms\":20},{\"k\":\"ad\",\"n\":110,\"p95ms\":1764},{\"k\":\"quote\",\"n\":90,\"p95ms\":1},{\"k\":\"accounting\",\"n\":89,\"p95ms\":36143},{\"k\":\"currency\",\"n\":89,\"p95ms\":0},{\"k\":\"shipping\",\"n\":89,\"p95ms\":10},{\"k\":\"payment\",\"n\":60,\"p95ms\":11},{\"k\":\"fraud-detection\",\"n\":58,\"p95ms\":90}]},\"duration\":\"407ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:01:09.638000Z",
+      "ended_at": "2026-11-22T04:01:10.412000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Bx5SGsRrGZaFk1nP5v6Ngm",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst spans = new v2.SpansApi(client.createConfiguration());\nasync function q(query, from, to, facet){\n const r = await spans.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query,from,to},compute:[{aggregation:\"pc95\",metric:\"@duration\"},{aggregation:\"max\",metric:\"@duration\"},{aggregation:\"count\",metric:\"*\"}],groupBy:[{facet,limit:10,sort:{aggregation:\"count\",metric:\"*\",order:\"desc\",type:\"measure\"}}]}}}});\n return (r.data??[]).map(b=>({k:b.attributes?.by?.[facet],p95ms:Math.round(b.attributes.compute.c0/1e6),maxms:Math.round(b.attributes.compute.c1/1e6),n:b.attributes.compute.c2}));\n}\nconst F=\"2026-11-22T01:29:20Z\",T=\"2026-11-22T01:39:20Z\";\nconst res = await q(\"service:ad\",F,T,\"resource_name\");\nconst slow = await spans.listSpans({body:{filter:{query:\"service:ad @duration:>500000000\",from:F,to:T},page:{limit:5},sort:\"timestamp\"}});\nconst ev = await (new v2.EventsApi(client.createConfiguration())).listEvents({filterQuery:\"*\",filterFrom:\"2026-11-22T01:00:00Z\",filterTo:\"2026-11-22T02:00:00Z\",pageLimit:30});\nconst lg = await (new v2.LogsApi(client.createConfiguration())).aggregateLogs({body:{filter:{query:\"service:ad\",from:F,to:T},compute:[{aggregation:\"count\"}],groupBy:[{facet:\"status\",limit:5}]}});\nreturn {res, slow:(slow.data??[]).map(s=>({trace:s.attributes.traceId,op:s.attributes.attributes?.operation_name,res:s.attributes.resourceName,ts:s.attributes.startTimestamp,dur:s.attributes.attributes?.duration,tags:s.attributes.tags?.filter(t=>/flag|feature|version|pod|host/.test(t))})), ev:(ev.data??[]).map(e=>e.attributes?.attributes?.title??e.attributes?.message).slice(0,30), lg:lg.data?.buckets};",
+        "telemetry": {
+          "intent": "Break down ad latency by resource and inspect slow spans, events, logs"
+        }
+      },
+      "raw_result": "{\"outcome\":\"failure\",\"failure_code\":\"script_error\",\"success\":false,\"error\":\"ApiException: HTTP 400 for v2.SpansApi.listSpans: {\\\"errors\\\":[{\\\"detail\\\":\\\"document is missing required top-level members; must have one of: \\\\\\\"data\\\\\\\", \\\\\\\"meta\\\\\\\", \\\\\\\"errors\\\\\\\"\\\",\\\"status\\\":\\\"400\\\",\\\"title\\\":\\\"Bad Request\\\"}]}\",\"duration\":\"336ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":1,\"failed\":1,\"failures\":[{\"target\":\"v2.SpansApi.listSpans\",\"code\":\"invalid_request\",\"message\":\"Datadog rejected the API request. Inspect the operation metadata and request shape before retrying.\"}]},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "result_size_bytes": 958,
+      "classification": "rejected",
+      "raw_result_text": "{\"outcome\":\"failure\",\"failure_code\":\"script_error\",\"success\":false,\"error\":\"ApiException: HTTP 400 for v2.SpansApi.listSpans: {\\\"errors\\\":[{\\\"detail\\\":\\\"document is missing required top-level members; must have one of: \\\\\\\"data\\\\\\\", \\\\\\\"meta\\\\\\\", \\\\\\\"errors\\\\\\\"\\\",\\\"status\\\":\\\"400\\\",\\\"title\\\":\\\"Bad Request\\\"}]}\",\"duration\":\"336ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":1,\"failed\":1,\"failures\":[{\"target\":\"v2.SpansApi.listSpans\",\"code\":\"invalid_request\",\"message\":\"Datadog rejected the API request. Inspect the operation metadata and request shape before retrying.\"}]},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:01:16.297000Z",
+      "ended_at": "2026-11-22T04:01:16.994000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019w1dn8ufFncyPGpT7r9rqW",
+      "name": "mcp__datadog__search_datadog_sdk",
+      "arguments": {
+        "code": "const o=catalog.operations.find(o=>o.id===\"v2.SpansApi.listSpans\");return {sig:o.signature,ex:o.examples,types:o.typeRefs.map(t=>catalog.types[t]?.declaration.slice(0,800))}",
+        "telemetry": {
+          "intent": "Check listSpans request shape"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"ex\":[{\"request\":{\"body\":{\"data\":{\"attributes\":{\"filter\":{\"from\":\"now-15m\",\"query\":\"service:web* AND @http.status_code:[200 TO 299]\",\"to\":\"now\"},\"options\":{\"timezone\":\"GMT\"},\"page\":{\"cursor\":\"eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\",\"limit\":25},\"sort\":\"timestamp\"},\"type\":\"search_request\"}}}}],\"sig\":\"listSpans(param: SpansApiListSpansRequest, options?: Configuration): Promise\\u003cSpansListResponse\\u003e\",\"types\":[\"export interface SpansApiListSpansRequest {\\n  body: SpansListRequest;\\n}\",\"/** Response object with all spans matching the request and pagination information. */\\nexport declare class SpansListResponse {\\n  /** Array of spans matching the request. */\\n  data?: Array\\u003cSpan\\u003e;\\n  /** Links attributes. */\\n  links?: SpansListResponseLinks;\\n  /** The metadata associated with a request. */\\n  meta?: SpansListResponseMetadata;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\"]}"
+        }
+      ],
+      "result_size_bytes": 1141,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"ex\":[{\"request\":{\"body\":{\"data\":{\"attributes\":{\"filter\":{\"from\":\"now-15m\",\"query\":\"service:web* AND @http.status_code:[200 TO 299]\",\"to\":\"now\"},\"options\":{\"timezone\":\"GMT\"},\"page\":{\"cursor\":\"eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\",\"limit\":25},\"sort\":\"timestamp\"},\"type\":\"search_request\"}}}}],\"sig\":\"listSpans(param: SpansApiListSpansRequest, options?: Configuration): Promise\\u003cSpansListResponse\\u003e\",\"types\":[\"export interface SpansApiListSpansRequest {\\n  body: SpansListRequest;\\n}\",\"/** Response object with all spans matching the request and pagination information. */\\nexport declare class SpansListResponse {\\n  /** Array of spans matching the request. */\\n  data?: Array\\u003cSpan\\u003e;\\n  /** Links attributes. */\\n  links?: SpansListResponseLinks;\\n  /** The metadata associated with a request. */\\n  meta?: SpansListResponseMetadata;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\"]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T04:01:18.786000Z",
+      "ended_at": "2026-11-22T04:01:20.324000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019Cx2bwLxvrjRJQfXtYgsC8",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst spans = new v2.SpansApi(client.createConfiguration());\nconst F=\"2026-11-22T01:29:20Z\",T=\"2026-11-22T01:39:20Z\";\nconst out={};\nconst r = await spans.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query:\"service:ad\",from:F,to:T},compute:[{aggregation:\"pc95\",metric:\"@duration\"},{aggregation:\"count\",metric:\"*\"}],groupBy:[{facet:\"resource_name\",limit:10,sort:{aggregation:\"count\",metric:\"*\",order:\"desc\",type:\"measure\"}}]}}}});\nout.res=(r.data??[]).map(b=>({k:b.attributes.by.resource_name,p95ms:Math.round(b.attributes.compute.c0/1e6),n:b.attributes.compute.c1}));\nconst slow = await spans.listSpans({body:{data:{type:\"search_request\",attributes:{filter:{query:\"service:ad @duration:>500000000\",from:F,to:T},page:{limit:5},sort:\"timestamp\"}}}});\nout.slow=(slow.data??[]).map(s=>({trace:s.attributes.traceId,res:s.attributes.resourceName,ts:s.attributes.startTimestamp,tags:s.attributes.tags,custom:s.attributes.custom}));\ntry{const ev = await (new v2.EventsApi(client.createConfiguration())).listEvents({filterQuery:\"*\",filterFrom:\"2026-11-22T01:00:00Z\",filterTo:\"2026-11-22T02:00:00Z\",pageLimit:30});\nout.ev=(ev.data??[]).map(e=>e.attributes?.attributes?.title??e.attributes?.message);}catch(e){out.evErr=String(e).slice(0,200)}\ntry{const lg = await (new v2.LogsApi(client.createConfiguration())).aggregateLogs({body:{filter:{query:\"service:ad\",from:F,to:T},compute:[{aggregation:\"count\"}],groupBy:[{facet:\"status\",limit:5}]}});out.lg=lg.data?.buckets;}catch(e){out.lgErr=String(e).slice(0,200)}\nreturn out;",
+        "telemetry": {
+          "intent": "Break down ad latency by resource, slow spans, events, logs"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"ev\":[\"[Recovered] Checkout error rate high\",\"[Triggered] Checkout error rate high\",\"[Recovered] Checkout error rate high\",\"[Triggered] Checkout error rate high\",\"[Recovered] Checkout error rate high\",\"New APM Deployment Version: 3.1.6\",\"[Triggered] Checkout error rate high\",\"[Recovered] Fraud detection backlog high\"],\"lg\":[{\"by\":{\"status\":\"info\"},\"computes\":{\"c0\":155}},{\"by\":{\"status\":\"warn\"},\"computes\":{\"c0\":51}}],\"res\":[{\"k\":\"GetAds oteldemo.AdService\",\"n\":50,\"p95ms\":1836},{\"k\":\"getAdsByCategory\",\"n\":42,\"p95ms\":1},{\"k\":\"getRandomAds\",\"n\":15,\"p95ms\":2},{\"k\":\"resolve\",\"n\":3,\"p95ms\":4}],\"slow\":[{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[]\",\"count\":2,\"request_type\":\"NOT_TARGETED\",\"response_type\":\"RANDOM\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":2605870502,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"6f6972c3dd60d78f0a1f8cf3f3046777\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"4798abfe-9cd4-4557-a754-3855f910a3c7\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"4f3b0a70-ae84-349c-9d98-0efe25f66bfc\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"6f6972c3dd60d78f0a1f8cf3f3046777\",\"ts\":\"2026-11-22T01:29:49.147Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[]\",\"count\":2,\"request_type\":\"NOT_TARGETED\",\"response_type\":\"RANDOM\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1697790792,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"1b769f62d568408b48a4526b74ab2772\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"291aaace-fe26-4d67-b34b-9ff377501446\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"c321df88-21fa-32a0-970d-64617696d1a5\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"1b769f62d568408b48a4526b74ab2772\",\"ts\":\"2026-11-22T01:30:28.484Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[accessories]\",\"count\":3,\"request_type\":\"TARGETED\",\"response_type\":\"TARGETED\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1782261417,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"305e2e31b97523154ab20e3fced69333\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"c3cbcbc2-1e7f-4a58-8869-7d73068a17b4\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"f93be447-9717-3149-b2fb-4a887ef77bba\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"305e2e31b97523154ab20e3fced69333\",\"ts\":\"2026-11-22T01:30:53.054Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[assembly]\",\"count\":1,\"request_type\":\"TARGETED\",\"response_type\":\"TARGETED\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1523839376,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"0324f327924c3836e8126b5ca7831606\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"4798abfe-9cd4-4557-a754-3855f910a3c7\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"4f3b0a70-ae84-349c-9d98-0efe25f66bfc\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"0324f327924c3836e8126b5ca7831606\",\"ts\":\"2026-11-22T01:31:02.116Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[]\",\"count\":2,\"request_type\":\"NOT_TARGETED\",\"response_type\":\"RANDOM\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1827699001,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"9c290caa800ba0c2bad1de31e430a8bb\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"4798abfe-9cd4-4557-a754-3855f910a3c7\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"4f3b0a70-ae84-349c-9d98-0efe25f66bfc\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"9c290caa800ba0c2bad1de31e430a8bb\",\"ts\":\"2026-11-22T01:31:10.790Z\"}]},\"duration\":\"524ms\",\"diagnostics\":{\"api_calls\":{\"total\":4,\"succeeded\":4,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\",\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 13343,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"ev\":[\"[Recovered] Checkout error rate high\",\"[Triggered] Checkout error rate high\",\"[Recovered] Checkout error rate high\",\"[Triggered] Checkout error rate high\",\"[Recovered] Checkout error rate high\",\"New APM Deployment Version: 3.1.6\",\"[Triggered] Checkout error rate high\",\"[Recovered] Fraud detection backlog high\"],\"lg\":[{\"by\":{\"status\":\"info\"},\"computes\":{\"c0\":155}},{\"by\":{\"status\":\"warn\"},\"computes\":{\"c0\":51}}],\"res\":[{\"k\":\"GetAds oteldemo.AdService\",\"n\":50,\"p95ms\":1836},{\"k\":\"getAdsByCategory\",\"n\":42,\"p95ms\":1},{\"k\":\"getRandomAds\",\"n\":15,\"p95ms\":2},{\"k\":\"resolve\",\"n\":3,\"p95ms\":4}],\"slow\":[{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[]\",\"count\":2,\"request_type\":\"NOT_TARGETED\",\"response_type\":\"RANDOM\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":2605870502,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"6f6972c3dd60d78f0a1f8cf3f3046777\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"4798abfe-9cd4-4557-a754-3855f910a3c7\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"4f3b0a70-ae84-349c-9d98-0efe25f66bfc\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"6f6972c3dd60d78f0a1f8cf3f3046777\",\"ts\":\"2026-11-22T01:29:49.147Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[]\",\"count\":2,\"request_type\":\"NOT_TARGETED\",\"response_type\":\"RANDOM\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1697790792,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"1b769f62d568408b48a4526b74ab2772\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"291aaace-fe26-4d67-b34b-9ff377501446\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"c321df88-21fa-32a0-970d-64617696d1a5\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"1b769f62d568408b48a4526b74ab2772\",\"ts\":\"2026-11-22T01:30:28.484Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[accessories]\",\"count\":3,\"request_type\":\"TARGETED\",\"response_type\":\"TARGETED\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1782261417,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"305e2e31b97523154ab20e3fced69333\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"c3cbcbc2-1e7f-4a58-8869-7d73068a17b4\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"f93be447-9717-3149-b2fb-4a887ef77bba\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"305e2e31b97523154ab20e3fced69333\",\"ts\":\"2026-11-22T01:30:53.054Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[assembly]\",\"count\":1,\"request_type\":\"TARGETED\",\"response_type\":\"TARGETED\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1523839376,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"0324f327924c3836e8126b5ca7831606\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"4798abfe-9cd4-4557-a754-3855f910a3c7\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"4f3b0a70-ae84-349c-9d98-0efe25f66bfc\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"0324f327924c3836e8126b5ca7831606\",\"ts\":\"2026-11-22T01:31:02.116Z\"},{\"custom\":{\"container\":{\"image\":{\"name\":\"opentelemetry-demo\"}},\"demo\":{\"ad\":{\"context_keys\":\"[]\",\"count\":2,\"request_type\":\"NOT_TARGETED\",\"response_type\":\"RANDOM\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":1827699001,\"env\":\"production\",\"host\":{\"arch\":\"aarch64\",\"name\":\"ad-6466b6d7bb-mgbhl\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"container\":{\"name\":\"ad\"},\"deployment\":{\"name\":\"ad\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"ad-6466b6d7bb-mgbhl\",\"start_time\":\"2026-11-21T21:08:10Z\",\"uid\":\"7ccc190d-3580-4e8b-8280-c1991023240f\"},\"replicaset\":{\"name\":\"ad-6466b6d7bb\",\"uid\":\"02c857d7-8739-4bf3-b660-df3ea3eecf9b\"}},\"language\":\"java\",\"network\":{\"peer\":{\"address\":\"10.244.0.52\",\"port\":45394},\"type\":\"ipv4\"},\"os\":{\"description\":\"Linux 7.0.14-linuxkit\",\"type\":\"linux\",\"version\":\"7.0.14-linuxkit\"},\"otel\":{\"library\":{\"name\":\"io.opentelemetry.grpc-1.6\",\"version\":\"2.31.1-alpha\"},\"status_code\":\"Unset\",\"trace_id\":\"9c290caa800ba0c2bad1de31e430a8bb\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_line\":\"/opt/java/openjdk/bin/java -javaagent:/usr/src/app/opentelemetry-javaagent.jar -Xmx200m oteldemo.AdService\",\"executable\":{\"path\":\"/opt/java/openjdk/bin/java\"},\"pid\":1,\"runtime\":{\"description\":\"Eclipse Adoptium OpenJDK 64-Bit Server VM 24.0.2+12\",\"name\":\"OpenJDK Runtime Environment\",\"version\":\"24.0.2+12\"}},\"rpc\":{\"grpc\":{\"status_code\":0},\"method\":\"GetAds\",\"service\":\"oteldemo.AdService\",\"system\":\"grpc\"},\"server\":{\"address\":\"ad\",\"port\":8080},\"service\":{\"criticality\":\"medium\",\"instance\":{\"id\":\"22163fee-7222-41f8-8cd7-fa99df95cd06\"},\"namespace\":\"opentelemetry-demo\"},\"session\":{\"id\":\"4798abfe-9cd4-4557-a754-3855f910a3c7\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"2\",\"telemetry\":{\"distro\":{\"name\":\"opentelemetry-java-instrumentation\",\"version\":\"2.31.1\"},\"sdk\":{\"language\":\"java\",\"name\":\"opentelemetry\",\"version\":\"1.65.0\"}},\"thread\":{\"id\":33,\"name\":\"grpc-default-executor-0\"},\"version\":\"3.1.0\",\"view\":{\"id\":\"4f3b0a70-ae84-349c-9d98-0efe25f66bfc\"}},\"res\":\"GetAds oteldemo.AdService\",\"tags\":[\"image_name:opentelemetry-demo\",\"kube_container_name:ad\",\"kube_namespace:demo\",\"kube_deployment:ad\",\"kube_replica_set:ad-6466b6d7bb\",\"pod_name:ad-6466b6d7bb-mgbhl\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"trace\":\"9c290caa800ba0c2bad1de31e430a8bb\",\"ts\":\"2026-11-22T01:31:10.790Z\"}]},\"duration\":\"524ms\",\"diagnostics\":{\"api_calls\":{\"total\":4,\"succeeded\":4,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\",\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:01:25.282000Z",
+      "ended_at": "2026-11-22T04:01:26.522000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HRMP2uDvGevn9wVQGEHcjm",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst logs = new v2.LogsApi(client.createConfiguration());\nconst spans = new v2.SpansApi(client.createConfiguration());\nconst F=\"2026-11-22T01:29:20Z\",T=\"2026-11-22T01:39:20Z\";\nconst w = await logs.listLogs({body:{filter:{query:\"service:ad status:warn\",from:F,to:T},page:{limit:5}}});\nconst ts = await spans.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query:\"service:ad resource_name:\\\"GetAds oteldemo.AdService\\\"\",from:\"2026-11-22T01:15:00Z\",to:\"2026-11-22T01:55:00Z\"},compute:[{aggregation:\"pc95\",metric:\"@duration\",type:\"timeseries\",interval:\"2m\"}]}}}});\nconst tr = await spans.listSpans({body:{data:{type:\"search_request\",attributes:{filter:{query:\"trace_id:6f6972c3dd60d78f0a1f8cf3f3046777\",from:F,to:T},page:{limit:20}}}}});\nreturn {warn:(w.data??[]).map(l=>({t:l.attributes.timestamp,m:l.attributes.message?.slice(0,300)})),\n ts:(ts.data??[]).map(b=>b.attributes),\n trace:(tr.data??[]).map(s=>({svc:s.attributes.service,res:s.attributes.resourceName,dur:s.attributes.custom?.duration}))};",
+        "telemetry": {
+          "intent": "Inspect warn logs, latency timeline, slow trace for ad GetAds"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"trace\":[{\"dur\":2605870502,\"res\":\"GetAds oteldemo.AdService\",\"svc\":\"ad\"},{\"dur\":2712277668,\"res\":\"user_get_ads\",\"svc\":\"load-generator\"},{\"dur\":2710744002,\"res\":\"GET\",\"svc\":\"load-generator\"},{\"dur\":2704718000,\"res\":\"GET\",\"svc\":\"frontend-proxy\"},{\"dur\":2704551000,\"res\":\"router frontend egress\",\"svc\":\"frontend-proxy\"},{\"dur\":2704208251,\"res\":\"GET /api/data\",\"svc\":\"frontend\"},{\"dur\":2703869293,\"res\":\"GET /api/data\",\"svc\":\"frontend\"},{\"dur\":2702950418,\"res\":\"executing api route (pages) /api/data\",\"svc\":\"frontend\"},{\"dur\":2702432918,\"res\":\"GetAds oteldemo.AdService\",\"svc\":\"frontend\"},{\"dur\":2626375,\"res\":\"resolve\",\"svc\":\"ad\"},{\"dur\":3698833,\"res\":\"resolve\",\"svc\":\"ad\"},{\"dur\":35598208,\"res\":\"getRandomAds\",\"svc\":\"ad\"},{\"dur\":50261166,\"res\":\"resolve\",\"svc\":\"ad\"},{\"dur\":2562000,\"res\":\"GET\",\"svc\":\"frontend-proxy\"},{\"dur\":2251000,\"res\":\"router frontend egress\",\"svc\":\"frontend-proxy\"},{\"dur\":1092083,\"res\":\"GET\",\"svc\":\"frontend\"}],\"ts\":[{\"by\":{},\"compute\":{\"c0\":[{\"time\":\"2026-11-22T01:14:00.000Z\",\"value\":6019232.768412222},{\"time\":\"2026-11-22T01:16:00.000Z\",\"value\":6391454.119325989},{\"time\":\"2026-11-22T01:18:00.000Z\",\"value\":9346243.254867936},{\"time\":\"2026-11-22T01:20:00.000Z\",\"value\":6391454.119325989},{\"time\":\"2026-11-22T01:22:00.000Z\",\"value\":5129224.460366156},{\"time\":\"2026-11-22T01:24:00.000Z\",\"value\":12616234.944620136},{\"time\":\"2026-11-22T01:26:00.000Z\",\"value\":8456802.423990838},{\"time\":\"2026-11-22T01:28:00.000Z\",\"value\":9727683.648903977},{\"time\":\"2026-11-22T01:30:00.000Z\",\"value\":1799294307.263775},{\"time\":\"2026-11-22T01:32:00.000Z\",\"value\":1564224023.7587972},{\"time\":\"2026-11-22T01:34:00.000Z\",\"value\":1763664717.0209308},{\"time\":\"2026-11-22T01:36:00.000Z\",\"value\":1872727398.0611963},{\"time\":\"2026-11-22T01:38:00.000Z\",\"value\":1595824509.0872555},{\"time\":\"2026-11-22T01:40:00.000Z\",\"value\":10967976.561750388},{\"time\":\"2026-11-22T01:42:00.000Z\",\"value\":10124691.450104024},{\"time\":\"2026-11-22T01:44:00.000Z\",\"value\":11189551.845826177},{\"time\":\"2026-11-22T01:46:00.000Z\",\"value\":16362516.496492768},{\"time\":\"2026-11-22T01:48:00.000Z\",\"value\":13667040.605835762},{\"time\":\"2026-11-22T01:50:00.000Z\",\"value\":13667040.605835762},{\"time\":\"2026-11-22T01:52:00.000Z\",\"value\":16693072.38531078},{\"time\":\"2026-11-22T01:54:00.000Z\",\"value\":8979759.841286236}]}}],\"warn\":[{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:45.508Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:15.056Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:10.193Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:04.251Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:37:38.403Z\"}]},\"duration\":\"827ms\",\"diagnostics\":{\"api_calls\":{\"total\":3,\"succeeded\":3,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\",\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 3319,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"trace\":[{\"dur\":2605870502,\"res\":\"GetAds oteldemo.AdService\",\"svc\":\"ad\"},{\"dur\":2712277668,\"res\":\"user_get_ads\",\"svc\":\"load-generator\"},{\"dur\":2710744002,\"res\":\"GET\",\"svc\":\"load-generator\"},{\"dur\":2704718000,\"res\":\"GET\",\"svc\":\"frontend-proxy\"},{\"dur\":2704551000,\"res\":\"router frontend egress\",\"svc\":\"frontend-proxy\"},{\"dur\":2704208251,\"res\":\"GET /api/data\",\"svc\":\"frontend\"},{\"dur\":2703869293,\"res\":\"GET /api/data\",\"svc\":\"frontend\"},{\"dur\":2702950418,\"res\":\"executing api route (pages) /api/data\",\"svc\":\"frontend\"},{\"dur\":2702432918,\"res\":\"GetAds oteldemo.AdService\",\"svc\":\"frontend\"},{\"dur\":2626375,\"res\":\"resolve\",\"svc\":\"ad\"},{\"dur\":3698833,\"res\":\"resolve\",\"svc\":\"ad\"},{\"dur\":35598208,\"res\":\"getRandomAds\",\"svc\":\"ad\"},{\"dur\":50261166,\"res\":\"resolve\",\"svc\":\"ad\"},{\"dur\":2562000,\"res\":\"GET\",\"svc\":\"frontend-proxy\"},{\"dur\":2251000,\"res\":\"router frontend egress\",\"svc\":\"frontend-proxy\"},{\"dur\":1092083,\"res\":\"GET\",\"svc\":\"frontend\"}],\"ts\":[{\"by\":{},\"compute\":{\"c0\":[{\"time\":\"2026-11-22T01:14:00.000Z\",\"value\":6019232.768412222},{\"time\":\"2026-11-22T01:16:00.000Z\",\"value\":6391454.119325989},{\"time\":\"2026-11-22T01:18:00.000Z\",\"value\":9346243.254867936},{\"time\":\"2026-11-22T01:20:00.000Z\",\"value\":6391454.119325989},{\"time\":\"2026-11-22T01:22:00.000Z\",\"value\":5129224.460366156},{\"time\":\"2026-11-22T01:24:00.000Z\",\"value\":12616234.944620136},{\"time\":\"2026-11-22T01:26:00.000Z\",\"value\":8456802.423990838},{\"time\":\"2026-11-22T01:28:00.000Z\",\"value\":9727683.648903977},{\"time\":\"2026-11-22T01:30:00.000Z\",\"value\":1799294307.263775},{\"time\":\"2026-11-22T01:32:00.000Z\",\"value\":1564224023.7587972},{\"time\":\"2026-11-22T01:34:00.000Z\",\"value\":1763664717.0209308},{\"time\":\"2026-11-22T01:36:00.000Z\",\"value\":1872727398.0611963},{\"time\":\"2026-11-22T01:38:00.000Z\",\"value\":1595824509.0872555},{\"time\":\"2026-11-22T01:40:00.000Z\",\"value\":10967976.561750388},{\"time\":\"2026-11-22T01:42:00.000Z\",\"value\":10124691.450104024},{\"time\":\"2026-11-22T01:44:00.000Z\",\"value\":11189551.845826177},{\"time\":\"2026-11-22T01:46:00.000Z\",\"value\":16362516.496492768},{\"time\":\"2026-11-22T01:48:00.000Z\",\"value\":13667040.605835762},{\"time\":\"2026-11-22T01:50:00.000Z\",\"value\":13667040.605835762},{\"time\":\"2026-11-22T01:52:00.000Z\",\"value\":16693072.38531078},{\"time\":\"2026-11-22T01:54:00.000Z\",\"value\":8979759.841286236}]}}],\"warn\":[{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:45.508Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:15.056Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:10.193Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:38:04.251Z\"},{\"m\":\"Heap pressure detected, requesting a full garbage collection\",\"t\":\"2026-11-22T01:37:38.403Z\"}]},\"duration\":\"827ms\",\"diagnostics\":{\"api_calls\":{\"total\":3,\"succeeded\":3,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\",\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T04:01:31.699000Z",
+      "ended_at": "2026-11-22T04:01:32.879000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 8,
+  "final_answer": "**Likely cause: the `ad` service was under JVM heap pressure and kept forcing full garbage collections. I'm fairly confident about this but couldn't confirm it with JVM metrics.**\n\n**What the data shows**\n- **Only the ad service slowed down.** Its p95 latency went from about 7 ms in the 29 minutes before the window to about 1,764 ms during it. `frontend`, `frontend-proxy` and `load-generator` rose to about 1.5 s, which matches the ad delay propagating upstream. `product-catalog`, `cart`, `checkout`, `payment` and `shipping` stayed flat, so this wasn't a general cluster problem.\n- **The slowdown matches your window closely.** p95 for `GetAds` was about 5–13 ms in every 2-minute bucket until 01:28. It jumped to about 1.56–1.87 s from 01:30 to 01:38 and was back to about 11 ms by 01:40.\n- **Only `GetAds` was affected.** Its p95 was about 1.8 s. The ad service's internal spans stayed fast (`getAdsByCategory` p95 about 1 ms, `getRandomAds` about 2 ms).\n- **The delay is inside the ad service, not in something it calls.** In a sample slow trace (`6f6972c3…`, 01:29:49), the ad server span took 2.6 s while its child spans took 3–50 ms. About 2.5 s was therefore spent in the service itself.\n- **Slow requests weren't tied to request type.** The sampled slow spans were both targeted and random ad requests, all on the same pod (`ad-6466b6d7bb-mgbhl`).\n- **The ad logs show the likely reason.** The ad service logged warnings in the window: \"Heap pressure detected, requesting a full garbage collection\". The five I pulled were between 01:37:38 and 01:38:45. There were 51 warn logs in total, and I only read five.\n- **The JVM is small.** The process runs with `-Xmx200m`, which leaves little headroom.\n- **Intermittent slowness fits this.** Full GCs cause stop-the-world pauses that delay whichever requests are in flight.\n\n**Uncertainty**\n- I didn't pull JVM heap or GC metrics, so I haven't confirmed that GC pause time lines up with the slow spans. I also only saw the later warnings (01:37–01:38). I don't know whether they started at 01:29.\n- I don't know why the heap filled up. A leak, a change in load or a feature flag are all possible, and I didn't check any of them.\n- A \"New APM Deployment Version: 3.1.6\" event appeared in the 01:00–02:00 hour. I didn't confirm which service it was for or when it happened. The slow spans were on ad version 3.1.0, so it probably isn't the cause.\n- The span data covers indexed spans only, so the counts are samples.\n\n**Suggested next steps**\n- Check `jvm.gc.*` and heap metrics for the ad pod around 01:29–01:39.\n- Consider raising the `-Xmx200m` limit.",
+  "tokens": {
+    "input": 18,
+    "output": 4905,
+    "cache_read": 133242,
+    "cache_write": 28668,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.17708220000000002,
+  "model_time_seconds": null,
+  "tool_time_seconds": 7.4030000000000005,
+  "started_at": "2026-11-22T04:00:54.250310Z",
+  "ended_at": "2026-11-22T04:01:42.441961Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}
