@@ -1,0 +1,69 @@
+name: pre-release
+
+on:
+  # Run this before creating a release. It opens the pull request that sets the version and adds
+  # the changelog entry; merge that, then create the release with its tag on the merge commit.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to prepare, without a leading 'v', e.g. 1.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          # The changelog entry is built from the commits since the last release tag.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+          python-version: "3.12"
+      - name: Resolve the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="${INPUT_VERSION#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "'$INPUT_VERSION' is not a version like 1.1.0" >&2
+            exit 1
+          fi
+          if [ -n "$(git tag --list "v$VERSION")" ]; then
+            echo "tag v$VERSION already exists" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Set the version in pyproject.toml and uv.lock
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: uv version "$VERSION" --no-sync
+      - name: Add the changelog entry
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 .github/scripts/changelog_entry.py "$VERSION"
+      - name: Open the pull request
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: chore/pre-release-v${{ steps.version.outputs.version }}
+          commit-message: "chore: bump version to ${{ steps.version.outputs.version }} before release"
+          title: "chore: pre-release v${{ steps.version.outputs.version }}"
+          body: |
+            Prepares release `v${{ steps.version.outputs.version }}`.
+
+            Updates:
+            - `pyproject.toml` and `uv.lock`: version → `${{ steps.version.outputs.version }}`
+            - `CHANGELOG.md`: adds the `[${{ steps.version.outputs.version }}]` entry, generated from the commits since the last release
+
+            Merge this PR **before** creating the GitHub release, so the tag lands on the bumped commit.
