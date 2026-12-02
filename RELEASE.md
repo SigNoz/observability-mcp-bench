@@ -11,8 +11,11 @@
 1. Run the [pre-release](.github/workflows/pre-release.yaml) workflow with the version, e.g.
    `1.1.0`. It opens a `chore: pre-release v<version>` PR that sets the version in
    `pyproject.toml` and `uv.lock` and adds the `CHANGELOG.md` entry from the commits since the
-   last release.
-2. Review and merge that PR.
+   last release's tag.
+2. Review that PR. A workflow opened it, so its checks wait for you: select **Approve workflows
+   to run** on the PR, and merge once `check` passes. If `main` moves before you merge, run the
+   workflow again with the same version: it rebuilds the PR on the new `main`, with the new
+   commits in the entry.
 3. [Create the release](https://github.com/SigNoz/observability-mcp-bench/releases/new) in the
    GitHub UI: tag `v<version>` on the merge commit, title `v<version>`, generated release notes.
    Publish it.

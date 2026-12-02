@@ -34,10 +34,13 @@ def git(*args: str) -> list[str]:
     return done.stdout.splitlines()
 
 
-def previous_tag() -> str | None:
+def previous_tag() -> str:
     """The newest `vX.Y.Z` tag; tags with a suffix, such as `-rc.1`, are not releases."""
     tags = git("tag", "--list", "v[0-9]*.[0-9]*.[0-9]*", "--sort=-v:refname")
-    return next((tag for tag in tags if STABLE_TAG.fullmatch(tag)), None)
+    for tag in tags:
+        if STABLE_TAG.fullmatch(tag):
+            return tag
+    raise SystemExit("no vX.Y.Z tag found: create the previous release before preparing this one")
 
 
 def entry_line(subject: str, repository: str) -> tuple[str, str]:
@@ -103,16 +106,12 @@ def main() -> int:
     repository = "https://github.com/" + os.environ["GITHUB_REPOSITORY"]
     previous = previous_tag()
     # The release's tag does not exist yet, so the range ends at HEAD.
-    subjects = git("log", f"{previous}..HEAD" if previous else "HEAD", "--format=%s", "--no-merges")
-    link = (
-        f"[{version}]: {repository}/compare/{previous}...v{version}"
-        if previous
-        else f"[{version}]: {repository}/releases/tag/v{version}"
-    )
+    subjects = git("log", f"{previous}..HEAD", "--format=%s", "--no-merges")
+    link = f"[{version}]: {repository}/compare/{previous}...v{version}"
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     new = entry(version, subjects, repository, today)
     CHANGELOG.write_text(insert(changelog, new, link, version))
-    print(f"added the {version} entry: {len(subjects)} commits since {previous or 'the first'}")
+    print(f"added the {version} entry: {len(subjects)} commits since {previous}")
     return 0
 
 
