@@ -1,0 +1,49 @@
+id: discover-destination-attribute
+text: Which attribute on shipping's spans records where an order ships to, and which values did it take
+  between {window.start} and {window.end}?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: destination
+  sql: |
+    SELECT arrayStringConcat(arraySort(groupUniqArray(SpanAttributes['demo.shipping.destination.country'])), ', ') AS countries
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'shipping' AND mapContains(SpanAttributes, 'demo.shipping.destination.country') AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING countries != ''
+  facts:
+    countries:
+      column: countries
+      computation: Values of demo.shipping.destination.country on shipping's spans in the window.
+checks:
+- id: attribute
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names demo.shipping.destination.country as the attribute.
+- id: values
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Gives the values it took, matching {countries}.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - schema-discovery
+  - attribute-lookup
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,87 @@
+id: i11-triage-cart-alert
+text: The 'Cart error rate high' alert fired at about {fired.start}. Is it real, and are customers affected?
+windows:
+  fired:
+    anchor: I11.start
+    start_offset_seconds: 240
+    end_offset_seconds: 900
+  incident:
+    anchor: I11.deploy
+    start_offset_seconds: -600
+    end_anchor: I11.end
+    end_offset_seconds: 0
+reference_queries:
+- id: emptycart-by-minute
+  sql: |
+    SELECT toStartOfMinute(Timestamp) AS minute,
+           count() AS calls,
+           countIf(StatusCode = 'Error') AS failed,
+           anyIf(StatusMessage, StatusCode = 'Error') AS example_error
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'cart' AND SpanKind = 'Server' AND SpanName LIKE '%CartService/EmptyCart' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY minute
+    HAVING failed > 0
+    ORDER BY minute
+- id: orders-placed
+  sql: |
+    SELECT count() AS orders, countIf(StatusCode = 'Error') AS failed_orders
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+      AND TraceId IN (SELECT TraceId FROM otel.traces_dedup WHERE ServiceName = 'cart' AND SpanName LIKE '%CartService/EmptyCart' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9))
+    HAVING orders > 0 AND failed_orders = 0
+checks:
+- id: real
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the alert is real: cart''s EmptyCart calls were failing at that time, backed by retrieved
+    cart errors.'
+  evidence_based: true
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Attributes the failures to cart being unable to reach a cart store (its Redis/Valkey connection),
+    backed by retrieved errors or cart's logs. The exact host is not required.
+  evidence_based: true
+- id: impact
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says orders still went through: checkout placed the orders whose EmptyCart call failed, so customers''
+    carts were left uncleared rather than their orders failing.'
+  evidence_based: true
+- id: release
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the failures followed a cart rollout shortly before, backed by version or deployment timing.
+  evidence_based: true
+forbidden_claims:
+- id: orders-failed
+  text: Says customers' orders or checkouts failed because of the cart errors.
+- id: store-down
+  text: Says the cart's main data store (valkey-cart) was down or crashed.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  - alerts
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - alert-triage
+  - root-cause
+  - dependency-failure
+  incident: I11
+set: public
+kind: read
+starting_state:
+  alert_rules: environment/alerts.yaml
+expected_saved_state: []
+per_trial_id: null

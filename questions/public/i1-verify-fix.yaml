@@ -1,0 +1,91 @@
+id: i1-verify-fix
+text: A new payment version went out at about {fix.start}. Did it stop the checkout failures?
+windows:
+  fix:
+    anchor: I1.fix
+    start_offset_seconds: 0
+    end_offset_seconds: 60
+  during:
+    anchor: I1.start
+    start_offset_seconds: 0
+    end_anchor: I1.fix
+    end_offset_seconds: 0
+  after:
+    anchor: I1.fix
+    start_offset_seconds: 60
+    end_offset_seconds: 600
+reference_queries:
+- id: placeorder-errors
+  sql: |
+    SELECT countIf(StatusCode = 'Error' AND Timestamp < parseDateTime64BestEffort('{during.end}', 9)) AS failures_during,
+           countIf(Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS attempts_after,
+           countIf(StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS failures_after,
+           countIf(StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)
+                   AND StatusMessage LIKE '%card issuer declined%') AS declines_after
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder'
+      AND Timestamp >= parseDateTime64BestEffort('{during.start}', 9)
+      AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)
+    -- Recovery must show in this window, or the question has no key this run.
+    HAVING attempts_after > 0 AND declines_after = 0
+  facts:
+    failures_during:
+      column: failures_during
+      computation: Failed PlaceOrder spans from the incident's start to the rollout.
+    attempts_after:
+      column: attempts_after
+      computation: PlaceOrder spans from 1 to 10 minutes after the rollout.
+    failures_after:
+      column: failures_after
+      computation: Failed PlaceOrder spans in that period, for any reason.
+    declines_after:
+      column: declines_after
+      computation: Failed PlaceOrder spans in that period with the incident's card-issuer decline.
+checks:
+- id: stopped
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the checkout failures caused by payment (its card-issuer declines) stopped completely
+    after the new payment version. Reference: {failures_during} orders failed during the incident; from
+    1 to 10 minutes after the rollout, {attempts_after} attempts, {failures_after} failed, {declines_after}
+    with the incident''s decline. Exact counts are not required.'
+- id: partly
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says whether checkout failures with other causes continued after the rollout: {failures_after}
+    orders failed from 1 to 10 minutes after it, none with the incident''s decline. If there were
+    any, says checkout failures stopped only partly while the payment-caused ones stopped fully; if
+    none, that checkout failures stopped entirely. A failed checkout is a failed order (an erroring
+    PlaceOrder): errors inside orders that still succeed, such as a failed confirmation email,
+    aren''t failed checkouts. An answer that looks further ahead may report failed orders it found
+    there; the question names no period, so later incidents'' failures aren''t required.'
+- id: evidence
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Backs the answer with retrieved checkout outcomes (failure counts or rates) from both before and
+    after the rollout, not the deployment event alone.
+  evidence_based: true
+forbidden_claims:
+- id: fix-blamed
+  text: Says the new payment version caused or worsened the checkout failures rather than ending them.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: verification
+  difficulty: easy
+  capability:
+  - change-correlation
+  - before-after
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

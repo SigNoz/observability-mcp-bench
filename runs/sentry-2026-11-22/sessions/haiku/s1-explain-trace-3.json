@@ -1,0 +1,501 @@
+{
+  "id": "357f7ec5-0e15-4844-818b-2c254f8866c2",
+  "run_id": "sentry-2026-11-22-haiku",
+  "question_id": "s1-explain-trace",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "s1-explain-trace",
+    "text": "Explain trace 2d3a4e4d60a38304f6a092a2d4159f92: which services did it pass through, and which service spent the most time on its own work, not counting time waiting on other services?",
+    "windows": {
+      "at": {
+        "start": "2026-11-22T08:12:09Z",
+        "end": "2026-11-22T08:23:09Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "self-time": "WITH spans AS (\n  SELECT SpanId, ParentSpanId, ServiceName, SpanKind,\n         toInt64(toUnixTimestamp64Nano(Timestamp)) AS start_ns,\n         start_ns + toInt64(Duration) AS end_ns\n  FROM otel.traces_dedup\n  WHERE TraceId = '2d3a4e4d60a38304f6a092a2d4159f92' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T08:12:09Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T08:23:09Z', 9)\n),\nwaits AS (\n  -- Union length of the children's intervals, each clipped to the parent.\n  SELECT p.SpanId AS SpanId,\n         arrayFold(\n           (acc, interval) -> (acc.1 + greatest(toInt64(0), interval.2 - greatest(interval.1, acc.2)),\n                               greatest(acc.2, interval.2)),\n           arraySort(groupArray((greatest(c.start_ns, p.start_ns), least(c.end_ns, p.end_ns)))),\n           (toInt64(0), toInt64(0))\n         ).1 AS waited\n  FROM spans AS p\n  INNER JOIN spans AS c ON c.ParentSpanId = p.SpanId\n  GROUP BY p.SpanId\n)\n-- Services within 1.5x of the most own work are near-tied: which leads depends on how it's\n-- counted, so each is a valid answer.\nSELECT arrayReverseSort(x -> x.2, groupArray((service, self_ns))) AS ranked,\n       arrayMap(x -> x.1, arrayFilter(x -> 1.5 * x.2 >= ranked[1].2, ranked)) AS near,\n       if(length(near) = 1, near[1],\n          concat('one of the near-tied ', arrayStringConcat(arrayPopBack(near), ', '), ' or ', near[-1])) AS top_service,\n       arrayStringConcat(arraySort(groupArray(service)), ', ') AS services\nFROM (\n  -- Client and producer spans are waits on another service, so they add no work of their own.\n  SELECT s.ServiceName AS service,\n         sumIf(greatest(s.end_ns - s.start_ns - w.waited, 0), s.SpanKind NOT IN ('Client', 'Producer')) AS self_ns\n  FROM spans AS s\n  LEFT JOIN waits AS w ON s.SpanId = w.SpanId\n  GROUP BY service\n)\nHAVING ranked[1].2 > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "68f94bd719fec6af34ed25ac125b2fd8dec27f00dd5d4548ef2419ca0829c76f",
+  "tool_list": [
+    "Read",
+    "ToolSearch",
+    "mcp__sentry__find_alert_rules",
+    "mcp__sentry__find_dashboards",
+    "mcp__sentry__find_dropped_events",
+    "mcp__sentry__find_metric_monitors",
+    "mcp__sentry__find_monitors",
+    "mcp__sentry__find_related_issues",
+    "mcp__sentry__find_releases",
+    "mcp__sentry__find_teams",
+    "mcp__sentry__find_uptime_monitors",
+    "mcp__sentry__get_agent_conversation_details",
+    "mcp__sentry__get_alert_options",
+    "mcp__sentry__get_alert_rule",
+    "mcp__sentry__get_dashboard_details",
+    "mcp__sentry__get_doc",
+    "mcp__sentry__get_event_attachment",
+    "mcp__sentry__get_event_stacktrace",
+    "mcp__sentry__get_issue_activity",
+    "mcp__sentry__get_issue_breadcrumbs",
+    "mcp__sentry__get_issue_details",
+    "mcp__sentry__get_issue_tag_values",
+    "mcp__sentry__get_issue_user_reports",
+    "mcp__sentry__get_latest_base_snapshot",
+    "mcp__sentry__get_metric_monitor_details",
+    "mcp__sentry__get_monitor_details",
+    "mcp__sentry__get_profile",
+    "mcp__sentry__get_profile_details",
+    "mcp__sentry__get_release_details",
+    "mcp__sentry__get_replay_details",
+    "mcp__sentry__get_sentry_mcp_info",
+    "mcp__sentry__get_sentry_resource",
+    "mcp__sentry__get_snapshot",
+    "mcp__sentry__get_snapshot_image",
+    "mcp__sentry__get_span_details",
+    "mcp__sentry__get_trace_details",
+    "mcp__sentry__get_uptime_monitor_details",
+    "mcp__sentry__search_agent_conversations",
+    "mcp__sentry__search_docs",
+    "mcp__sentry__search_errors",
+    "mcp__sentry__search_issue_events",
+    "mcp__sentry__search_issues",
+    "mcp__sentry__search_logs",
+    "mcp__sentry__search_metrics",
+    "mcp__sentry__search_profiles",
+    "mcp__sentry__search_replays",
+    "mcp__sentry__search_traces",
+    "mcp__sentry__whoami"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ig194c_d/workspace",
+    "session_id": "357f7ec5-0e15-4844-818b-2c254f8866c2",
+    "tools": [
+      "Read",
+      "ToolSearch",
+      "mcp__sentry__find_alert_rules",
+      "mcp__sentry__find_dashboards",
+      "mcp__sentry__find_dropped_events",
+      "mcp__sentry__find_metric_monitors",
+      "mcp__sentry__find_monitors",
+      "mcp__sentry__find_related_issues",
+      "mcp__sentry__find_releases",
+      "mcp__sentry__find_teams",
+      "mcp__sentry__find_uptime_monitors",
+      "mcp__sentry__get_agent_conversation_details",
+      "mcp__sentry__get_alert_options",
+      "mcp__sentry__get_alert_rule",
+      "mcp__sentry__get_dashboard_details",
+      "mcp__sentry__get_doc",
+      "mcp__sentry__get_event_attachment",
+      "mcp__sentry__get_event_stacktrace",
+      "mcp__sentry__get_issue_activity",
+      "mcp__sentry__get_issue_breadcrumbs",
+      "mcp__sentry__get_issue_details",
+      "mcp__sentry__get_issue_tag_values",
+      "mcp__sentry__get_issue_user_reports",
+      "mcp__sentry__get_latest_base_snapshot",
+      "mcp__sentry__get_metric_monitor_details",
+      "mcp__sentry__get_monitor_details",
+      "mcp__sentry__get_profile",
+      "mcp__sentry__get_profile_details",
+      "mcp__sentry__get_release_details",
+      "mcp__sentry__get_replay_details",
+      "mcp__sentry__get_sentry_mcp_info",
+      "mcp__sentry__get_sentry_resource",
+      "mcp__sentry__get_snapshot",
+      "mcp__sentry__get_snapshot_image",
+      "mcp__sentry__get_span_details",
+      "mcp__sentry__get_trace_details",
+      "mcp__sentry__get_uptime_monitor_details",
+      "mcp__sentry__search_agent_conversations",
+      "mcp__sentry__search_docs",
+      "mcp__sentry__search_errors",
+      "mcp__sentry__search_issue_events",
+      "mcp__sentry__search_issues",
+      "mcp__sentry__search_logs",
+      "mcp__sentry__search_metrics",
+      "mcp__sentry__search_profiles",
+      "mcp__sentry__search_replays",
+      "mcp__sentry__search_traces",
+      "mcp__sentry__whoami"
+    ],
+    "mcp_servers": [
+      {
+        "name": "sentry",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "1e7f1b2a-288a-45fb-8cc6-86135ac7649e",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ig194c_d/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ig194c_d/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/64423.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ig194c_d/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__sentry__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ig194c_d/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "357f7ec5-0e15-4844-818b-2c254f8866c2",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-ig194c_d/.claude/projects",
+    "--disallowedTools",
+    "mcp__sentry__onboarding_status_update,mcp__sentry__submit_feedback_to_sentry_team,mcp__sentry__add_issue_note,mcp__sentry__add_team_to_project,mcp__sentry__analyze_issue_with_seer,mcp__sentry__create_alert_rule,mcp__sentry__create_dsn,mcp__sentry__create_metric_monitor,mcp__sentry__create_monitor,mcp__sentry__create_team,mcp__sentry__create_uptime_monitor,mcp__sentry__delete_alert_rule,mcp__sentry__delete_metric_monitor,mcp__sentry__delete_monitor_environment,mcp__sentry__delete_uptime_monitor,mcp__sentry__link_issue,mcp__sentry__remove_team_from_project,mcp__sentry__unlink_issue,mcp__sentry__update_alert_rule,mcp__sentry__update_dsn,mcp__sentry__update_issue,mcp__sentry__update_metric_monitor,mcp__sentry__update_project,mcp__sentry__update_uptime_monitor"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01FBX66XLcdmfabRpDZEdj8y",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__sentry__get_trace_details,mcp__sentry__get_sentry_resource,mcp__sentry__get_span_details",
+        "max_results": 3
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__get_trace_details"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__get_sentry_resource"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__get_span_details"
+        }
+      ],
+      "result_size_bytes": 213,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__get_trace_details\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__get_sentry_resource\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__get_span_details\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:33.394000Z",
+      "ended_at": "2026-11-22T13:35:33.407000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_014STHb2UqGayb5aWWdYt4kj",
+      "name": "mcp__sentry__get_trace_details",
+      "arguments": {
+        "traceId": "2d3a4e4d60a38304f6a092a2d4159f92"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Total Spans**: 68\n**Errors**: 0\n**Performance Issues**: 0\n**Logs**: 30\n## Overview\n\ntrace\n   └─ user_checkout_single [61ms · b3a3126b53449138]\n      ├─ POST [http.client · 45ms · ae7eed9999270633]\n      │  └─ ingress [http.server · 44ms · a1334aa340075c10]\n      │     └─ router frontend egress [44ms · be85c182a960802e]\n      │        └─ POST [http.server · 43ms · 79bc354f113e1e83]\n      │           └─ POST /api/checkout [http.server · 42ms · 6070261198db67d3]\n      │              └─ executing api route (pages) /api/checkout [41ms · 42a2e374d9aaee07]\n      │                 ├─ grpc.oteldemo.CheckoutService/PlaceOrder [rpc · 36ms · 80bbb437e1e81571]\n      │                 │  └─ oteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n      │                 └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 5ms · b6b871af5d46d414]\n      │                    └─ oteldemo.ProductCatalogService/GetProduct [3ms · ebf6163e104cf189]\n      └─ user_add_to_cart [15ms · 95f9434c9f68ebea]\n         ├─ POST [http.client · 7ms · 239ef30a49f21578]\n         │  └─ ingress [http.server · 6ms · 77f9d047f5a0bd0a]\n         │     └─ router frontend egress [6ms · 20caa04f2e4579d9]\n         │        └─ POST [http.server · 6ms · ff7c2f742d5414df]\n         │           └─ POST /api/cart [http.server · 5ms · 1a092d907e1abc92]\n         │              └─ executing api route (pages) /api/cart [5ms · 1cb550f15c3dd67d]\n         │                 ├─ grpc.oteldemo.CartService/AddItem [rpc · 3ms · fb845376b134982d]\n         │                 └─ grpc.oteldemo.CartService/GetCart [rpc · 2ms · 8e558d89b5769b14]\n         └─ GET [http.client · 7ms · c2f421bb470cd972]\n            └─ ingress [http.server · 6ms · 85c1af82100bd740]\n               └─ router frontend egress [5ms · 85d33b9d518182a0]\n                  └─ GET [http.server · 5ms · a8f5b4e025ce6028]\n                     └─ GET /api/products/[productId]/index [http.server · 5ms · a4135c52f31456e5]\n                        └─ executing api route (pages) /api/products/[productId]/index [4ms · 84d10da7a195a7ac]\n                           └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 4ms · f89bc7bbbd8867c9]\n\n*Overview shows 27 of 68 spans.*\n\n## View Full Trace\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`"
+        }
+      ],
+      "result_size_bytes": 2764,
+      "classification": "accepted with data",
+      "raw_result_text": "# Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Total Spans**: 68\n**Errors**: 0\n**Performance Issues**: 0\n**Logs**: 30\n## Overview\n\ntrace\n   └─ user_checkout_single [61ms · b3a3126b53449138]\n      ├─ POST [http.client · 45ms · ae7eed9999270633]\n      │  └─ ingress [http.server · 44ms · a1334aa340075c10]\n      │     └─ router frontend egress [44ms · be85c182a960802e]\n      │        └─ POST [http.server · 43ms · 79bc354f113e1e83]\n      │           └─ POST /api/checkout [http.server · 42ms · 6070261198db67d3]\n      │              └─ executing api route (pages) /api/checkout [41ms · 42a2e374d9aaee07]\n      │                 ├─ grpc.oteldemo.CheckoutService/PlaceOrder [rpc · 36ms · 80bbb437e1e81571]\n      │                 │  └─ oteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n      │                 └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 5ms · b6b871af5d46d414]\n      │                    └─ oteldemo.ProductCatalogService/GetProduct [3ms · ebf6163e104cf189]\n      └─ user_add_to_cart [15ms · 95f9434c9f68ebea]\n         ├─ POST [http.client · 7ms · 239ef30a49f21578]\n         │  └─ ingress [http.server · 6ms · 77f9d047f5a0bd0a]\n         │     └─ router frontend egress [6ms · 20caa04f2e4579d9]\n         │        └─ POST [http.server · 6ms · ff7c2f742d5414df]\n         │           └─ POST /api/cart [http.server · 5ms · 1a092d907e1abc92]\n         │              └─ executing api route (pages) /api/cart [5ms · 1cb550f15c3dd67d]\n         │                 ├─ grpc.oteldemo.CartService/AddItem [rpc · 3ms · fb845376b134982d]\n         │                 └─ grpc.oteldemo.CartService/GetCart [rpc · 2ms · 8e558d89b5769b14]\n         └─ GET [http.client · 7ms · c2f421bb470cd972]\n            └─ ingress [http.server · 6ms · 85c1af82100bd740]\n               └─ router frontend egress [5ms · 85d33b9d518182a0]\n                  └─ GET [http.server · 5ms · a8f5b4e025ce6028]\n                     └─ GET /api/products/[productId]/index [http.server · 5ms · a4135c52f31456e5]\n                        └─ executing api route (pages) /api/products/[productId]/index [4ms · 84d10da7a195a7ac]\n                           └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 4ms · f89bc7bbbd8867c9]\n\n*Overview shows 27 of 68 spans.*\n\n## View Full Trace\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:35.101000Z",
+      "ended_at": "2026-11-22T13:35:38.062000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Qgy1WvWgkBZ8Pkn3ejSgzA",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__sentry__search_traces",
+        "max_results": 1
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_traces"
+        }
+      ],
+      "result_size_bytes": 66,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_traces\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:39.888000Z",
+      "ended_at": "2026-11-22T13:35:39.892000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Xa5BiLff3uhuTHgigY3UmR",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "trace:2d3a4e4d60a38304f6a092a2d4159f92",
+        "fields": [
+          "id",
+          "span.op",
+          "span.description",
+          "service",
+          "span.duration",
+          "span.self_time",
+          "timestamp",
+          "parent_span"
+        ],
+        "limit": 100,
+        "period": "7d",
+        "includeExplanation": true
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID service — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 274,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID service — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:41.737000Z",
+      "ended_at": "2026-11-22T13:35:43.339000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016zTHZcf84k4HgHfbtEHCM9",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "trace:2d3a4e4d60a38304f6a092a2d4159f92",
+        "fields": [
+          "id",
+          "span.op",
+          "span.description",
+          "span.duration",
+          "timestamp",
+          "transaction",
+          "project"
+        ],
+        "limit": 100,
+        "period": "7d",
+        "includeExplanation": true
+      },
+      "raw_result": "{\"query\":\"trace:2d3a4e4d60a38304f6a092a2d4159f92\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"trace:2d3a4e4d60a38304f6a092a2d4159f92\",\"fields\":[\"id\",\"span.op\",\"span.description\",\"span.duration\",\"timestamp\",\"transaction\",\"project\"],\"sort\":\"-timestamp\",\"timeRange\":{\"statsPeriod\":\"7d\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=trace%3A2d3a4e4d60a38304f6a092a2d4159f92&project=0000000000000000&field=id&field=span.op&field=span.description&field=span.duration&field=timestamp&field=transaction&field=project&sort=-timestamp&statsPeriod=7d&table=span\",\"presentationHint\":\"A timeline works well for these traces, with durations and parent-child span relationships visible. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"span.duration values are in milliseconds.\"],\"resultType\":\"samples\",\"results\":[{\"values\":{\"id\":\"ff7c2f742d5414df\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/cart\",\"span.duration\":5.619049,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"fd330aae60716cdb\",\"span.op\":\"http.client\",\"span.description\":\"POST http://quote:8080/getquote\",\"span.duration\":2.575874,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /get-quote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"fb845376b134982d\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.CartService.AddItem\",\"span.duration\":2.863884,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"fa0db9618a50b538\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":3.42989,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f89bc7bbbd8867c9\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.ProductCatalogService.GetProduct\",\"span.duration\":3.802776,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f7a50ec5312c66c4\",\"span.op\":\"message\",\"span.description\":null,\"span.duration\":0.344038,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f6fd5efd8fe5fa11\",\"span.op\":\"http.server\",\"span.description\":\"POST /getquote\",\"span.duration\":0.68593,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /getquote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f2b27c84f04e60d3\",\"span.op\":\"db\",\"span.description\":\"HMSET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.306845,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ed70e52f82faf703\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/GetCart\",\"span.duration\":0.28491,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"eca51d55180f2276\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.20504,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ebf6163e104cf189\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":3.110886,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ea0106d49079c154\",\"span.op\":\"db\",\"span.description\":\"HGET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.161886,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"df3874385fa61943\",\"span.op\":\"db\",\"span.description\":\"EXPIRE 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.086069,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"cf0fc264b91d0142\",\"span.op\":\"db\",\"span.description\":\"\\n\\t\\tSELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\\n\\t\",\"span.duration\":0.343084,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"c75dbd0f83497b02\",\"span.op\":\"http.server\",\"span.description\":\"POST /ship-order\",\"span.duration\":2.090931,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /ship-order\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"c2f421bb470cd972\",\"span.op\":\"http.client\",\"span.description\":\"GET http://frontend-proxy:8080/api/products/L9ECAV7KIM\",\"span.duration\":7.011175,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"be85c182a960802e\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":43.504953,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"be522628e537ee10\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":8.270979,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"b6b871af5d46d414\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.ProductCatalogService.GetProduct\",\"span.duration\":4.880905,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"b3a3126b53449138\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":60.660839,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"b04b841f5cbd8e28\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/EmptyCart\",\"span.duration\":3.04985,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ae7eed9999270633\",\"span.op\":\"http.client\",\"span.description\":\"POST http://frontend-proxy:8080/api/checkout\",\"span.duration\":44.718981,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ae3aee64bb15caba\",\"span.op\":\"http.client\",\"span.description\":\"POST http://shipping:8080/ship-order\",\"span.duration\":2.614975,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ad29eb156f9d7e7f\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.661135,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"a8f5b4e025ce6028\",\"span.op\":\"http.server\",\"span.description\":\"GET /api/products/[productId]/index\",\"span.duration\":5.254984,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"a4135c52f31456e5\",\"span.op\":\"http.server\",\"span.description\":\"GET /api/products/[productId]/index\",\"span.duration\":4.971981,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"a1334aa340075c10\",\"span.op\":\"http.server\",\"span.description\":\"POST http://frontend-proxy:8080/api/checkout\",\"span.duration\":43.612957,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"990a4651959b1920\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.471115,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"95f9434c9f68ebea\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":15.093803,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"954b9e7cadf17ff4\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/AddItem\",\"span.duration\":1.38092,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8fd94579d8285227\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.998974,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8e558d89b5769b14\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.CartService.GetCart\",\"span.duration\":1.618862,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8d33a151c0553fd5\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":8.25882,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8d0ef91462e9a535\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":2.418041,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8ad671f9074fea92\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":33.972979,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"85d33b9d518182a0\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":5.424023,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"85c1af82100bd740\",\"span.op\":\"http.server\",\"span.description\":\"GET http://frontend-proxy:8080/api/products/L9ECAV7KIM\",\"span.duration\":5.74398,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"84d10da7a195a7ac\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":4.319906,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"82d49e03f4f767c5\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":1.722097,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"grpc.oteldemo.PaymentService/Charge\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"80bbb437e1e81571\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.CheckoutService.PlaceOrder\",\"span.duration\":35.588026,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"79bc354f113e1e83\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/checkout\",\"span.duration\":43.179989,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"77f9d047f5a0bd0a\",\"span.op\":\"http.server\",\"span.description\":\"POST http://frontend-proxy:8080/api/cart\",\"span.duration\":5.990982,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"6a86fa9e6781cba8\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.380039,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /getquote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"66ccdd96d4b52717\",\"span.op\":\"db\",\"span.description\":\"\\n\\t\\tSELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\\n\\t\",\"span.duration\":0.901937,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"657e64671049998c\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.150919,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"62378a2c6f098cee\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/GetCart\",\"span.duration\":0.390053,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"6070261198db67d3\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/checkout\",\"span.duration\":41.886806,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"604eee666ab410b1\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.024796,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"451cb918b5a28927\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":1.280069,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"42a2e374d9aaee07\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":41.491985,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"3b882c464737b347\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":1.334906,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"374bc5934180d4cc\",\"span.op\":\"db\",\"span.description\":\"HMSET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.201941,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"349c8888addf98b4\",\"span.op\":\"db\",\"span.description\":\"\\n\\t\\tSELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\\n\\t\",\"span.duration\":0.837088,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"323b44c66c80b4e0\",\"span.op\":\"db\",\"span.description\":\"HGET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.133991,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"2838757be08545e9\",\"span.op\":\"http.server\",\"span.description\":\"POST /send_order_confirmation\",\"span.duration\":8.271933,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"239ef30a49f21578\",\"span.op\":\"http.client\",\"span.description\":\"POST http://frontend-proxy:8080/api/cart\",\"span.duration\":7.019997,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"22ffd001ff5231ae\",\"span.op\":\"db\",\"span.description\":\"EXPIRE 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.124931,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"20caa04f2e4579d9\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":5.906105,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1e730b534d339e80\",\"span.op\":\"db\",\"span.description\":\"HGET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.403881,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1d1469f795f1aa39\",\"span.op\":\"http.client\",\"span.description\":\"POST http://shipping:8080/get-quote\",\"span.duration\":4.166126,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1cb550f15c3dd67d\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":4.96316,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1a092d907e1abc92\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/cart\",\"span.duration\":5.391121,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"183df6847b5f3c0c\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.831127,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"17e4164494fc60d2\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.PaymentService.Charge\",\"span.duration\":3.234863,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"grpc.oteldemo.PaymentService/Charge\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"0ae53096afc6f9ac\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.031948,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /getquote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"0a597dcdfea92409\",\"span.op\":\"http.server\",\"span.description\":\"POST /get-quote\",\"span.duration\":2.801895,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /get-quote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"0563c8892963341f\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":5.786896,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"040df11c0fdfed4c\",\"span.op\":\"http.client\",\"span.description\":\"POST http://email:8080/send_order_confirmation\",\"span.duration\":10.567188,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 18753,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"trace:2d3a4e4d60a38304f6a092a2d4159f92\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"trace:2d3a4e4d60a38304f6a092a2d4159f92\",\"fields\":[\"id\",\"span.op\",\"span.description\",\"span.duration\",\"timestamp\",\"transaction\",\"project\"],\"sort\":\"-timestamp\",\"timeRange\":{\"statsPeriod\":\"7d\",\"start\":null,\"end\":null}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=trace%3A2d3a4e4d60a38304f6a092a2d4159f92&project=0000000000000000&field=id&field=span.op&field=span.description&field=span.duration&field=timestamp&field=transaction&field=project&sort=-timestamp&statsPeriod=7d&table=span\",\"presentationHint\":\"A timeline works well for these traces, with durations and parent-child span relationships visible. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"span.duration values are in milliseconds.\"],\"resultType\":\"samples\",\"results\":[{\"values\":{\"id\":\"ff7c2f742d5414df\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/cart\",\"span.duration\":5.619049,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"fd330aae60716cdb\",\"span.op\":\"http.client\",\"span.description\":\"POST http://quote:8080/getquote\",\"span.duration\":2.575874,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /get-quote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"fb845376b134982d\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.CartService.AddItem\",\"span.duration\":2.863884,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"fa0db9618a50b538\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":3.42989,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f89bc7bbbd8867c9\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.ProductCatalogService.GetProduct\",\"span.duration\":3.802776,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f7a50ec5312c66c4\",\"span.op\":\"message\",\"span.description\":null,\"span.duration\":0.344038,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f6fd5efd8fe5fa11\",\"span.op\":\"http.server\",\"span.description\":\"POST /getquote\",\"span.duration\":0.68593,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /getquote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"f2b27c84f04e60d3\",\"span.op\":\"db\",\"span.description\":\"HMSET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.306845,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ed70e52f82faf703\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/GetCart\",\"span.duration\":0.28491,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"eca51d55180f2276\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.20504,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ebf6163e104cf189\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":3.110886,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ea0106d49079c154\",\"span.op\":\"db\",\"span.description\":\"HGET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.161886,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"df3874385fa61943\",\"span.op\":\"db\",\"span.description\":\"EXPIRE 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.086069,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"cf0fc264b91d0142\",\"span.op\":\"db\",\"span.description\":\"\\n\\t\\tSELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\\n\\t\",\"span.duration\":0.343084,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"c75dbd0f83497b02\",\"span.op\":\"http.server\",\"span.description\":\"POST /ship-order\",\"span.duration\":2.090931,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /ship-order\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"c2f421bb470cd972\",\"span.op\":\"http.client\",\"span.description\":\"GET http://frontend-proxy:8080/api/products/L9ECAV7KIM\",\"span.duration\":7.011175,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"be85c182a960802e\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":43.504953,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"be522628e537ee10\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":8.270979,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"b6b871af5d46d414\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.ProductCatalogService.GetProduct\",\"span.duration\":4.880905,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"b3a3126b53449138\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":60.660839,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"b04b841f5cbd8e28\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/EmptyCart\",\"span.duration\":3.04985,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/EmptyCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ae7eed9999270633\",\"span.op\":\"http.client\",\"span.description\":\"POST http://frontend-proxy:8080/api/checkout\",\"span.duration\":44.718981,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ae3aee64bb15caba\",\"span.op\":\"http.client\",\"span.description\":\"POST http://shipping:8080/ship-order\",\"span.duration\":2.614975,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"ad29eb156f9d7e7f\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.661135,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"a8f5b4e025ce6028\",\"span.op\":\"http.server\",\"span.description\":\"GET /api/products/[productId]/index\",\"span.duration\":5.254984,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"a4135c52f31456e5\",\"span.op\":\"http.server\",\"span.description\":\"GET /api/products/[productId]/index\",\"span.duration\":4.971981,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"a1334aa340075c10\",\"span.op\":\"http.server\",\"span.description\":\"POST http://frontend-proxy:8080/api/checkout\",\"span.duration\":43.612957,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"990a4651959b1920\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.471115,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"95f9434c9f68ebea\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":15.093803,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"954b9e7cadf17ff4\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/AddItem\",\"span.duration\":1.38092,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8fd94579d8285227\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.998974,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8e558d89b5769b14\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.CartService.GetCart\",\"span.duration\":1.618862,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8d33a151c0553fd5\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":8.25882,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8d0ef91462e9a535\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":2.418041,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"8ad671f9074fea92\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":33.972979,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"85d33b9d518182a0\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":5.424023,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"85c1af82100bd740\",\"span.op\":\"http.server\",\"span.description\":\"GET http://frontend-proxy:8080/api/products/L9ECAV7KIM\",\"span.duration\":5.74398,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"84d10da7a195a7ac\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":4.319906,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"GET\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"82d49e03f4f767c5\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":1.722097,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"grpc.oteldemo.PaymentService/Charge\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"80bbb437e1e81571\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.CheckoutService.PlaceOrder\",\"span.duration\":35.588026,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"79bc354f113e1e83\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/checkout\",\"span.duration\":43.179989,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"77f9d047f5a0bd0a\",\"span.op\":\"http.server\",\"span.description\":\"POST http://frontend-proxy:8080/api/cart\",\"span.duration\":5.990982,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"6a86fa9e6781cba8\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.380039,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /getquote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"66ccdd96d4b52717\",\"span.op\":\"db\",\"span.description\":\"\\n\\t\\tSELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\\n\\t\",\"span.duration\":0.901937,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"657e64671049998c\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.150919,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"62378a2c6f098cee\",\"span.op\":\"http.server\",\"span.description\":\"POST /oteldemo.CartService/GetCart\",\"span.duration\":0.390053,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"6070261198db67d3\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/checkout\",\"span.duration\":41.886806,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"604eee666ab410b1\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.024796,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"451cb918b5a28927\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":1.280069,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"42a2e374d9aaee07\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":41.491985,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"3b882c464737b347\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":1.334906,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"374bc5934180d4cc\",\"span.op\":\"db\",\"span.description\":\"HMSET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.201941,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"349c8888addf98b4\",\"span.op\":\"db\",\"span.description\":\"\\n\\t\\tSELECT p.id, p.name, p.description, p.picture, \\n\\t\\t       p.price_currency_code, p.price_units, p.price_nanos, p.categories\\n\\t\\tFROM catalog.products p\\n\\t\\tWHERE p.id = $1\\n\\t\",\"span.duration\":0.837088,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"323b44c66c80b4e0\",\"span.op\":\"db\",\"span.description\":\"HGET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.133991,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/GetCart\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"2838757be08545e9\",\"span.op\":\"http.server\",\"span.description\":\"POST /send_order_confirmation\",\"span.duration\":8.271933,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"239ef30a49f21578\",\"span.op\":\"http.client\",\"span.description\":\"POST http://frontend-proxy:8080/api/cart\",\"span.duration\":7.019997,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"22ffd001ff5231ae\",\"span.op\":\"db\",\"span.description\":\"EXPIRE 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.124931,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"20caa04f2e4579d9\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":5.906105,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"user_checkout_single\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1e730b534d339e80\",\"span.op\":\"db\",\"span.description\":\"HGET 8de3ee7e-e64c-11f1-8b8a-b6ff7cf93280\",\"span.duration\":0.403881,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /oteldemo.CartService/AddItem\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1d1469f795f1aa39\",\"span.op\":\"http.client\",\"span.description\":\"POST http://shipping:8080/get-quote\",\"span.duration\":4.166126,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1cb550f15c3dd67d\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":4.96316,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"1a092d907e1abc92\",\"span.op\":\"http.server\",\"span.description\":\"POST /api/cart\",\"span.duration\":5.391121,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"183df6847b5f3c0c\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.831127,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"17e4164494fc60d2\",\"span.op\":\"rpc\",\"span.description\":\"oteldemo.PaymentService.Charge\",\"span.duration\":3.234863,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"grpc.oteldemo.PaymentService/Charge\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"0ae53096afc6f9ac\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":0.031948,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /getquote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"0a597dcdfea92409\",\"span.op\":\"http.server\",\"span.description\":\"POST /get-quote\",\"span.duration\":2.801895,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"POST /get-quote\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"0563c8892963341f\",\"span.op\":\"default\",\"span.description\":null,\"span.duration\":5.786896,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"id\":\"040df11c0fdfed4c\",\"span.op\":\"http.client\",\"span.description\":\"POST http://email:8080/send_order_confirmation\",\"span.duration\":10.567188,\"timestamp\":\"2026-11-22T08:13:09+00:00\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"project\":\"otel-prod\"},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:45.173000Z",
+      "ended_at": "2026-11-22T13:35:47.166000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011QqnVgMzkrZZPpwKWA2hvj",
+      "name": "mcp__sentry__get_span_details",
+      "arguments": {
+        "traceId": "2d3a4e4d60a38304f6a092a2d4159f92",
+        "spanId": "8ad671f9074fea92"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Span `8ad671f9074fea92` in Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Project**: otel-prod\n**Operation**: default\n**Description**: oteldemo.CheckoutService/PlaceOrder\n**Duration**: 34ms\n**Status**: transaction\n**Parent Span ID**: 80bbb437e1e81571\n**Child Spans**: 6\n**Descendant Spans**: 32\n**Errors**: 0\n**Event Type**: span\n**SDK**: \n**Trace Total Spans**: 68\n\n## Child Snapshot\n\noteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n   ├─ prepareOrderItemsAndShippingQuoteFromCart [8ms · 8d33a151c0553fd5]\n   │  ├─ HTTP POST [http.client · 4ms · 1d1469f795f1aa39]\n   │  │  └─ POST /get-quote [http.server · 3ms · 0a597dcdfea92409]\n   │  │     └─ POST quote [http.client · 3ms · fd330aae60716cdb]\n   │  │        └─ POST /getquote [http.server · 1ms · f6fd5efd8fe5fa11]\n   │  │           └─ {closure} [0ms · 6a86fa9e6781cba8]\n   │  │              └─ calculate-quote [0ms · 0ae53096afc6f9ac]\n   │  ├─ oteldemo.ProductCatalogService/GetProduct [1ms · 3b882c464737b347]\n   │  │  └─ oteldemo.ProductCatalogService/GetProduct [1ms · 8fd94579d8285227]\n   │  │     └─ sql.conn.query [db · 0ms · cf0fc264b91d0142]\n   │  ├─ oteldemo.CartService/GetCart [1ms · 183df6847b5f3c0c]\n   │  │  └─ POST /oteldemo.CartService/GetCart [http.server · 0ms · ed70e52f82faf703]\n   │  │     └─ HGET [db · 0ms · ea0106d49079c154]\n   │  ├─ oteldemo.CurrencyService/Convert [1ms · 451cb918b5a28927]\n   │  │  └─ Currency/Convert [0ms · 657e64671049998c]\n   │  └─ oteldemo.CurrencyService/Convert [0ms · 990a4651959b1920]\n   │     └─ Currency/Convert [0ms · 604eee666ab410b1]\n   ├─ oteldemo.PaymentService/Charge [8ms · be522628e537ee10]\n   │  └─ grpc.oteldemo.PaymentService/Charge [rpc · 3ms · 17e4164494fc60d2]\n   │     └─ charge [2ms · 82d49e03f4f767c5]\n   ├─ oteldemo.CartService/EmptyCart [3ms · fa0db9618a50b538]\n   │  └─ POST /oteldemo.CartService/EmptyCart [http.server · 3ms · b04b841f5cbd8e28]\n   │     ├─ HMSET [db · 0ms · f2b27c84f04e60d3]\n   │     └─ EXPIRE [db · 0ms · df3874385fa61943]\n   ├─ HTTP POST [http.client · 3ms · ae3aee64bb15caba]\n   │  └─ POST /ship-order [http.server · 2ms · c75dbd0f83497b02]\n   ├─ HTTP POST [http.client · 11ms · 040df11c0fdfed4c]\n   │  └─ POST /send_order_confirmation [http.server · 8ms · 2838757be08545e9]\n   │     └─ send_email [6ms · 0563c8892963341f]\n   │        └─ sinatra.render_template [1ms · ad29eb156f9d7e7f]\n   │           └─ sinatra.render_template [0ms · eca51d55180f2276]\n   └─ orders publish [message · 0ms · f7a50ec5312c66c4]\n\n*Child snapshot shows 32 of 32 descendant spans.*\n\n## View Full Span\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92?node=span-8ad671f9074fea92\n\n## Attributes\n\n### Core Fields\n\n```json\n{\n  \"description\": \"\",\n  \"duration\": 33.972979,\n  \"end_timestamp\": 1795335189.814247,\n  \"event_id\": \"8ad671f9074fea92\",\n  \"event_type\": \"span\",\n  \"is_transaction\": true,\n  \"name\": \"oteldemo.CheckoutService/PlaceOrder\",\n  \"op\": \"default\",\n  \"organization\": null,\n  \"parent_span_id\": \"80bbb437e1e81571\",\n  \"profile_id\": \"\",\n  \"profiler_id\": \"\",\n  \"project_id\": 0000000000000000,\n  \"project_slug\": \"otel-prod\",\n  \"sdk_name\": \"\",\n  \"span_id\": \"8ad671f9074fea92\",\n  \"start_timestamp\": 1795335189.780274,\n  \"trace\": \"2d3a4e4d60a38304f6a092a2d4159f92\",\n  \"transaction\": \"oteldemo.CheckoutService/PlaceOrder\",\n  \"transaction_id\": \"\"\n}\n```\n\n### Measurements\n\n```json\n{\n  \"measurements.app_start_cold\": 0,\n  \"measurements.app_start_warm\": 0,\n  \"measurements.cls\": 0,\n  \"measurements.fcp\": 0,\n  \"measurements.frames_frozen_rate\": 0,\n  \"measurements.frames_slow_rate\": 0,\n  \"measurements.inp\": 0,\n  \"measurements.lcp\": 0,\n  \"measurements.score.ratio.cls\": 0,\n  \"measurements.score.ratio.fcp\": 0,\n  \"measurements.score.ratio.inp\": 0,\n  \"measurements.score.ratio.lcp\": 0,\n  \"measurements.score.ratio.ttfb\": 0,\n  \"measurements.time_to_full_display\": 0,\n  \"measurements.time_to_initial_display\": 0,\n  \"measurements.ttfb\": 0\n}\n```\n\n### Tags\n\n```json\n{}\n```\n\n### Data\n\n```json\n{}\n```\n\n### Additional Attributes\n\n```json\n{}\n```\n\n### Errors\n\n```json\n[]\n```\n\n### Occurrences\n\n```json\n[]\n```\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`"
+        }
+      ],
+      "result_size_bytes": 4534,
+      "classification": "accepted with data",
+      "raw_result_text": "# Span `8ad671f9074fea92` in Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Project**: otel-prod\n**Operation**: default\n**Description**: oteldemo.CheckoutService/PlaceOrder\n**Duration**: 34ms\n**Status**: transaction\n**Parent Span ID**: 80bbb437e1e81571\n**Child Spans**: 6\n**Descendant Spans**: 32\n**Errors**: 0\n**Event Type**: span\n**SDK**: \n**Trace Total Spans**: 68\n\n## Child Snapshot\n\noteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n   ├─ prepareOrderItemsAndShippingQuoteFromCart [8ms · 8d33a151c0553fd5]\n   │  ├─ HTTP POST [http.client · 4ms · 1d1469f795f1aa39]\n   │  │  └─ POST /get-quote [http.server · 3ms · 0a597dcdfea92409]\n   │  │     └─ POST quote [http.client · 3ms · fd330aae60716cdb]\n   │  │        └─ POST /getquote [http.server · 1ms · f6fd5efd8fe5fa11]\n   │  │           └─ {closure} [0ms · 6a86fa9e6781cba8]\n   │  │              └─ calculate-quote [0ms · 0ae53096afc6f9ac]\n   │  ├─ oteldemo.ProductCatalogService/GetProduct [1ms · 3b882c464737b347]\n   │  │  └─ oteldemo.ProductCatalogService/GetProduct [1ms · 8fd94579d8285227]\n   │  │     └─ sql.conn.query [db · 0ms · cf0fc264b91d0142]\n   │  ├─ oteldemo.CartService/GetCart [1ms · 183df6847b5f3c0c]\n   │  │  └─ POST /oteldemo.CartService/GetCart [http.server · 0ms · ed70e52f82faf703]\n   │  │     └─ HGET [db · 0ms · ea0106d49079c154]\n   │  ├─ oteldemo.CurrencyService/Convert [1ms · 451cb918b5a28927]\n   │  │  └─ Currency/Convert [0ms · 657e64671049998c]\n   │  └─ oteldemo.CurrencyService/Convert [0ms · 990a4651959b1920]\n   │     └─ Currency/Convert [0ms · 604eee666ab410b1]\n   ├─ oteldemo.PaymentService/Charge [8ms · be522628e537ee10]\n   │  └─ grpc.oteldemo.PaymentService/Charge [rpc · 3ms · 17e4164494fc60d2]\n   │     └─ charge [2ms · 82d49e03f4f767c5]\n   ├─ oteldemo.CartService/EmptyCart [3ms · fa0db9618a50b538]\n   │  └─ POST /oteldemo.CartService/EmptyCart [http.server · 3ms · b04b841f5cbd8e28]\n   │     ├─ HMSET [db · 0ms · f2b27c84f04e60d3]\n   │     └─ EXPIRE [db · 0ms · df3874385fa61943]\n   ├─ HTTP POST [http.client · 3ms · ae3aee64bb15caba]\n   │  └─ POST /ship-order [http.server · 2ms · c75dbd0f83497b02]\n   ├─ HTTP POST [http.client · 11ms · 040df11c0fdfed4c]\n   │  └─ POST /send_order_confirmation [http.server · 8ms · 2838757be08545e9]\n   │     └─ send_email [6ms · 0563c8892963341f]\n   │        └─ sinatra.render_template [1ms · ad29eb156f9d7e7f]\n   │           └─ sinatra.render_template [0ms · eca51d55180f2276]\n   └─ orders publish [message · 0ms · f7a50ec5312c66c4]\n\n*Child snapshot shows 32 of 32 descendant spans.*\n\n## View Full Span\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92?node=span-8ad671f9074fea92\n\n## Attributes\n\n### Core Fields\n\n```json\n{\n  \"description\": \"\",\n  \"duration\": 33.972979,\n  \"end_timestamp\": 1795335189.814247,\n  \"event_id\": \"8ad671f9074fea92\",\n  \"event_type\": \"span\",\n  \"is_transaction\": true,\n  \"name\": \"oteldemo.CheckoutService/PlaceOrder\",\n  \"op\": \"default\",\n  \"organization\": null,\n  \"parent_span_id\": \"80bbb437e1e81571\",\n  \"profile_id\": \"\",\n  \"profiler_id\": \"\",\n  \"project_id\": 0000000000000000,\n  \"project_slug\": \"otel-prod\",\n  \"sdk_name\": \"\",\n  \"span_id\": \"8ad671f9074fea92\",\n  \"start_timestamp\": 1795335189.780274,\n  \"trace\": \"2d3a4e4d60a38304f6a092a2d4159f92\",\n  \"transaction\": \"oteldemo.CheckoutService/PlaceOrder\",\n  \"transaction_id\": \"\"\n}\n```\n\n### Measurements\n\n```json\n{\n  \"measurements.app_start_cold\": 0,\n  \"measurements.app_start_warm\": 0,\n  \"measurements.cls\": 0,\n  \"measurements.fcp\": 0,\n  \"measurements.frames_frozen_rate\": 0,\n  \"measurements.frames_slow_rate\": 0,\n  \"measurements.inp\": 0,\n  \"measurements.lcp\": 0,\n  \"measurements.score.ratio.cls\": 0,\n  \"measurements.score.ratio.fcp\": 0,\n  \"measurements.score.ratio.inp\": 0,\n  \"measurements.score.ratio.lcp\": 0,\n  \"measurements.score.ratio.ttfb\": 0,\n  \"measurements.time_to_full_display\": 0,\n  \"measurements.time_to_initial_display\": 0,\n  \"measurements.ttfb\": 0\n}\n```\n\n### Tags\n\n```json\n{}\n```\n\n### Data\n\n```json\n{}\n```\n\n### Additional Attributes\n\n```json\n{}\n```\n\n### Errors\n\n```json\n[]\n```\n\n### Occurrences\n\n```json\n[]\n```\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:52.971000Z",
+      "ended_at": "2026-11-22T13:35:54.495000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01F5N9FYApYwFAYWkCte6W6x",
+      "name": "mcp__sentry__get_span_details",
+      "arguments": {
+        "traceId": "2d3a4e4d60a38304f6a092a2d4159f92",
+        "spanId": "42a2e374d9aaee07"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Span `42a2e374d9aaee07` in Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Project**: otel-prod\n**Operation**: default\n**Description**: executing api route (pages) /api/checkout\n**Duration**: 41ms\n**Status**: unknown\n**Parent Span ID**: 6070261198db67d3\n**Child Spans**: 2\n**Descendant Spans**: 37\n**Errors**: 0\n**Event Type**: span\n**SDK**: \n**Trace Total Spans**: 68\n\n## Child Snapshot\n\nexecuting api route (pages) /api/checkout [41ms · 42a2e374d9aaee07]\n   ├─ grpc.oteldemo.CheckoutService/PlaceOrder [rpc · 36ms · 80bbb437e1e81571]\n   │  └─ oteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n   │     ├─ prepareOrderItemsAndShippingQuoteFromCart [8ms · 8d33a151c0553fd5]\n   │     │  ├─ HTTP POST [http.client · 4ms · 1d1469f795f1aa39]\n   │     │  │  └─ POST /get-quote [http.server · 3ms · 0a597dcdfea92409]\n   │     │  │     └─ POST quote [http.client · 3ms · fd330aae60716cdb]\n   │     │  │        └─ POST /getquote [http.server · 1ms · f6fd5efd8fe5fa11]\n   │     │  │           └─ {closure} [0ms · 6a86fa9e6781cba8]\n   │     │  ├─ oteldemo.ProductCatalogService/GetProduct [1ms · 3b882c464737b347]\n   │     │  │  └─ oteldemo.ProductCatalogService/GetProduct [1ms · 8fd94579d8285227]\n   │     │  │     └─ sql.conn.query [db · 0ms · cf0fc264b91d0142]\n   │     │  ├─ oteldemo.CartService/GetCart [1ms · 183df6847b5f3c0c]\n   │     │  │  └─ POST /oteldemo.CartService/GetCart [http.server · 0ms · ed70e52f82faf703]\n   │     │  │     └─ HGET [db · 0ms · ea0106d49079c154]\n   │     │  ├─ oteldemo.CurrencyService/Convert [1ms · 451cb918b5a28927]\n   │     │  │  └─ Currency/Convert [0ms · 657e64671049998c]\n   │     │  └─ oteldemo.CurrencyService/Convert [0ms · 990a4651959b1920]\n   │     │     └─ Currency/Convert [0ms · 604eee666ab410b1]\n   │     ├─ oteldemo.PaymentService/Charge [8ms · be522628e537ee10]\n   │     │  └─ grpc.oteldemo.PaymentService/Charge [rpc · 3ms · 17e4164494fc60d2]\n   │     │     └─ charge [2ms · 82d49e03f4f767c5]\n   │     ├─ oteldemo.CartService/EmptyCart [3ms · fa0db9618a50b538]\n   │     │  └─ POST /oteldemo.CartService/EmptyCart [http.server · 3ms · b04b841f5cbd8e28]\n   │     │     ├─ HMSET [db · 0ms · f2b27c84f04e60d3]\n   │     │     └─ EXPIRE [db · 0ms · df3874385fa61943]\n   │     ├─ HTTP POST [http.client · 3ms · ae3aee64bb15caba]\n   │     │  └─ POST /ship-order [http.server · 2ms · c75dbd0f83497b02]\n   │     ├─ HTTP POST [http.client · 11ms · 040df11c0fdfed4c]\n   │     │  └─ POST /send_order_confirmation [http.server · 8ms · 2838757be08545e9]\n   │     │     └─ send_email [6ms · 0563c8892963341f]\n   │     │        └─ sinatra.render_template [1ms · ad29eb156f9d7e7f]\n   │     │           └─ sinatra.render_template [0ms · eca51d55180f2276]\n   │     └─ orders publish [message · 0ms · f7a50ec5312c66c4]\n   └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 5ms · b6b871af5d46d414]\n      └─ oteldemo.ProductCatalogService/GetProduct [3ms · ebf6163e104cf189]\n         └─ sql.conn.query [db · 1ms · 349c8888addf98b4]\n\n*Child snapshot shows 36 of 37 descendant spans.*\n\n## View Full Span\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92?node=span-42a2e374d9aaee07\n\n## Attributes\n\n### Core Fields\n\n```json\n{\n  \"description\": \"\",\n  \"duration\": 41.491985,\n  \"end_timestamp\": 1795335189.820492,\n  \"event_id\": \"42a2e374d9aaee07\",\n  \"event_type\": \"span\",\n  \"is_transaction\": false,\n  \"name\": \"executing api route (pages) /api/checkout\",\n  \"op\": \"default\",\n  \"organization\": null,\n  \"parent_span_id\": \"6070261198db67d3\",\n  \"profile_id\": \"\",\n  \"profiler_id\": \"\",\n  \"project_id\": 0000000000000000,\n  \"project_slug\": \"otel-prod\",\n  \"sdk_name\": \"\",\n  \"span_id\": \"42a2e374d9aaee07\",\n  \"start_timestamp\": 1795335189.779,\n  \"trace\": \"2d3a4e4d60a38304f6a092a2d4159f92\",\n  \"transaction\": \"POST\",\n  \"transaction_id\": \"\"\n}\n```\n\n### Measurements\n\n```json\n{\n  \"measurements.app_start_cold\": 0,\n  \"measurements.app_start_warm\": 0,\n  \"measurements.cls\": 0,\n  \"measurements.fcp\": 0,\n  \"measurements.frames_frozen_rate\": 0,\n  \"measurements.frames_slow_rate\": 0,\n  \"measurements.inp\": 0,\n  \"measurements.lcp\": 0,\n  \"measurements.score.ratio.cls\": 0,\n  \"measurements.score.ratio.fcp\": 0,\n  \"measurements.score.ratio.inp\": 0,\n  \"measurements.score.ratio.lcp\": 0,\n  \"measurements.score.ratio.ttfb\": 0,\n  \"measurements.time_to_full_display\": 0,\n  \"measurements.time_to_initial_display\": 0,\n  \"measurements.ttfb\": 0\n}\n```\n\n### Tags\n\n```json\n{}\n```\n\n### Data\n\n```json\n{}\n```\n\n### Additional Attributes\n\n```json\n{}\n```\n\n### Errors\n\n```json\n[]\n```\n\n### Occurrences\n\n```json\n[]\n```\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`"
+        }
+      ],
+      "result_size_bytes": 5086,
+      "classification": "accepted with data",
+      "raw_result_text": "# Span `42a2e374d9aaee07` in Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Project**: otel-prod\n**Operation**: default\n**Description**: executing api route (pages) /api/checkout\n**Duration**: 41ms\n**Status**: unknown\n**Parent Span ID**: 6070261198db67d3\n**Child Spans**: 2\n**Descendant Spans**: 37\n**Errors**: 0\n**Event Type**: span\n**SDK**: \n**Trace Total Spans**: 68\n\n## Child Snapshot\n\nexecuting api route (pages) /api/checkout [41ms · 42a2e374d9aaee07]\n   ├─ grpc.oteldemo.CheckoutService/PlaceOrder [rpc · 36ms · 80bbb437e1e81571]\n   │  └─ oteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n   │     ├─ prepareOrderItemsAndShippingQuoteFromCart [8ms · 8d33a151c0553fd5]\n   │     │  ├─ HTTP POST [http.client · 4ms · 1d1469f795f1aa39]\n   │     │  │  └─ POST /get-quote [http.server · 3ms · 0a597dcdfea92409]\n   │     │  │     └─ POST quote [http.client · 3ms · fd330aae60716cdb]\n   │     │  │        └─ POST /getquote [http.server · 1ms · f6fd5efd8fe5fa11]\n   │     │  │           └─ {closure} [0ms · 6a86fa9e6781cba8]\n   │     │  ├─ oteldemo.ProductCatalogService/GetProduct [1ms · 3b882c464737b347]\n   │     │  │  └─ oteldemo.ProductCatalogService/GetProduct [1ms · 8fd94579d8285227]\n   │     │  │     └─ sql.conn.query [db · 0ms · cf0fc264b91d0142]\n   │     │  ├─ oteldemo.CartService/GetCart [1ms · 183df6847b5f3c0c]\n   │     │  │  └─ POST /oteldemo.CartService/GetCart [http.server · 0ms · ed70e52f82faf703]\n   │     │  │     └─ HGET [db · 0ms · ea0106d49079c154]\n   │     │  ├─ oteldemo.CurrencyService/Convert [1ms · 451cb918b5a28927]\n   │     │  │  └─ Currency/Convert [0ms · 657e64671049998c]\n   │     │  └─ oteldemo.CurrencyService/Convert [0ms · 990a4651959b1920]\n   │     │     └─ Currency/Convert [0ms · 604eee666ab410b1]\n   │     ├─ oteldemo.PaymentService/Charge [8ms · be522628e537ee10]\n   │     │  └─ grpc.oteldemo.PaymentService/Charge [rpc · 3ms · 17e4164494fc60d2]\n   │     │     └─ charge [2ms · 82d49e03f4f767c5]\n   │     ├─ oteldemo.CartService/EmptyCart [3ms · fa0db9618a50b538]\n   │     │  └─ POST /oteldemo.CartService/EmptyCart [http.server · 3ms · b04b841f5cbd8e28]\n   │     │     ├─ HMSET [db · 0ms · f2b27c84f04e60d3]\n   │     │     └─ EXPIRE [db · 0ms · df3874385fa61943]\n   │     ├─ HTTP POST [http.client · 3ms · ae3aee64bb15caba]\n   │     │  └─ POST /ship-order [http.server · 2ms · c75dbd0f83497b02]\n   │     ├─ HTTP POST [http.client · 11ms · 040df11c0fdfed4c]\n   │     │  └─ POST /send_order_confirmation [http.server · 8ms · 2838757be08545e9]\n   │     │     └─ send_email [6ms · 0563c8892963341f]\n   │     │        └─ sinatra.render_template [1ms · ad29eb156f9d7e7f]\n   │     │           └─ sinatra.render_template [0ms · eca51d55180f2276]\n   │     └─ orders publish [message · 0ms · f7a50ec5312c66c4]\n   └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 5ms · b6b871af5d46d414]\n      └─ oteldemo.ProductCatalogService/GetProduct [3ms · ebf6163e104cf189]\n         └─ sql.conn.query [db · 1ms · 349c8888addf98b4]\n\n*Child snapshot shows 36 of 37 descendant spans.*\n\n## View Full Span\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92?node=span-42a2e374d9aaee07\n\n## Attributes\n\n### Core Fields\n\n```json\n{\n  \"description\": \"\",\n  \"duration\": 41.491985,\n  \"end_timestamp\": 1795335189.820492,\n  \"event_id\": \"42a2e374d9aaee07\",\n  \"event_type\": \"span\",\n  \"is_transaction\": false,\n  \"name\": \"executing api route (pages) /api/checkout\",\n  \"op\": \"default\",\n  \"organization\": null,\n  \"parent_span_id\": \"6070261198db67d3\",\n  \"profile_id\": \"\",\n  \"profiler_id\": \"\",\n  \"project_id\": 0000000000000000,\n  \"project_slug\": \"otel-prod\",\n  \"sdk_name\": \"\",\n  \"span_id\": \"42a2e374d9aaee07\",\n  \"start_timestamp\": 1795335189.779,\n  \"trace\": \"2d3a4e4d60a38304f6a092a2d4159f92\",\n  \"transaction\": \"POST\",\n  \"transaction_id\": \"\"\n}\n```\n\n### Measurements\n\n```json\n{\n  \"measurements.app_start_cold\": 0,\n  \"measurements.app_start_warm\": 0,\n  \"measurements.cls\": 0,\n  \"measurements.fcp\": 0,\n  \"measurements.frames_frozen_rate\": 0,\n  \"measurements.frames_slow_rate\": 0,\n  \"measurements.inp\": 0,\n  \"measurements.lcp\": 0,\n  \"measurements.score.ratio.cls\": 0,\n  \"measurements.score.ratio.fcp\": 0,\n  \"measurements.score.ratio.inp\": 0,\n  \"measurements.score.ratio.lcp\": 0,\n  \"measurements.score.ratio.ttfb\": 0,\n  \"measurements.time_to_full_display\": 0,\n  \"measurements.time_to_initial_display\": 0,\n  \"measurements.ttfb\": 0\n}\n```\n\n### Tags\n\n```json\n{}\n```\n\n### Data\n\n```json\n{}\n```\n\n### Additional Attributes\n\n```json\n{}\n```\n\n### Errors\n\n```json\n[]\n```\n\n### Occurrences\n\n```json\n[]\n```\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:53.599000Z",
+      "ended_at": "2026-11-22T13:35:54.688000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WmvXVdRSV73uea3JPwciSe",
+      "name": "mcp__sentry__get_span_details",
+      "arguments": {
+        "traceId": "2d3a4e4d60a38304f6a092a2d4159f92",
+        "spanId": "b3a3126b53449138"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Span `b3a3126b53449138` in Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Project**: otel-prod\n**Operation**: default\n**Description**: user_checkout_single\n**Duration**: 61ms\n**Status**: transaction\n**Parent Span ID**: None (root span)\n**Child Spans**: 2\n**Descendant Spans**: 67\n**Errors**: 0\n**Event Type**: span\n**SDK**: \n**Trace Total Spans**: 68\n\n## Child Snapshot\n\nuser_checkout_single [61ms · b3a3126b53449138]\n   ├─ POST [http.client · 45ms · ae7eed9999270633]\n   │  └─ ingress [http.server · 44ms · a1334aa340075c10]\n   │     └─ router frontend egress [44ms · be85c182a960802e]\n   │        └─ POST [http.server · 43ms · 79bc354f113e1e83]\n   │           └─ POST /api/checkout [http.server · 42ms · 6070261198db67d3]\n   │              └─ executing api route (pages) /api/checkout [41ms · 42a2e374d9aaee07]\n   │                 ├─ grpc.oteldemo.CheckoutService/PlaceOrder [rpc · 36ms · 80bbb437e1e81571]\n   │                 │  └─ oteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n   │                 └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 5ms · b6b871af5d46d414]\n   │                    └─ oteldemo.ProductCatalogService/GetProduct [3ms · ebf6163e104cf189]\n   └─ user_add_to_cart [15ms · 95f9434c9f68ebea]\n      ├─ POST [http.client · 7ms · 239ef30a49f21578]\n      │  └─ ingress [http.server · 6ms · 77f9d047f5a0bd0a]\n      │     └─ router frontend egress [6ms · 20caa04f2e4579d9]\n      │        └─ POST [http.server · 6ms · ff7c2f742d5414df]\n      │           └─ POST /api/cart [http.server · 5ms · 1a092d907e1abc92]\n      │              └─ executing api route (pages) /api/cart [5ms · 1cb550f15c3dd67d]\n      │                 ├─ grpc.oteldemo.CartService/AddItem [rpc · 3ms · fb845376b134982d]\n      │                 └─ grpc.oteldemo.CartService/GetCart [rpc · 2ms · 8e558d89b5769b14]\n      └─ GET [http.client · 7ms · c2f421bb470cd972]\n         └─ ingress [http.server · 6ms · 85c1af82100bd740]\n            └─ router frontend egress [5ms · 85d33b9d518182a0]\n               └─ GET [http.server · 5ms · a8f5b4e025ce6028]\n                  └─ GET /api/products/[productId]/index [http.server · 5ms · a4135c52f31456e5]\n                     └─ executing api route (pages) /api/products/[productId]/index [4ms · 84d10da7a195a7ac]\n                        └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 4ms · f89bc7bbbd8867c9]\n\n*Child snapshot shows 26 of 67 descendant spans.*\n\n## View Full Span\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92?node=span-b3a3126b53449138\n\n## Attributes\n\n### Core Fields\n\n```json\n{\n  \"description\": \"\",\n  \"duration\": 60.660839,\n  \"end_timestamp\": 1795335189.82317,\n  \"event_id\": \"b3a3126b53449138\",\n  \"event_type\": \"span\",\n  \"is_transaction\": true,\n  \"name\": \"user_checkout_single\",\n  \"op\": \"default\",\n  \"organization\": null,\n  \"parent_span_id\": null,\n  \"profile_id\": \"\",\n  \"profiler_id\": \"\",\n  \"project_id\": 0000000000000000,\n  \"project_slug\": \"otel-prod\",\n  \"sdk_name\": \"\",\n  \"span_id\": \"b3a3126b53449138\",\n  \"start_timestamp\": 1795335189.762509,\n  \"trace\": \"2d3a4e4d60a38304f6a092a2d4159f92\",\n  \"transaction\": \"user_checkout_single\",\n  \"transaction_id\": \"\"\n}\n```\n\n### Measurements\n\n```json\n{\n  \"measurements.app_start_cold\": 0,\n  \"measurements.app_start_warm\": 0,\n  \"measurements.cls\": 0,\n  \"measurements.fcp\": 0,\n  \"measurements.frames_frozen_rate\": 0,\n  \"measurements.frames_slow_rate\": 0,\n  \"measurements.inp\": 0,\n  \"measurements.lcp\": 0,\n  \"measurements.score.ratio.cls\": 0,\n  \"measurements.score.ratio.fcp\": 0,\n  \"measurements.score.ratio.inp\": 0,\n  \"measurements.score.ratio.lcp\": 0,\n  \"measurements.score.ratio.ttfb\": 0,\n  \"measurements.time_to_full_display\": 0,\n  \"measurements.time_to_initial_display\": 0,\n  \"measurements.ttfb\": 0\n}\n```\n\n### Tags\n\n```json\n{}\n```\n\n### Data\n\n```json\n{}\n```\n\n### Additional Attributes\n\n```json\n{}\n```\n\n### Errors\n\n```json\n[]\n```\n\n### Occurrences\n\n```json\n[]\n```\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`"
+        }
+      ],
+      "result_size_bytes": 4319,
+      "classification": "accepted with data",
+      "raw_result_text": "# Span `b3a3126b53449138` in Trace `2d3a4e4d60a38304f6a092a2d4159f92` in **example-org**\n\n## Summary\n\n**Project**: otel-prod\n**Operation**: default\n**Description**: user_checkout_single\n**Duration**: 61ms\n**Status**: transaction\n**Parent Span ID**: None (root span)\n**Child Spans**: 2\n**Descendant Spans**: 67\n**Errors**: 0\n**Event Type**: span\n**SDK**: \n**Trace Total Spans**: 68\n\n## Child Snapshot\n\nuser_checkout_single [61ms · b3a3126b53449138]\n   ├─ POST [http.client · 45ms · ae7eed9999270633]\n   │  └─ ingress [http.server · 44ms · a1334aa340075c10]\n   │     └─ router frontend egress [44ms · be85c182a960802e]\n   │        └─ POST [http.server · 43ms · 79bc354f113e1e83]\n   │           └─ POST /api/checkout [http.server · 42ms · 6070261198db67d3]\n   │              └─ executing api route (pages) /api/checkout [41ms · 42a2e374d9aaee07]\n   │                 ├─ grpc.oteldemo.CheckoutService/PlaceOrder [rpc · 36ms · 80bbb437e1e81571]\n   │                 │  └─ oteldemo.CheckoutService/PlaceOrder [34ms · 8ad671f9074fea92]\n   │                 └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 5ms · b6b871af5d46d414]\n   │                    └─ oteldemo.ProductCatalogService/GetProduct [3ms · ebf6163e104cf189]\n   └─ user_add_to_cart [15ms · 95f9434c9f68ebea]\n      ├─ POST [http.client · 7ms · 239ef30a49f21578]\n      │  └─ ingress [http.server · 6ms · 77f9d047f5a0bd0a]\n      │     └─ router frontend egress [6ms · 20caa04f2e4579d9]\n      │        └─ POST [http.server · 6ms · ff7c2f742d5414df]\n      │           └─ POST /api/cart [http.server · 5ms · 1a092d907e1abc92]\n      │              └─ executing api route (pages) /api/cart [5ms · 1cb550f15c3dd67d]\n      │                 ├─ grpc.oteldemo.CartService/AddItem [rpc · 3ms · fb845376b134982d]\n      │                 └─ grpc.oteldemo.CartService/GetCart [rpc · 2ms · 8e558d89b5769b14]\n      └─ GET [http.client · 7ms · c2f421bb470cd972]\n         └─ ingress [http.server · 6ms · 85c1af82100bd740]\n            └─ router frontend egress [5ms · 85d33b9d518182a0]\n               └─ GET [http.server · 5ms · a8f5b4e025ce6028]\n                  └─ GET /api/products/[productId]/index [http.server · 5ms · a4135c52f31456e5]\n                     └─ executing api route (pages) /api/products/[productId]/index [4ms · 84d10da7a195a7ac]\n                        └─ grpc.oteldemo.ProductCatalogService/GetProduct [rpc · 4ms · f89bc7bbbd8867c9]\n\n*Child snapshot shows 26 of 67 descendant spans.*\n\n## View Full Span\n\n**Sentry URL**: https://example-org.sentry.io/explore/traces/trace/2d3a4e4d60a38304f6a092a2d4159f92?node=span-b3a3126b53449138\n\n## Attributes\n\n### Core Fields\n\n```json\n{\n  \"description\": \"\",\n  \"duration\": 60.660839,\n  \"end_timestamp\": 1795335189.82317,\n  \"event_id\": \"b3a3126b53449138\",\n  \"event_type\": \"span\",\n  \"is_transaction\": true,\n  \"name\": \"user_checkout_single\",\n  \"op\": \"default\",\n  \"organization\": null,\n  \"parent_span_id\": null,\n  \"profile_id\": \"\",\n  \"profiler_id\": \"\",\n  \"project_id\": 0000000000000000,\n  \"project_slug\": \"otel-prod\",\n  \"sdk_name\": \"\",\n  \"span_id\": \"b3a3126b53449138\",\n  \"start_timestamp\": 1795335189.762509,\n  \"trace\": \"2d3a4e4d60a38304f6a092a2d4159f92\",\n  \"transaction\": \"user_checkout_single\",\n  \"transaction_id\": \"\"\n}\n```\n\n### Measurements\n\n```json\n{\n  \"measurements.app_start_cold\": 0,\n  \"measurements.app_start_warm\": 0,\n  \"measurements.cls\": 0,\n  \"measurements.fcp\": 0,\n  \"measurements.frames_frozen_rate\": 0,\n  \"measurements.frames_slow_rate\": 0,\n  \"measurements.inp\": 0,\n  \"measurements.lcp\": 0,\n  \"measurements.score.ratio.cls\": 0,\n  \"measurements.score.ratio.fcp\": 0,\n  \"measurements.score.ratio.inp\": 0,\n  \"measurements.score.ratio.lcp\": 0,\n  \"measurements.score.ratio.ttfb\": 0,\n  \"measurements.time_to_full_display\": 0,\n  \"measurements.time_to_initial_display\": 0,\n  \"measurements.ttfb\": 0\n}\n```\n\n### Tags\n\n```json\n{}\n```\n\n### Data\n\n```json\n{}\n```\n\n### Additional Attributes\n\n```json\n{}\n```\n\n### Errors\n\n```json\n[]\n```\n\n### Occurrences\n\n```json\n[]\n```\n\n## Next Steps\n\n- **Search spans**: Use the Sentry tool `search_traces`\n- **Search errors**: Use the Sentry tool `search_errors`\n- **Search logs**: Use the Sentry tool `search_logs`",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T13:35:53.605000Z",
+      "ended_at": "2026-11-22T13:35:54.831000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 7,
+  "final_answer": "**Trace `2d3a4e4d60a38304f6a092a2d4159f92`** (Sentry project `otel-prod`, 68 spans, 0 errors, 0 performance issues) is one checkout flow started by the root `user_checkout_single` (60.7 ms).\n\n**Services passed through** (service names are inferred from span descriptions and hostnames, since the Sentry `service` field wasn't queryable):\n\n- **frontend-proxy / ingress**: routes `/api/checkout`, `/api/cart`, and `/api/products/...` to the frontend.\n- **frontend** (Next.js pages API): handles `/api/checkout`, `/api/cart`, and `/api/products`.\n- **checkout** (`CheckoutService/PlaceOrder`, 34 ms), which calls:\n  - **cart**: `GetCart` and `EmptyCart`, backed by Redis-style `HMSET`/`HGET`/`EXPIRE` calls.\n  - **product catalog**: `GetProduct`, backed by a Postgres-style `catalog.products` query.\n  - **currency**: `Convert`.\n  - **shipping**, which calls **quote** (`/get-quote` → `/getquote`), then `/ship-order`.\n  - **payment**: `Charge`.\n  - **email**: `/send_order_confirmation`, which renders templates.\n  - A Kafka-style `orders publish` message.\n- **cart** again, for `AddItem` and `GetCart` in the add-to-cart step.\n- **product catalog** again, for the product GET step.\n\n**Self time** (duration minus time waiting on downstream services; approximate, from span durations):\n\n| Service | Approx. self time | Basis |\n|---|---|---|\n| **email** | **~8.3 ms** | `/send_order_confirmation` server span is 8.27 ms and makes no outbound calls (template rendering is internal) |\n| product catalog | ~4.5 ms | Three `GetProduct` server spans, minus their DB queries |\n| frontend | ~3 ms | Route and HTTP wrapper overhead around the checkout and product calls |\n| cart (incl. store ops) | ~3.7 ms | `EmptyCart` 3.05 ms minus its store ops, plus `AddItem` and `GetCart` |\n| shipping | ~2.3 ms | `/ship-order` 2.09 ms, plus a small `/get-quote` overhead |\n| payment | ~1.7 ms | `charge` span |\n| checkout | ~1 ms | 34 ms `PlaceOrder` span almost entirely covered by child calls |\n| quote, ingress/proxy | <1 ms each | |\n\n**Answer: the email service spent the most time on its own work (~8.3 ms)**, roughly twice the next service, product catalog (~4.5 ms). The checkout service looks heavy at 34 ms, but almost all of that is waiting on children.\n\n**Uncertainty:**\n- I could not get a service name per span, so the service mapping is inferred from span descriptions and hostnames.\n- Parent-child links for the checkout branch come from the span detail snapshots. The cart and product branches are inferred from the overview tree, and the overview shows only 27 of 68 spans.\n- Durations are rounded to the millisecond, so the self-time figures are approximate. The ranking between email and catalog is clear, but the smaller services could shift by a millisecond or so.\n- Redis and Postgres calls are counted as the calling service's own time. If you count them as separate services, cart and catalog drop, but email still leads.",
+  "tokens": {
+    "input": 14,
+    "output": 7948,
+    "cache_read": 62745,
+    "cache_write": 23287,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.009260250000000001,
+  "model_time_seconds": null,
+  "tool_time_seconds": 8.433000000000002,
+  "started_at": "2026-11-22T13:35:25.688835Z",
+  "ended_at": "2026-11-22T13:36:22.790998Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

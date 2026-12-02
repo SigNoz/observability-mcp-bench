@@ -1,0 +1,44 @@
+id: map-product-catalog-callers
+text: Which services called the product catalog service between {window.start} and {window.end}?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: parent-spans
+  sql: |
+    SELECT arrayStringConcat(arraySort(groupUniqArray(p.ServiceName)), ', ') AS callers
+    FROM otel.traces_dedup AS c
+    INNER JOIN otel.traces_dedup AS p ON c.TraceId = p.TraceId AND c.ParentSpanId = p.SpanId
+    WHERE c.ServiceName = 'product-catalog' AND c.SpanKind = 'Server' AND p.ServiceName != 'product-catalog'
+      AND c.Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND c.Timestamp < parseDateTime64BestEffort('{window.end}', 9) AND p.Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND p.Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING callers != ''
+  facts:
+    callers:
+      column: callers
+      computation: Services whose spans are parents of product catalog's server spans.
+checks:
+- id: callers
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the services that call product catalog, matching {callers} with none missing or extra. Order
+    is irrelevant.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - dependency-mapping
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

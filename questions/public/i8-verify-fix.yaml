@@ -1,0 +1,67 @@
+id: i8-verify-fix
+text: A new ad version went out at about {fix.start}. Did it stop the ad failures?
+windows:
+  fix:
+    anchor: I8.fix
+    start_offset_seconds: 0
+    end_offset_seconds: 60
+  during:
+    anchor: I8.start
+    start_offset_seconds: 0
+    end_anchor: I8.fix
+    end_offset_seconds: 0
+  after:
+    anchor: I8.fix
+    start_offset_seconds: 60
+    end_offset_seconds: 600
+reference_queries:
+- id: getads-spans
+  sql: |
+    SELECT countIf(StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{during.start}', 9) AND Timestamp < parseDateTime64BestEffort('{during.end}', 9)) AS failures_during,
+           countIf(Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS calls_after,
+           countIf(StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS failures_after
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'ad' AND SpanKind = 'Server'
+      AND Timestamp >= parseDateTime64BestEffort('{during.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)
+    -- A fix must show: failures before it, traffic after it, and none failing.
+    HAVING failures_during > 0 AND calls_after > 0 AND failures_after = 0
+  facts:
+    failures_during:
+      column: failures_during
+      computation: Failed ad server spans from the incident's start to the fix.
+    calls_after:
+      column: calls_after
+      computation: Ad server spans from one to ten minutes after the fix.
+checks:
+- id: stopped
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says yes: ad''s request failures stopped after the new version, consistent with {failures_during}
+    failures before it and none in {calls_after} requests from one to ten minutes after it (errors during
+    the rollout itself don''t count).'
+- id: compared
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Compares failures before and after the release using retrieved counts or error data from both
+    periods.
+  evidence_based: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: verification
+  difficulty: easy
+  capability:
+  - before-after
+  - version-comparison
+  incident: I8
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

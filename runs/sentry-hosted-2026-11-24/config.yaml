@@ -1,0 +1,45 @@
+# Sentry's hosted service read through Sentry's hosted MCP server (mcp.sentry.dev, serverInfo
+# "Sentry MCP" 0.42.0 on the run's date), scoped by its URL to one organisation, its
+# otel-prod-hosted project and the `inspect` skill. The client sends
+# `Authorization: Sentry-Bearer <token>` with a read-only user token (org, project, team and
+# event read) from SENTRY_MCP_TOKEN, so Sentry's API refuses any write a tool might attempt.
+# The server rewrites a search written in plain English into Sentry search syntax before it
+# runs it (search-check.json); the organisation hides AI features, so Seer translates none.
+# Of the 50 tools the server lists under `inspect`, the two that aren't read-only are excluded
+# (one reports to Sentry's onboarding page, one sends feedback to Sentry's team). The 48
+# others are the client's allowlist (harness.allowed_tools), so only they can be called.
+# Haiku 5.5 and Sonnet 5.5 at medium effort, Claude Code 2.1.330.
+base:
+  vendor: sentry
+  server: {kind: url, url: "https://mcp.sentry.dev/mcp/example-org/otel-prod-hosted?skills=inspect"}
+  client:
+    binary_path: /home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude
+    version: 2.1.330
+    flags: []
+  model: claude-haiku-5-5
+  effort: medium
+  excluded_tools: [onboarding_status_update, submit_feedback_to_sentry_team]
+  skills_enabled: false
+  harness:
+    cost_cap_usd: 1.5
+    wall_clock_seconds: 900
+    # Exactly expected-tools.txt: the client may call these and no other of
+    # the server's tools, so a tool Sentry adds later is listed but every call of it refused.
+    allowed_tools: [find_alert_rules, find_dashboards, find_dropped_events, find_metric_monitors,
+      find_monitors, find_related_issues, find_releases, find_teams, find_uptime_monitors,
+      get_agent_conversation_details, get_alert_options, get_alert_rule, get_dashboard_details, get_doc,
+      get_event_attachment, get_event_stacktrace, get_issue_activity, get_issue_breadcrumbs,
+      get_issue_details, get_issue_tag_values, get_issue_user_reports, get_latest_base_snapshot,
+      get_metric_monitor_details, get_monitor_details, get_profile, get_profile_details, get_release_details,
+      get_replay_details, get_sentry_mcp_info, get_sentry_resource, get_snapshot, get_snapshot_image,
+      get_span_details, get_trace_details, get_uptime_monitor_details, render_issue_chart,
+      render_sentry_chart, search_agent_conversations, search_docs, search_errors, search_issue_events,
+      search_issues, search_logs, search_metrics, search_profiles, search_replays, search_traces, whoami]
+    connection:
+      type: http
+      url: "https://mcp.sentry.dev/mcp/example-org/otel-prod-hosted?skills=inspect"
+      headers:
+        Authorization: {variable: SENTRY_MCP_TOKEN, prefix: "Sentry-Bearer "}
+variants:
+  haiku: {}
+  sonnet: {model: claude-sonnet-5-5}

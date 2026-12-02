@@ -1,0 +1,42 @@
+id: checkout-p95
+text: What was checkout's p95 latency during {fault}?
+windows:
+  fault:
+    anchor: checkout-fault.start
+    start_offset_seconds: 0
+    end_offset_seconds: 600
+reference_queries:
+  - id: raw-spans
+    sql: >-
+      SELECT quantileExact(0.95)(DurationMs) AS p95_ms
+      FROM spans WHERE ServiceName = 'checkout'
+      AND Timestamp >= '{fault.start}' AND Timestamp < '{fault.end}'
+    answer_keys:
+      latency:
+        column: p95_ms
+        computation: Scalar p95 in milliseconds, computed from our ClickHouse copy.
+        tolerance:
+          absolute: 1
+checks:
+  - id: latency
+    tier: critical
+    decider: code
+    category: reasoning
+    missing_verdict: NOT_MET
+    text: The stated checkout p95 matches a valid answer key within tolerance.
+    numeric: true
+forbidden_claims:
+  - id: blame-payment
+    text: Payment was the root cause of the checkout latency increase.
+expected_errors: []
+tags:
+  signal: [traces]
+  task_type: lookup
+  difficulty: easy
+  capability: [percentiles]
+  incident: checkout-fault
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

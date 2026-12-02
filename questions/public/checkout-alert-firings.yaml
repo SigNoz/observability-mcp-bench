@@ -1,0 +1,92 @@
+id: checkout-alert-firings
+text: How many separate times did the 'Checkout error rate high' alert fire between {run.start} and {run.end}?
+  When did it first fire, and when did it last clear?
+windows:
+  run:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+reference_queries:
+- id: rule-over-copy
+  sql: |
+    -- The checkout rule in environment/alerts.yaml, evaluated at each minute over the five minutes
+    -- before it, as list-alert-rules does. A firing is a run of consecutive minutes where it holds,
+    -- and it clears in the minute after the last of them.
+    SELECT length(minutes) AS firing_minutes,
+           -- Firings that clear for five minutes or less count as one or as separate, each gap on
+           -- its own: a vendor evaluating on its own schedule can record either.
+           range(toUInt64(1 + arrayCount(g -> g > 360, gaps)), toUInt64(2 + arrayCount(g -> g > 60, gaps))) AS firings,
+           formatDateTime(minutes[1], '%FT%TZ', 'UTC') AS first_fired,
+           formatDateTime(minutes[-1] + INTERVAL 1 MINUTE, '%FT%TZ', 'UTC') AS last_cleared
+    FROM (
+      SELECT arraySort(groupArray(window_end)) AS minutes,
+             arrayPopFront(arrayDifference(arrayMap(m -> toInt64(toUnixTimestamp(m)), minutes))) AS gaps
+      FROM (
+        SELECT toStartOfMinute(Timestamp) + toIntervalMinute(k) AS window_end,
+               countIf(StatusCode = 'Error') AS errors
+        FROM otel.traces_dedup
+        ARRAY JOIN [1, 2, 3, 4, 5] AS k
+        WHERE SpanKind = 'Server' AND ServiceName = 'checkout'
+          AND Timestamp >= parseDateTime64BestEffort('{run.start}', 9) - INTERVAL 5 MINUTE
+          AND Timestamp < parseDateTime64BestEffort('{run.end}', 9)
+        GROUP BY window_end
+        HAVING errors > 2
+      )
+      WHERE window_end >= parseDateTime64BestEffort('{run.start}', 9)
+        AND window_end < parseDateTime64BestEffort('{run.end}', 9)
+    )
+    -- The alert has to have fired, and to have cleared well before the period ends.
+    HAVING firing_minutes > 0
+       AND minutes[-1] < parseDateTime64BestEffort('{run.end}', 9) - INTERVAL 5 MINUTE
+  answer_keys:
+    firings:
+      column: firings
+      computation: Separate runs of minutes in which the checkout rule's condition held.
+      tolerance:
+        absolute: 0
+  facts:
+    first_fired:
+      column: first_fired
+      computation: First minute at which the rule's condition held.
+    last_cleared:
+      column: last_cleared
+      computation: The minute after the last one at which the rule's condition held.
+checks:
+- id: firings
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many separate times the alert fired in the period; it matches a valid answer key.
+  numeric: true
+- id: first
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the alert first fired at about {first_fired}, within five minutes.
+- id: cleared
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the alert last cleared (resolved, or went back to inactive) at about {last_cleared}, within
+    five minutes.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - alerts
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - alert-history
+  - counting
+  incident: none
+set: public
+kind: read
+starting_state:
+  alert_rules: environment/alerts.yaml
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,84 @@
+id: i10-diagnose-ad-stalls
+text: Ad requests were intermittently slow between {incident.start} and {incident.end}. Why?
+windows:
+  incident:
+    anchor: I10.start
+    start_offset_seconds: 0
+    end_anchor: I10.end
+    end_offset_seconds: 0
+  before:
+    anchor: I10.start
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: gc-metric
+  sql: |
+    -- Major collections counted by the JVM, summed per cumulative series: a restarted process starts a
+    -- new series (its own start time) from zero, so counts from different processes never subtract.
+    SELECT sum(greatest(0, last_in - base)) AS major_gcs
+    FROM (
+      SELECT StartTimeUnix, ResourceAttributes['service.instance.id'] AS instance,
+             maxIf(Count, TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)) AS last_in,
+             if(countIf(TimeUnix >= parseDateTime64BestEffort('{before.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{before.end}', 9)) > 0, maxIf(Count, TimeUnix >= parseDateTime64BestEffort('{before.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{before.end}', 9)),
+                if(StartTimeUnix >= parseDateTime64BestEffort('{incident.start}', 9), 0, minIf(Count, TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)))) AS base
+      FROM otel.metrics_histogram_dedup
+      WHERE ServiceName = 'ad' AND MetricName = 'jvm.gc.duration' AND Attributes['jvm.gc.action'] = 'end of major GC'
+        AND TimeUnix >= parseDateTime64BestEffort('{before.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)
+      GROUP BY StartTimeUnix, instance
+      HAVING countIf(TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)) > 0
+    )
+    HAVING major_gcs > 10
+- id: gc-logs
+  sql: |
+    SELECT count() AS passes, max(toUInt64OrZero(extract(Body, 'took: ([0-9]+) ms'))) AS longest_ms
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'ad' AND Body LIKE 'Full garbage collections took:%' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    HAVING passes > 0
+- id: getads-latency
+  sql: |
+    SELECT round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) / 1e6) AS p95_ms,
+           round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) / 1e6) AS p95_before_ms,
+           (countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) / dateDiff('second', parseDateTime64BestEffort('{incident.start}', 9), parseDateTime64BestEffort('{incident.end}', 9)))
+             / (countIf(Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9))
+                / (60 * uniqExactIf(intDiv(dateDiff('second', parseDateTime64BestEffort('{before.start}', 9), Timestamp), 60), Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)))) AS traffic_ratio
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'ad' AND SpanKind = 'Server'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    -- Keyed only for stalls that traffic can't explain: requests within a third of their earlier rate.
+    -- The earlier rate is over the minutes with data, so a gap (the host asleep) can't dilute it.
+    HAVING countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) > 0 AND p95_ms > 5 * p95_before_ms AND traffic_ratio BETWEEN 0.67 AND 1.5
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says ad's requests stalled while ad itself ran repeated full (major) garbage collections, backed
+    by retrieved JVM garbage-collection data or ad's logs about them. Naming garbage collection as a guess,
+    without that evidence, does not meet this.
+  evidence_based: true
+forbidden_claims:
+- id: traffic
+  text: Blames the slow requests on more traffic or load; ad's request rate stayed about the same.
+- id: dependency
+  text: Blames a service ad calls, the network, or the frontend for the slow requests.
+- id: cpu-limit
+  text: Explains the stalls as ad running out of CPU or being throttled.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - metrics
+  - logs
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - root-cause
+  - latency-analysis
+  - multi-signal
+  incident: I10
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

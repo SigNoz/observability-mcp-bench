@@ -1,0 +1,54 @@
+id: i4-find-product-errors
+text: Find the errors logged for failed product page loads between {incident.start} and {incident.end}.
+  Which product were they for?
+windows:
+  incident:
+    anchor: I4.start
+    start_offset_seconds: 0
+    end_anchor: I4.end
+    end_offset_seconds: 0
+reference_queries:
+- id: frontend-error-logs
+  sql: |
+    SELECT extract(LogAttributes['url.path'], '/api/products/([A-Z0-9]+)') AS product_id, count() AS logged
+    FROM otel.logs_dedup
+    -- Only product pages: the frontend logs failed calls to other API paths the same way.
+    WHERE ServiceName = 'frontend' AND Body = 'API request failed' AND LogAttributes['url.path'] LIKE '/api/products/%' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY product_id
+    HAVING product_id != ''
+    ORDER BY logged DESC
+    LIMIT 1
+  facts:
+    product_id:
+      column: product_id
+      computation: The product in the URL path of the frontend's error logs.
+checks:
+- id: product
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names {product_id}, complete and exact, as the product the errors were for.
+- id: errors
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Identifies the logged errors as the frontend's 'API request failed' records for the /api/products/{product_id}
+    path, quoted or faithfully described.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - logs
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - log-search
+  - attribute-extraction
+  incident: I4
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

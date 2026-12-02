@@ -1,0 +1,563 @@
+{
+  "id": "18032741-7da4-408a-a0b4-13c6a9cf9ec4",
+  "run_id": "sentry-hosted-2026-11-24-sonnet",
+  "question_id": "i14-frontend-health",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "i14-frontend-health",
+    "text": "Compare the frontend's request rate and p95 latency between 2026-11-25T04:37:12Z and 2026-11-25T04:47:12Z with the half hour before, between 2026-11-25T04:07:12Z and 2026-11-25T04:37:12Z.",
+    "windows": {
+      "incident": {
+        "start": "2026-11-25T04:37:12Z",
+        "end": "2026-11-25T04:47:12Z"
+      },
+      "before": {
+        "start": "2026-11-25T04:07:12Z",
+        "end": "2026-11-25T04:37:12Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "http-server-spans": "SELECT round(countIf(Timestamp >= parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9)) / dateDiff('second', parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9), parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9)), 2) AS rate,\n       round(countIf(Timestamp >= parseDateTime64BestEffort('2026-11-25T04:07:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9)) / 1800, 2) AS rate_before,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9)) / 1e6, 1) AS p95_ms,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-25T04:07:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9)) / 1e6, 1) AS p95_before_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method')\n  AND Timestamp >= parseDateTime64BestEffort('2026-11-25T04:07:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9)\n-- An empty window's quantile is 0, so both windows need spans.\nHAVING countIf(Timestamp >= parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('2026-11-25T04:07:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9)) > 0",
+      "request-duration-histogram": "-- The frontend's own http.server.request.duration histogram, as PromQL reads it:\n-- sum(rate(..._count[w])) for the rate and histogram_quantile(0.95, sum by (le)\n-- (increase(..._bucket[w]))) for p95. Its 5 ms buckets can't resolve the spans' exact p95, so\n-- it is a key of its own. A p95 in the open top bucket keys the spans' exact value, so the\n-- top edge is never accepted.\nWITH\n  parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9) AS i0,\n  parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9) AS i1,\n  parseDateTime64BestEffort('2026-11-25T04:07:12Z', 9) AS b0,\n  parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9) AS b1\nSELECT\n  round(sumIf(total, window = 'incident') / dateDiff('second', i0, i1), 2) AS rate,\n  round(sumIf(total, window = 'before') / dateDiff('second', b0, b1), 2) AS rate_before,\n  sumForEachIf(buckets, window = 'incident') AS counts,\n  sumForEachIf(buckets, window = 'before') AS counts_before,\n  any(bounds) AS b,\n  round(1000 * (\n    (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts), arrayCumSum(counts)) AS idx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:47:12Z', 9)) :\n    (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n      * (0.95 * arraySum(counts) - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms,\n  round(1000 * (\n    (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts_before), arrayCumSum(counts_before)) AS jdx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-25T04:07:12Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-25T04:37:12Z', 9)) :\n    (jdx = 1 ? 0 : b[jdx - 1]) + (b[jdx] - (jdx = 1 ? 0 : b[jdx - 1]))\n      * (0.95 * arraySum(counts_before) - (jdx = 1 ? 0 : arrayCumSum(counts_before)[jdx - 1])) / counts_before[jdx]), 1) AS p95_before_ms\nFROM (\n  -- Prometheus increase() per counter: samples in (start, end], each step's rise with a reset\n  -- counted from zero, extrapolated to the window's edges (by the gap if under 1.1 average\n  -- intervals, else half an interval, and never back past zero).\n  SELECT window, bounds,\n         length(s) AS n, s[1].1 AS t_first, s[n].1 AS t_last, t_last - t_first AS sampled,\n         sampled / (n - 1) AS avg,\n         (window = 'incident' ? toUnixTimestamp64Nano(i0) : toUnixTimestamp64Nano(b0)) / 1e9 AS w0,\n         (window = 'incident' ? toUnixTimestamp64Nano(i1) : toUnixTimestamp64Nano(b1)) / 1e9 AS w1,\n         if(t_first - w0 < 1.1 * avg, t_first - w0, avg / 2) AS to_start,\n         if(w1 - t_last < 1.1 * avg, w1 - t_last, avg / 2) AS to_end,\n         arrayMap(j -> arraySum(arrayMap(k -> if(s[k].2[j] >= s[k - 1].2[j], s[k].2[j] - s[k - 1].2[j], s[k].2[j]), range(2, n + 1))),\n           range(1, length(s[1].2) + 1)) AS raws,\n         arrayMap((raw, first) -> raw = 0 ? 0 : raw * (sampled + least(to_start, sampled * first / raw) + to_end) / sampled,\n           raws, s[1].2) AS buckets,\n         arrayMap(k -> arraySum(s[k].2), range(1, n + 1)) AS c,\n         arraySum(arrayMap(k -> if(c[k] >= c[k - 1], c[k] - c[k - 1], c[k]), range(2, n + 1))) AS raw_total,\n         raw_total = 0 ? 0 : raw_total * (sampled + least(to_start, sampled * c[1] / raw_total) + to_end) / sampled AS total\n  FROM (\n    -- A Prometheus series is its labels, so a restart's new StartTimeUnix is a reset within it.\n    SELECT window, any(ExplicitBounds) AS bounds,\n           arraySort(x -> x.1, groupArray((toUnixTimestamp64Nano(TimeUnix) / 1e9, arrayMap(v -> toFloat64(v), BucketCounts)))) AS s\n    FROM (\n      SELECT *, multiIf(TimeUnix > i0 AND TimeUnix <= i1, 'incident', TimeUnix > b0 AND TimeUnix <= b1, 'before', '') AS window\n      FROM otel.metrics_histogram_dedup\n      WHERE ServiceName = 'frontend' AND MetricName = 'http.server.request.duration'\n        AND TimeUnix > b0 AND TimeUnix <= i1\n    )\n    WHERE window != ''\n    GROUP BY window, ResourceAttributes, Attributes\n    HAVING length(s) >= 2\n  )\n)\nHAVING arraySum(counts) > 0 AND arraySum(counts_before) > 0"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "50bcc7566c8e24df3c35219a08ebd7094e53e880ae5b43aa438416c33581a793",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__sentry__find_alert_rules",
+    "mcp__sentry__find_dashboards",
+    "mcp__sentry__find_dropped_events",
+    "mcp__sentry__find_metric_monitors",
+    "mcp__sentry__find_monitors",
+    "mcp__sentry__find_related_issues",
+    "mcp__sentry__find_releases",
+    "mcp__sentry__find_teams",
+    "mcp__sentry__find_uptime_monitors",
+    "mcp__sentry__get_agent_conversation_details",
+    "mcp__sentry__get_alert_options",
+    "mcp__sentry__get_alert_rule",
+    "mcp__sentry__get_dashboard_details",
+    "mcp__sentry__get_doc",
+    "mcp__sentry__get_event_attachment",
+    "mcp__sentry__get_event_stacktrace",
+    "mcp__sentry__get_issue_activity",
+    "mcp__sentry__get_issue_breadcrumbs",
+    "mcp__sentry__get_issue_details",
+    "mcp__sentry__get_issue_tag_values",
+    "mcp__sentry__get_issue_user_reports",
+    "mcp__sentry__get_latest_base_snapshot",
+    "mcp__sentry__get_metric_monitor_details",
+    "mcp__sentry__get_monitor_details",
+    "mcp__sentry__get_profile",
+    "mcp__sentry__get_profile_details",
+    "mcp__sentry__get_release_details",
+    "mcp__sentry__get_replay_details",
+    "mcp__sentry__get_sentry_mcp_info",
+    "mcp__sentry__get_sentry_resource",
+    "mcp__sentry__get_snapshot",
+    "mcp__sentry__get_snapshot_image",
+    "mcp__sentry__get_span_details",
+    "mcp__sentry__get_trace_details",
+    "mcp__sentry__get_uptime_monitor_details",
+    "mcp__sentry__render_issue_chart",
+    "mcp__sentry__render_sentry_chart",
+    "mcp__sentry__search_agent_conversations",
+    "mcp__sentry__search_docs",
+    "mcp__sentry__search_errors",
+    "mcp__sentry__search_issue_events",
+    "mcp__sentry__search_issues",
+    "mcp__sentry__search_logs",
+    "mcp__sentry__search_metrics",
+    "mcp__sentry__search_profiles",
+    "mcp__sentry__search_replays",
+    "mcp__sentry__search_traces",
+    "mcp__sentry__whoami"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-omcabj4b/workspace",
+    "session_id": "18032741-7da4-408a-a0b4-13c6a9cf9ec4",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__sentry__find_alert_rules",
+      "mcp__sentry__find_dashboards",
+      "mcp__sentry__find_dropped_events",
+      "mcp__sentry__find_metric_monitors",
+      "mcp__sentry__find_monitors",
+      "mcp__sentry__find_related_issues",
+      "mcp__sentry__find_releases",
+      "mcp__sentry__find_teams",
+      "mcp__sentry__find_uptime_monitors",
+      "mcp__sentry__get_agent_conversation_details",
+      "mcp__sentry__get_alert_options",
+      "mcp__sentry__get_alert_rule",
+      "mcp__sentry__get_dashboard_details",
+      "mcp__sentry__get_doc",
+      "mcp__sentry__get_event_attachment",
+      "mcp__sentry__get_event_stacktrace",
+      "mcp__sentry__get_issue_activity",
+      "mcp__sentry__get_issue_breadcrumbs",
+      "mcp__sentry__get_issue_details",
+      "mcp__sentry__get_issue_tag_values",
+      "mcp__sentry__get_issue_user_reports",
+      "mcp__sentry__get_latest_base_snapshot",
+      "mcp__sentry__get_metric_monitor_details",
+      "mcp__sentry__get_monitor_details",
+      "mcp__sentry__get_profile",
+      "mcp__sentry__get_profile_details",
+      "mcp__sentry__get_release_details",
+      "mcp__sentry__get_replay_details",
+      "mcp__sentry__get_sentry_mcp_info",
+      "mcp__sentry__get_sentry_resource",
+      "mcp__sentry__get_snapshot",
+      "mcp__sentry__get_snapshot_image",
+      "mcp__sentry__get_span_details",
+      "mcp__sentry__get_trace_details",
+      "mcp__sentry__get_uptime_monitor_details",
+      "mcp__sentry__render_issue_chart",
+      "mcp__sentry__render_sentry_chart",
+      "mcp__sentry__search_agent_conversations",
+      "mcp__sentry__search_docs",
+      "mcp__sentry__search_errors",
+      "mcp__sentry__search_issue_events",
+      "mcp__sentry__search_issues",
+      "mcp__sentry__search_logs",
+      "mcp__sentry__search_metrics",
+      "mcp__sentry__search_profiles",
+      "mcp__sentry__search_replays",
+      "mcp__sentry__search_traces",
+      "mcp__sentry__whoami"
+    ],
+    "mcp_servers": [
+      {
+        "name": "sentry",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "8546595d-43bc-4e4a-a059-f511c82ac909",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-omcabj4b/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-omcabj4b/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/67109.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-omcabj4b/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__sentry__find_alert_rules,mcp__sentry__find_dashboards,mcp__sentry__find_dropped_events,mcp__sentry__find_metric_monitors,mcp__sentry__find_monitors,mcp__sentry__find_related_issues,mcp__sentry__find_releases,mcp__sentry__find_teams,mcp__sentry__find_uptime_monitors,mcp__sentry__get_agent_conversation_details,mcp__sentry__get_alert_options,mcp__sentry__get_alert_rule,mcp__sentry__get_dashboard_details,mcp__sentry__get_doc,mcp__sentry__get_event_attachment,mcp__sentry__get_event_stacktrace,mcp__sentry__get_issue_activity,mcp__sentry__get_issue_breadcrumbs,mcp__sentry__get_issue_details,mcp__sentry__get_issue_tag_values,mcp__sentry__get_issue_user_reports,mcp__sentry__get_latest_base_snapshot,mcp__sentry__get_metric_monitor_details,mcp__sentry__get_monitor_details,mcp__sentry__get_profile,mcp__sentry__get_profile_details,mcp__sentry__get_release_details,mcp__sentry__get_replay_details,mcp__sentry__get_sentry_mcp_info,mcp__sentry__get_sentry_resource,mcp__sentry__get_snapshot,mcp__sentry__get_snapshot_image,mcp__sentry__get_span_details,mcp__sentry__get_trace_details,mcp__sentry__get_uptime_monitor_details,mcp__sentry__render_issue_chart,mcp__sentry__render_sentry_chart,mcp__sentry__search_agent_conversations,mcp__sentry__search_docs,mcp__sentry__search_errors,mcp__sentry__search_issue_events,mcp__sentry__search_issues,mcp__sentry__search_logs,mcp__sentry__search_metrics,mcp__sentry__search_profiles,mcp__sentry__search_replays,mcp__sentry__search_traces,mcp__sentry__whoami",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-omcabj4b/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "18032741-7da4-408a-a0b4-13c6a9cf9ec4",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-omcabj4b/.claude/projects",
+    "--disallowedTools",
+    "mcp__sentry__onboarding_status_update,mcp__sentry__submit_feedback_to_sentry_team"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01KypVeFMftXSpCPEQUuAtpV",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__sentry__search_traces,mcp__sentry__search_metrics,mcp__sentry__whoami",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_traces"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__search_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__sentry__whoami"
+        }
+      ],
+      "result_size_bytes": 194,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_traces\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__search_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__sentry__whoami\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:14:18.692000Z",
+      "ended_at": "2026-11-25T08:14:18.701000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_018zX7g4XPGF3UY6ijpKoRgE",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "frontend transactions, timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z",
+        "fields": [
+          "count()",
+          "p95(span.duration)"
+        ],
+        "period": "24h"
+      },
+      "raw_result": "{\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:37:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=frontend+transactions%2C+timestamp%3A%3E%3D2026-11-25T04%3A37%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A37%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":0,\"p95(span.duration)\":null},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1160,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:37:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=frontend+transactions%2C+timestamp%3A%3E%3D2026-11-25T04%3A37%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A37%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":0,\"p95(span.duration)\":null},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:14:21.507000Z",
+      "ended_at": "2026-11-25T08:14:44.401000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Apq66DNEkF6Bhc9PTQ8Zzs",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "frontend transactions, timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z",
+        "fields": [
+          "count()",
+          "p95(span.duration)"
+        ],
+        "period": "24h"
+      },
+      "raw_result": "{\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:37:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=frontend+transactions%2C+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A37%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A37%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":0,\"p95(span.duration)\":null},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1160,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"frontend transactions, timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:37:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=frontend+transactions%2C+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A37%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A37%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":0,\"p95(span.duration)\":null},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:14:22.058000Z",
+      "ended_at": "2026-11-25T08:14:46.039000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_013ihm6XCRN4LHdnGdBLPL1b",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z",
+        "fields": [
+          "project",
+          "transaction",
+          "count()",
+          "p95(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 20
+      },
+      "raw_result": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"project\",\"transaction\",\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22project%22%7D&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"order-consumed\",\"count()\":157,\"p95(span.duration)\":60474.523},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_checkout_multi\",\"count()\":81,\"p95(span.duration)\":5087.397},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_checkout_single\",\"count()\":76,\"p95(span.duration)\":5068.2515},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"count()\":157,\"p95(span.duration)\":5043.919},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"POST /ship-order\",\"count()\":157,\"p95(span.duration)\":5003.337},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_index_reload\",\"count()\":99,\"p95(span.duration)\":382.38074},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"orders receive\",\"count()\":157,\"p95(span.duration)\":94.219444},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"POST\",\"count()\":636,\"p95(span.duration)\":60.961006},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_get_recommendations\",\"count()\":204,\"p95(span.duration)\":45.037174},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_get_ads\",\"count()\":227,\"p95(span.duration)\":30.156088},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_add_to_cart\",\"count()\":151,\"p95(span.duration)\":24.14688},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_index\",\"count()\":90,\"p95(span.duration)\":18.730879},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_browse_product\",\"count()\":761,\"p95(span.duration)\":17.161821},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_session_start\",\"count()\":3,\"p95(span.duration)\":16.292095},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_view_cart\",\"count()\":202,\"p95(span.duration)\":13.407993},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"oteldemo.AdService/GetAds\",\"count()\":227,\"p95(span.duration)\":11.20385},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"/oteldemo.RecommendationService/ListRecommendations\",\"count()\":204,\"p95(span.duration)\":10.574532},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"count()\":2668,\"p95(span.duration)\":9.643692},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"GET\",\"count()\":12091,\"p95(span.duration)\":7.4357624},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"grpc.oteldemo.PaymentService/Charge\",\"count()\":157,\"p95(span.duration)\":6.124842},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 4201,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"project\",\"transaction\",\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22project%22%7D&aggregateField=%7B%22groupBy%22%3A%22transaction%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"order-consumed\",\"count()\":157,\"p95(span.duration)\":60474.523},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_checkout_multi\",\"count()\":81,\"p95(span.duration)\":5087.397},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_checkout_single\",\"count()\":76,\"p95(span.duration)\":5068.2515},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"oteldemo.CheckoutService/PlaceOrder\",\"count()\":157,\"p95(span.duration)\":5043.919},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"POST /ship-order\",\"count()\":157,\"p95(span.duration)\":5003.337},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_index_reload\",\"count()\":99,\"p95(span.duration)\":382.38074},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"orders receive\",\"count()\":157,\"p95(span.duration)\":94.219444},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"POST\",\"count()\":636,\"p95(span.duration)\":60.961006},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_get_recommendations\",\"count()\":204,\"p95(span.duration)\":45.037174},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_get_ads\",\"count()\":227,\"p95(span.duration)\":30.156088},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_add_to_cart\",\"count()\":151,\"p95(span.duration)\":24.14688},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_index\",\"count()\":90,\"p95(span.duration)\":18.730879},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_browse_product\",\"count()\":761,\"p95(span.duration)\":17.161821},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_session_start\",\"count()\":3,\"p95(span.duration)\":16.292095},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"user_view_cart\",\"count()\":202,\"p95(span.duration)\":13.407993},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"oteldemo.AdService/GetAds\",\"count()\":227,\"p95(span.duration)\":11.20385},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"/oteldemo.RecommendationService/ListRecommendations\",\"count()\":204,\"p95(span.duration)\":10.574532},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"oteldemo.ProductCatalogService/GetProduct\",\"count()\":2668,\"p95(span.duration)\":9.643692},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"GET\",\"count()\":12091,\"p95(span.duration)\":7.4357624},\"links\":{\"traceUrl\":null}},{\"values\":{\"project\":\"otel-prod-hosted\",\"transaction\":\"grpc.oteldemo.PaymentService/Charge\",\"count()\":157,\"p95(span.duration)\":6.124842},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:14:49.748000Z",
+      "ended_at": "2026-11-25T08:15:05.700000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012t7KMWtgJepbgHRpvmdtMY",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z",
+        "fields": [
+          "service.name",
+          "count()",
+          "p95(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 30
+      },
+      "raw_result": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID service.name — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "result_size_bytes": 279,
+      "classification": "rejected",
+      "raw_result_text": "**Input Error**\n\nIt looks like there was a problem with the input you provided.\n\nSearch validation failed:\nValidation Result: invalid\nValidated Fields:\n- INVALID service.name — Unknown attribute\n\n\nYou may be able to resolve the issue by addressing the concern and trying again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:15:08.410000Z",
+      "ended_at": "2026-11-25T08:15:22.475000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01J1hj1sxFxjJfLVy3M9pBtS",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z",
+        "fields": [
+          "span.name",
+          "span.op",
+          "count()",
+          "p95(span.duration)",
+          "sdk.name",
+          "platform"
+        ],
+        "period": "24h",
+        "limit": 5
+      },
+      "raw_result": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"span.name\",\"span.op\",\"count()\",\"p95(span.duration)\",\"sdk.name\",\"platform\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22span.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22span.op%22%7D&aggregateField=%7B%22groupBy%22%3A%22sdk.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22platform%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"span.name\":\"order-consumed\",\"span.op\":\"default\",\"count()\":157,\"p95(span.duration)\":60474.523,\"sdk.name\":null,\"platform\":\"csharp\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"user_checkout_multi\",\"span.op\":\"default\",\"count()\":81,\"p95(span.duration)\":5087.397,\"sdk.name\":null,\"platform\":\"python\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"user_checkout_single\",\"span.op\":\"default\",\"count()\":76,\"p95(span.duration)\":5068.2515,\"sdk.name\":null,\"platform\":\"python\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"oteldemo.CheckoutService/PlaceOrder\",\"span.op\":\"default\",\"count()\":157,\"p95(span.duration)\":5043.919,\"sdk.name\":null,\"platform\":\"go\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /ship-order\",\"span.op\":\"http.server\",\"count()\":157,\"p95(span.duration)\":5003.337,\"sdk.name\":null,\"platform\":\"rust\"},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 2198,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"span.name\",\"span.op\",\"count()\",\"p95(span.duration)\",\"sdk.name\",\"platform\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22span.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22span.op%22%7D&aggregateField=%7B%22groupBy%22%3A%22sdk.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22platform%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"span.name\":\"order-consumed\",\"span.op\":\"default\",\"count()\":157,\"p95(span.duration)\":60474.523,\"sdk.name\":null,\"platform\":\"csharp\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"user_checkout_multi\",\"span.op\":\"default\",\"count()\":81,\"p95(span.duration)\":5087.397,\"sdk.name\":null,\"platform\":\"python\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"user_checkout_single\",\"span.op\":\"default\",\"count()\":76,\"p95(span.duration)\":5068.2515,\"sdk.name\":null,\"platform\":\"python\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"oteldemo.CheckoutService/PlaceOrder\",\"span.op\":\"default\",\"count()\":157,\"p95(span.duration)\":5043.919,\"sdk.name\":null,\"platform\":\"go\"},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /ship-order\",\"span.op\":\"http.server\",\"count()\":157,\"p95(span.duration)\":5003.337,\"sdk.name\":null,\"platform\":\"rust\"},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:15:25.325000Z",
+      "ended_at": "2026-11-25T08:15:46.073000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019H5bHpecVhPKgkJ3ia6V8A",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z platform:javascript",
+        "fields": [
+          "span.name",
+          "platform",
+          "count()",
+          "p95(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 20
+      },
+      "raw_result": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z platform:javascript\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z platform:javascript\",\"fields\":[\"span.name\",\"platform\",\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z+platform%3Ajavascript&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22span.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22platform%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"If this stays empty after you broaden the query and you expected matching data, report it to the Sentry MCP team with `submit_feedback_to_sentry_team`.\",\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1503,
+      "classification": "accepted empty",
+      "raw_result_text": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z platform:javascript\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z platform:javascript\",\"fields\":[\"span.name\",\"platform\",\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z+platform%3Ajavascript&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22span.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22platform%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[\"If this stays empty after you broaden the query and you expected matching data, report it to the Sentry MCP team with `submit_feedback_to_sentry_team`.\",\"No results found. Try being more specific or using different terms in your search.\"],\"resultType\":\"aggregates\",\"results\":[],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:15:48.954000Z",
+      "ended_at": "2026-11-25T08:16:03.561000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0156HMMktKkThtjNAkyTACRL",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z span.op:http.server",
+        "fields": [
+          "span.name",
+          "platform",
+          "count()",
+          "p95(span.duration)"
+        ],
+        "period": "24h",
+        "limit": 30
+      },
+      "raw_result": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z span.op:http.server\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z span.op:http.server\",\"fields\":[\"span.name\",\"platform\",\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z+span.op%3Ahttp.server&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22span.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22platform%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"span.name\":\"POST /ship-order\",\"platform\":\"rust\",\"count()\":157,\"p95(span.duration)\":5003.337},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST\",\"platform\":\"node\",\"count()\":636,\"p95(span.duration)\":60.961006},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"GET\",\"platform\":\"node\",\"count()\":12091,\"p95(span.duration)\":7.433958},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /oteldemo.CartService/EmptyCart\",\"platform\":\"csharp\",\"count()\":157,\"p95(span.duration)\":4.9484015},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /get-quote\",\"platform\":\"rust\",\"count()\":157,\"p95(span.duration)\":4.8846245},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /oteldemo.CartService/AddItem\",\"platform\":\"csharp\",\"count()\":479,\"p95(span.duration)\":2.012515},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /oteldemo.CartService/GetCart\",\"platform\":\"csharp\",\"count()\":838,\"p95(span.duration)\":1.2981414},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /getquote\",\"platform\":\"php\",\"count()\":157,\"p95(span.duration)\":1.1713982},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 2360,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z span.op:http.server\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:47:12Z span.op:http.server\",\"fields\":[\"span.name\",\"platform\",\"count()\",\"p95(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z+span.op%3Ahttp.server&project=0000000000000000&aggregateField=%7B%22groupBy%22%3A%22span.name%22%7D&aggregateField=%7B%22groupBy%22%3A%22platform%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"span.name\":\"POST /ship-order\",\"platform\":\"rust\",\"count()\":157,\"p95(span.duration)\":5003.337},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST\",\"platform\":\"node\",\"count()\":636,\"p95(span.duration)\":60.961006},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"GET\",\"platform\":\"node\",\"count()\":12091,\"p95(span.duration)\":7.433958},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /oteldemo.CartService/EmptyCart\",\"platform\":\"csharp\",\"count()\":157,\"p95(span.duration)\":4.9484015},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /get-quote\",\"platform\":\"rust\",\"count()\":157,\"p95(span.duration)\":4.8846245},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /oteldemo.CartService/AddItem\",\"platform\":\"csharp\",\"count()\":479,\"p95(span.duration)\":2.012515},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /oteldemo.CartService/GetCart\",\"platform\":\"csharp\",\"count()\":838,\"p95(span.duration)\":1.2981414},\"links\":{\"traceUrl\":null}},{\"values\":{\"span.name\":\"POST /getquote\",\"platform\":\"php\",\"count()\":157,\"p95(span.duration)\":1.1713982},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:16:05.665000Z",
+      "ended_at": "2026-11-25T08:16:23.446000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01TZoMYMoNU5RBWxqXwwtBgi",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z",
+        "fields": [
+          "count()",
+          "p95(span.duration)",
+          "p50(span.duration)"
+        ],
+        "period": "24h"
+      },
+      "raw_result": "{\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\",\"p50(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:37:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+platform%3Anode+span.op%3Ahttp.server+timestamp%3A%3E%3D2026-11-25T04%3A37%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%2C%22p50%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A37%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":10576,\"p95(span.duration)\":4.5670614,\"p50(span.duration)\":1.351504},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1348,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:37:12Z timestamp:<2026-11-25T04:47:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\",\"p50(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:37:12Z\",\"end\":\"2026-11-25T04:47:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+platform%3Anode+span.op%3Ahttp.server+timestamp%3A%3E%3D2026-11-25T04%3A37%3A12Z+timestamp%3A%3C2026-11-25T04%3A47%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%2C%22p50%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A37%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":10576,\"p95(span.duration)\":4.5670614,\"p50(span.duration)\":1.351504},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:16:26.018000Z",
+      "ended_at": "2026-11-25T08:16:41.427000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011szG4baUXFyGgivgBT6cik",
+      "name": "mcp__sentry__search_traces",
+      "arguments": {
+        "query": "is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z",
+        "fields": [
+          "count()",
+          "p95(span.duration)",
+          "p50(span.duration)"
+        ],
+        "period": "24h"
+      },
+      "raw_result": "{\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\",\"p50(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:37:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+platform%3Anode+span.op%3Ahttp.server+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A37%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%2C%22p50%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A37%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":2151,\"p95(span.duration)\":32.563282,\"p50(span.duration)\":4.380669},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "result_size_bytes": 1347,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"explanation\":null,\"executedSearch\":{\"dataset\":\"spans\",\"query\":\"is_transaction:true platform:node span.op:http.server timestamp:>=2026-11-25T04:07:12Z timestamp:<2026-11-25T04:37:12Z\",\"fields\":[\"count()\",\"p95(span.duration)\",\"p50(span.duration)\"],\"sort\":\"-p95(span.duration)\",\"timeRange\":{\"statsPeriod\":null,\"start\":\"2026-11-25T04:07:12Z\",\"end\":\"2026-11-25T04:37:12Z\"}},\"url\":\"https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+platform%3Anode+span.op%3Ahttp.server+timestamp%3A%3E%3D2026-11-25T04%3A07%3A12Z+timestamp%3A%3C2026-11-25T04%3A37%3A12Z&project=0000000000000000&aggregateField=%7B%22yAxes%22%3A%5B%22count%28%29%22%2C%22p95%28span.duration%29%22%2C%22p50%28span.duration%29%22%5D%7D&mode=aggregate&aggregateSort=-p95%28span.duration%29&start=2026-11-25T04%3A07%3A12Z&end=2026-11-25T04%3A37%3A12Z&table=span\",\"presentationHint\":\"A compact table works well for these aggregate results. Please tell the user this dashboard link is available if they want to open the results in Sentry.\",\"notes\":[],\"resultType\":\"aggregates\",\"results\":[{\"values\":{\"count()\":2151,\"p95(span.duration)\":32.563282,\"p50(span.duration)\":4.380669},\"links\":{\"traceUrl\":null}}],\"timeSeries\":null,\"suggestedActions\":[]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-25T08:16:26.691000Z",
+      "ended_at": "2026-11-25T08:16:41.174000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 9,
+  "final_answer": "Request rate rose about 14.7x in the later window, and p95 latency fell by about 86%. The service identification and the size of the rate jump are both uncertain, as explained below.\n\n| Window | Requests | Rate | p95 latency | p50 latency |\n|---|---|---|---|---|\n| Before: 04:07:12–04:37:12 (30 min) | 2,151 | ~72/min (~1.2/s) | 32.6 ms | 4.38 ms |\n| Target: 04:37:12–04:47:12 (10 min) | 10,576 | ~1,058/min (~17.6/s) | 4.57 ms | 1.35 ms |\n\n- **Request rate:** about 14.7x higher in the 10-minute window than in the prior half hour.\n- **p95 latency:** down from 32.6 ms to 4.57 ms.\n- **p50 latency:** also down, from 4.38 ms to 1.35 ms, so the whole distribution moved, not just the tail.\n\n**How I got these numbers:** I queried Sentry span data for server-side transactions (`is_transaction:true span.op:http.server`) from `platform:node`, in the single project `otel-prod-hosted`. Duration is in milliseconds.\n\n**Uncertainties:**\n- **Frontend identification:** the Sentry MCP exposes no service-name attribute. I assumed the frontend is the Node HTTP server transactions (`GET` and `POST`), which fits the OpenTelemetry demo app's Next.js frontend. Any other Node HTTP service in the project would be included in these numbers.\n- **Failed first attempt:** my first filter, free text \"frontend\", matched nothing and returned 0 for both windows. The numbers above come from the platform-based filter instead.\n- **Cause of the jump:** a ~15x rate jump with a lower p95 looks more like a change in load or in the mix of requests than a real speedup. I didn't check for a load-generator start, a deploy, or a change in sampling or ingestion. The small first-window count (2,151) could also reflect sampling or a partial ingestion gap.\n- **Request mix:** I didn't break the numbers down by endpoint. A shift toward fast `GET` requests would also lower p95.\n- **Percentile precision:** p95 here is computed over sampled span data, so it is approximate.\n\nExplore link for the target window: https://example-org.sentry.io/explore/traces/?query=is_transaction%3Atrue+platform%3Anode+span.op%3Ahttp.server&project=0000000000000000&start=2026-11-25T04%3A37%3A12Z&end=2026-11-25T04%3A47%3A12Z&table=span",
+  "tokens": {
+    "input": 20,
+    "output": 3227,
+    "cache_read": 82009,
+    "cache_write": 13124,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.0930069,
+  "model_time_seconds": null,
+  "tool_time_seconds": 123.103,
+  "started_at": "2026-11-25T08:14:15.183738Z",
+  "ended_at": "2026-11-25T08:16:50.644767Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

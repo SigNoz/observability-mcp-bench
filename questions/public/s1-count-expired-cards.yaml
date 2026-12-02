@@ -1,0 +1,77 @@
+id: s1-count-expired-cards
+text: How many checkouts were rejected for expired cards between {window.start} and {window.end}, and
+  with which card endings?
+windows:
+  window:
+    anchor: S1.start
+    start_offset_seconds: 0
+    end_anchor: S1.end
+    end_offset_seconds: 120
+reference_queries:
+- id: placeorder-spans
+  sql: |
+    SELECT count() AS rejections,
+           arrayStringConcat(arraySort(groupUniqArray(extract(StatusMessage, 'ending (\\d{{4}})'))), ', ') AS endings
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode = 'Error' AND StatusMessage LIKE '%expired on%'
+      AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+  answer_keys:
+    count:
+      column: rejections
+      computation: Failed PlaceOrder spans whose message says the card expired.
+      tolerance:
+        absolute: 0
+  facts:
+    endings:
+      column: endings
+      computation: Distinct card endings in those messages.
+- id: payment-charge-spans
+  sql: |
+    SELECT count() AS rejections,
+           arrayStringConcat(arraySort(groupUniqArray(extract(StatusMessage, 'ending (\\d{{4}})'))), ', ') AS endings
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'payment' AND SpanName = 'charge' AND StatusCode = 'Error'
+      AND StatusMessage LIKE '%expired on%' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+  answer_keys:
+    count:
+      column: rejections
+      computation: Failed payment charge spans whose message says the card expired.
+      tolerance:
+        absolute: 0
+  facts:
+    endings:
+      column: endings
+      computation: Distinct card endings in those messages.
+checks:
+- id: count
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many checkouts were rejected for expired cards in the window, each rejection counted
+    once; it matches a valid answer key within tolerance.
+  numeric: true
+- id: endings
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the card endings {endings}, all of them and no others; any order, leading zeros kept.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - content-search
+  - counting
+  - deduplication
+  incident: S1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

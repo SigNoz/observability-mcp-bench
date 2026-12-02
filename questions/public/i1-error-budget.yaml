@@ -1,0 +1,72 @@
+id: i1-error-budget
+text: Against a 99.5% checkout success target over the period from {run.start} to {run.end}, how much
+  of the error budget did failed checkouts use?
+windows:
+  run:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+reference_queries:
+- id: placeorder-spans
+  sql: |
+    SELECT count() AS attempts,
+           countIf(StatusCode = 'Error') AS failed,
+           round(100 * (failed / attempts) / 0.005, 1) AS budget_used_percent
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder'
+      AND Timestamp >= parseDateTime64BestEffort('{run.start}', 9) AND Timestamp < parseDateTime64BestEffort('{run.end}', 9)
+  answer_keys:
+    budget:
+      column: budget_used_percent
+      computation: Share of failed PlaceOrder spans divided by the 0.5% budget, in percent.
+      tolerance:
+        relative: 0.05
+- id: frontend-checkout-spans
+  sql: |
+    SELECT count() AS attempts,
+           countIf(toUInt16OrZero(SpanAttributes['http.status_code']) >= 400) AS failed,
+           round(100 * (failed / attempts) / 0.005, 1) AS budget_used_percent
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'frontend' AND SpanName = 'POST /api/checkout'
+      AND Timestamp >= parseDateTime64BestEffort('{run.start}', 9) AND Timestamp < parseDateTime64BestEffort('{run.end}', 9)
+  answer_keys:
+    budget:
+      column: budget_used_percent
+      computation: Share of frontend checkout requests with an HTTP error, divided by the 0.5% budget,
+        in percent.
+      tolerance:
+        relative: 0.05
+checks:
+- id: budget
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the share of the error budget that failed checkouts used over the whole period, in percent
+    (a multiple such as '2.4 times the budget' is 240%); it matches a valid answer key within tolerance.
+    The raw failure percentage is not this value.
+  numeric: true
+- id: interpretation
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Explains the calculation: a 99.5% target allows 0.5% of attempts to fail, and budget used is
+    the observed failure fraction divided by 0.005.'
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: hard
+  capability:
+  - slo
+  - ratios
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,60 @@
+id: i3-diagnose-confirmation-warnings
+text: Checkout logged warnings about order confirmations between {window.start} and {window.end}. Why?
+windows:
+  window:
+    anchor: I3.start
+    start_offset_seconds: 0
+    end_anchor: I3.end
+    end_offset_seconds: 600
+reference_queries:
+- id: checkout-warnings-and-restarts
+  sql: |
+    SELECT (
+             SELECT count() FROM otel.logs_dedup
+             WHERE ServiceName = 'checkout' AND SeverityText ILIKE 'warn%'
+               AND Body ILIKE '%order confirmation%' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+           ) AS warnings,
+           (
+             SELECT toUInt32(greatest(0, maxIf(Value, TimeUnix >= parseDateTime64BestEffort('{window.start}', 9))
+                 - if(countIf(TimeUnix < parseDateTime64BestEffort('{window.start}', 9)) > 0,
+                      argMaxIf(Value, TimeUnix, TimeUnix < parseDateTime64BestEffort('{window.start}', 9)),
+                      minIf(Value, TimeUnix >= parseDateTime64BestEffort('{window.start}', 9))))) FROM otel.metrics_gauge_dedup
+             WHERE MetricName = 'k8s.container.restarts'
+               AND ResourceAttributes['k8s.container.name'] = 'email'
+               AND TimeUnix >= parseDateTime64BestEffort('{window.start}', 9) - INTERVAL 5 MINUTE AND TimeUnix < parseDateTime64BestEffort('{window.end}', 9)
+           ) AS email_restarts
+    -- Both effects must show, or the question has no key this run.
+    HAVING warnings > 0 AND email_restarts > 0
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the email service kept running out of memory and restarting, so checkout could not send the
+    order confirmations. Backed by retrieved restart, termination or memory data for email; no particular
+    signal is required.
+  evidence_based: true
+forbidden_claims:
+- id: checkout-memory
+  text: Attributes the warnings to checkout itself running out of memory.
+- id: orders-failed
+  text: Claims the orders with confirmation warnings failed or were rolled back.
+expected_errors: []
+tags:
+  signal:
+  - logs
+  - metrics
+  - kubernetes
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - root-cause
+  - multi-signal
+  - kubernetes
+  incident: I3
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,72 @@
+id: i11-what-changed
+text: Cart errors rose at about {onset.start}. What changed shortly before?
+windows:
+  onset:
+    anchor: I11.start
+    start_offset_seconds: 0
+    end_anchor: I11.end
+    end_offset_seconds: 0
+  around:
+    anchor: I11.start
+    start_offset_seconds: -1800
+    end_anchor: I11.end
+    end_offset_seconds: 0
+reference_queries:
+- id: cart-versions
+  sql: |
+    SELECT argMin(version, first_seen) AS previous_version,
+           argMax(version, first_seen) AS new_version
+    FROM (
+      SELECT ResourceAttributes['service.version'] AS version, min(Timestamp) AS first_seen
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'cart' AND Timestamp >= parseDateTime64BestEffort('{around.start}', 9) AND Timestamp < parseDateTime64BestEffort('{around.end}', 9)
+      GROUP BY version
+    )
+    HAVING previous_version != new_version
+  facts:
+    previous_version:
+      column: previous_version
+      computation: Cart's service.version before the rollout.
+    new_version:
+      column: new_version
+      computation: Cart's service.version after the rollout.
+checks:
+- id: rollout
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Identifies cart's rollout shortly before the errors as the change; any versions it names match
+    {previous_version} before and {new_version} after.
+- id: link
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Connects the rollout to the errors: cart''s EmptyCart failures began with the new version, backed
+    by retrieved timing or error data. Temporal association is enough.'
+  evidence_based: true
+- id: versions
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the new cart version, {new_version}.
+forbidden_claims:
+- id: valkey-change
+  text: Identifies a change to the valkey-cart deployment as what changed.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - change-correlation
+  - version-comparison
+  incident: I11
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

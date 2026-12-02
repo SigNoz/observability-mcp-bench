@@ -1,0 +1,87 @@
+id: i3-memory-growth
+text: Is any container leaking memory between {window.start} and {window.end}? If so, which one, and
+  how much did its working-set memory climb?
+windows:
+  window:
+    anchor: I3.start
+    start_offset_seconds: 0
+    end_anchor: I3.end
+    end_offset_seconds: 600
+reference_queries:
+- id: working-set
+  sql: |
+    -- Growth per pod: its peak in the window minus its last sample before it. A pod with no sample
+    -- in the 5 minutes before started in the window (a release or a restart elsewhere), so its
+    -- warm-up can't pass for a leak; a container grows by its pods' most.
+    SELECT ranked[1].1 AS container, round(ranked[1].2 / 1048576, 1) AS growth_mib
+    FROM (
+      SELECT arrayReverseSort(x -> x.2, groupArray((container, growth))) AS ranked
+      FROM (
+        SELECT container, max(growth) AS growth
+        FROM (
+          SELECT ResourceAttributes['k8s.container.name'] AS container,
+                 maxIf(Value, TimeUnix >= parseDateTime64BestEffort('{window.start}', 9))
+                   - argMaxIf(Value, TimeUnix, TimeUnix < parseDateTime64BestEffort('{window.start}', 9)) AS growth
+          FROM otel.metrics_gauge_dedup
+          WHERE MetricName = 'container.memory.working_set'
+            AND TimeUnix >= parseDateTime64BestEffort('{window.start}', 9) - INTERVAL 5 MINUTE
+            AND TimeUnix < parseDateTime64BestEffort('{window.end}', 9)
+          GROUP BY ResourceAttributes['k8s.pod.name'], container
+          HAVING countIf(TimeUnix < parseDateTime64BestEffort('{window.start}', 9)) > 0
+             AND countIf(TimeUnix >= parseDateTime64BestEffort('{window.start}', 9)) > 0
+        )
+        GROUP BY container
+      )
+    )
+    -- Keyed only when one container clearly grew the most: a new pod's warm-up can rival a leak.
+    WHERE length(ranked) >= 1 AND ranked[1].2 > 0 AND (length(ranked) = 1 OR ranked[1].2 >= 1.5 * ranked[2].2)
+  answer_keys:
+    growth:
+      column: growth_mib
+      computation: Largest working-set peak in the window minus that container's level at the window's
+        start, in MiB.
+      tolerance:
+        relative: 0.2
+  facts:
+    container:
+      column: container
+      computation: The container with that largest growth, at least 1.5 times any other's.
+checks:
+- id: container
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says {container} is leaking memory, or is the likeliest leak; a pod-qualified name that identifies
+    it is fine. Listing it among containers whose memory rose while concluding that nothing is leaking,
+    or that another container is the leak, does not meet this.
+- id: growth
+  tier: major
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States that container's growth from its level at the window's start to its peak, in MiB (convert
+    bytes or MB); it matches a valid answer key within tolerance. The peak itself or the memory limit
+    is not this value.
+  numeric: true
+forbidden_claims:
+- id: restart-hides-growth
+  text: Concludes memory did not grow, or picks another container, because a restart lowered the final
+    reading after an earlier rise.
+expected_errors: []
+tags:
+  signal:
+  - metrics
+  - kubernetes
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - kubernetes
+  - memory
+  - ranking
+  incident: I3
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

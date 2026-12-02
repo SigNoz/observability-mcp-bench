@@ -1,0 +1,63 @@
+# Loki 3.7.10, monolithic (-target=all), filesystem storage. Based on the image's
+# /etc/loki/local-config.yaml.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+  grpc_server_max_recv_msg_size: 104857600
+  grpc_server_max_send_msg_size: 104857600
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+# Retention needs the compactor; without it Loki keeps everything.
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+# Native OTLP ingestion at /otlp keeps distributor.otlp_config's default resource attributes
+# as index labels (service.name becomes service_name); everything else is structured metadata.
+limits_config:
+  allow_structured_metadata: true
+  retention_period: 336h
+  # The defaults are 4 MB/s per tenant, 3 MB/s per stream and 5,000 streams; raised so nothing
+  # from the demo is refused.
+  ingestion_rate_mb: 64
+  ingestion_burst_size_mb: 128
+  per_stream_rate_limit: 32MB
+  per_stream_rate_limit_burst: 64MB
+  max_global_streams_per_user: 0
+  max_line_size: 0
+  max_label_names_per_series: 30
+  max_structured_metadata_size: 1MB
+  max_structured_metadata_entries_count: 512
+
+# Patterns for query_loki_patterns, as in Loki's own local example; no metric aggregation,
+# which would write extra streams.
+pattern_ingester:
+  enabled: true
+
+analytics:
+  reporting_enabled: false

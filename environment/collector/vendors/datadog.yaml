@@ -1,0 +1,66 @@
+# Disabled until explicitly added with --config. Datadog's OTLP/HTTP intake, one exporter per
+# signal so each sends only its own headers: `https://otlp.<site>/v1/{traces,logs,metrics}`.
+# Traces: `compute_stats` makes Datadog compute trace metrics (requests, errors, latency per
+# service), which the intake skips by default and the Agent always computes.
+# Metrics: the intake takes only delta temporality, and `resource_attributes_as_tags` keeps every
+# resource attribute (pod, deployment, container, service) as a tag, as the other vendors do.
+# The intake refuses a request over its size limit with 413 and keeps none of it (traces 15 MiB
+# and logs 5.1 MiB uncompressed, metrics 512 KiB compressed), so batches are capped well under
+# each: the default 8,192 logs at about 1.3 KB each would be twice the log limit.
+processors:
+  cumulativetodelta/datadog:
+    initial_value: auto
+exporters:
+  otlp_http/datadog_traces:
+    traces_endpoint: ${env:DATADOG_TRACES_ENDPOINT}
+    headers:
+      dd-api-key: ${env:DATADOG_API_KEY}
+      compute_stats: "true"
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch:
+        min_size: 1000
+        max_size: 2000
+  otlp_http/datadog_logs:
+    logs_endpoint: ${env:DATADOG_LOGS_ENDPOINT}
+    headers:
+      dd-api-key: ${env:DATADOG_API_KEY}
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch:
+        min_size: 500
+        max_size: 1000
+  otlp_http/datadog_metrics:
+    metrics_endpoint: ${env:DATADOG_METRICS_ENDPOINT}
+    headers:
+      dd-api-key: ${env:DATADOG_API_KEY}
+      dd-otel-metric-config: '{"resource_attributes_as_tags": true}'
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch:
+        min_size: 500
+        max_size: 1000
+service:
+  pipelines:
+    traces/datadog:
+      receivers: [forward/traces]
+      exporters: [otlp_http/datadog_traces]
+    logs/datadog:
+      receivers: [forward/logs]
+      exporters: [otlp_http/datadog_logs]
+    metrics/datadog:
+      receivers: [forward/metrics]
+      processors: [cumulativetodelta/datadog]
+      exporters: [otlp_http/datadog_metrics]

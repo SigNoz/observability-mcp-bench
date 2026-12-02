@@ -1,0 +1,71 @@
+id: i2-getproduct-p95
+text: What was the p95 latency of product catalog's GetProduct between {incident.start} and {incident.end},
+  and in the hour before?
+windows:
+  incident:
+    anchor: I2.start
+    start_offset_seconds: 0
+    end_anchor: I2.end
+    end_offset_seconds: 0
+  before:
+    anchor: I2.start
+    start_offset_seconds: -3600
+    end_offset_seconds: 0
+reference_queries:
+- id: getproduct-spans
+  sql: |
+    SELECT round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{incident.start}', 9)) / 1e6, 1) AS p95_incident_ms,
+           round(quantileExactIf(0.95)(Duration, Timestamp < parseDateTime64BestEffort('{before.end}', 9)) / 1e6, 1) AS p95_before_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9)
+      AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    -- An empty window's quantile is 0, so both windows need spans.
+    HAVING countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9)) > 0
+       AND countIf(Timestamp < parseDateTime64BestEffort('{before.end}', 9)) > 0
+  answer_keys:
+    during:
+      column: p95_incident_ms
+      computation: Exact p95 of GetProduct server span durations in the incident window, in ms.
+      tolerance:
+        relative: 0.1
+    before:
+      column: p95_before_ms
+      computation: Exact p95 of GetProduct server span durations in the hour before, in ms.
+      tolerance:
+        absolute: 2
+        relative: 0.2
+checks:
+- id: during
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States GetProduct's p95 latency for the incident window, in milliseconds (convert seconds); it
+    matches a valid answer key within tolerance.
+  numeric: true
+- id: before
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States GetProduct's p95 latency for the hour before the incident, in milliseconds (convert seconds);
+    it matches a valid answer key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - percentiles
+  - before-after
+  - database
+  incident: I2
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

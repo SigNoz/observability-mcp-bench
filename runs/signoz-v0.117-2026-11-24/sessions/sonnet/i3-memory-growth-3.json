@@ -1,0 +1,336 @@
+{
+  "id": "e8d87d80-8f91-4a10-91ff-2959c4e03fc5",
+  "run_id": "signoz-v0.117-2026-11-24-sonnet",
+  "question_id": "i3-memory-growth",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "i3-memory-growth",
+    "text": "Is any container leaking memory between 2026-11-24T14:55:25Z and 2026-11-24T15:35:25Z? If so, which one, and how much did its working-set memory climb?",
+    "windows": {
+      "window": {
+        "start": "2026-11-24T14:55:25Z",
+        "end": "2026-11-24T15:35:25Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "working-set": "-- Growth per pod: its peak in the window minus its last sample before it. A pod with no sample\n-- in the 5 minutes before started in the window (a release or a restart elsewhere), so its\n-- warm-up can't pass for a leak; a container grows by its pods' most.\nSELECT ranked[1].1 AS container, round(ranked[1].2 / 1048576, 1) AS growth_mib\nFROM (\n  SELECT arrayReverseSort(x -> x.2, groupArray((container, growth))) AS ranked\n  FROM (\n    SELECT container, max(growth) AS growth\n    FROM (\n      SELECT ResourceAttributes['k8s.container.name'] AS container,\n             maxIf(Value, TimeUnix >= parseDateTime64BestEffort('2026-11-24T14:55:25Z', 9))\n               - argMaxIf(Value, TimeUnix, TimeUnix < parseDateTime64BestEffort('2026-11-24T14:55:25Z', 9)) AS growth\n      FROM otel.metrics_gauge_dedup\n      WHERE MetricName = 'container.memory.working_set'\n        AND TimeUnix >= parseDateTime64BestEffort('2026-11-24T14:55:25Z', 9) - INTERVAL 5 MINUTE\n        AND TimeUnix < parseDateTime64BestEffort('2026-11-24T15:35:25Z', 9)\n      GROUP BY ResourceAttributes['k8s.pod.name'], container\n      HAVING countIf(TimeUnix < parseDateTime64BestEffort('2026-11-24T14:55:25Z', 9)) > 0\n         AND countIf(TimeUnix >= parseDateTime64BestEffort('2026-11-24T14:55:25Z', 9)) > 0\n    )\n    GROUP BY container\n  )\n)\n-- Keyed only when one container clearly grew the most: a new pod's warm-up can rival a leak.\nWHERE length(ranked) >= 1 AND ranked[1].2 > 0 AND (length(ranked) = 1 OR ranked[1].2 >= 1.5 * ranked[2].2)"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "fb7a6985df7a1a81067566ef3b9b1ebc666750e14d5ec99a23a2156396381115",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__signoz__signoz_aggregate_logs",
+    "mcp__signoz__signoz_aggregate_traces",
+    "mcp__signoz__signoz_execute_builder_query",
+    "mcp__signoz__signoz_get_alert",
+    "mcp__signoz__signoz_get_alert_history",
+    "mcp__signoz__signoz_get_dashboard",
+    "mcp__signoz__signoz_get_field_keys",
+    "mcp__signoz__signoz_get_field_values",
+    "mcp__signoz__signoz_get_log_view",
+    "mcp__signoz__signoz_get_service_top_operations",
+    "mcp__signoz__signoz_get_trace_details",
+    "mcp__signoz__signoz_list_alerts",
+    "mcp__signoz__signoz_list_dashboards",
+    "mcp__signoz__signoz_list_log_views",
+    "mcp__signoz__signoz_list_metrics",
+    "mcp__signoz__signoz_list_services",
+    "mcp__signoz__signoz_query_metrics",
+    "mcp__signoz__signoz_search_logs",
+    "mcp__signoz__signoz_search_traces"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/workspace",
+    "session_id": "e8d87d80-8f91-4a10-91ff-2959c4e03fc5",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__signoz__signoz_aggregate_logs",
+      "mcp__signoz__signoz_aggregate_traces",
+      "mcp__signoz__signoz_execute_builder_query",
+      "mcp__signoz__signoz_get_alert",
+      "mcp__signoz__signoz_get_alert_history",
+      "mcp__signoz__signoz_get_dashboard",
+      "mcp__signoz__signoz_get_field_keys",
+      "mcp__signoz__signoz_get_field_values",
+      "mcp__signoz__signoz_get_log_view",
+      "mcp__signoz__signoz_get_service_top_operations",
+      "mcp__signoz__signoz_get_trace_details",
+      "mcp__signoz__signoz_list_alerts",
+      "mcp__signoz__signoz_list_dashboards",
+      "mcp__signoz__signoz_list_log_views",
+      "mcp__signoz__signoz_list_metrics",
+      "mcp__signoz__signoz_list_services",
+      "mcp__signoz__signoz_query_metrics",
+      "mcp__signoz__signoz_search_logs",
+      "mcp__signoz__signoz_search_traces"
+    ],
+    "mcp_servers": [
+      {
+        "name": "signoz",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [
+      "mcp__signoz__compare_metrics",
+      "mcp__signoz__debug_service_errors",
+      "mcp__signoz__incident_triage",
+      "mcp__signoz__latency_analysis"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "0cf5f1d3-2326-4bfa-b65a-7ea7d2c7c08e",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/27348.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__signoz__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "e8d87d80-8f91-4a10-91ff-2959c4e03fc5",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/.claude/projects",
+    "--disallowedTools",
+    "mcp__signoz__signoz_create_dashboard,mcp__signoz__signoz_update_dashboard"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01BrFpgUAeKm5ZnetbhjCohE",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__signoz__signoz_query_metrics,mcp__signoz__signoz_list_metrics,mcp__signoz__signoz_get_field_keys",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_query_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_list_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_get_field_keys"
+        }
+      ],
+      "result_size_bytes": 221,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_query_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_list_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_get_field_keys\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:51:32.449000Z",
+      "ended_at": "2026-11-24T16:51:32.455000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01TyYKn8pB82N3m7cDG2CFt9",
+      "name": "mcp__signoz__signoz_list_metrics",
+      "arguments": {
+        "searchText": "working_set"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"metrics\":[{\"metricName\":\"container.memory.working_set\",\"description\":\"Container memory working_set\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":false},{\"metricName\":\"dotnet.process.memory.working_set\",\"description\":\"The number of bytes of physical memory mapped to the process context.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"k8s.node.memory.working_set\",\"description\":\"Node memory working_set\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":false},{\"metricName\":\"k8s.pod.memory.working_set\",\"description\":\"Pod memory working_set\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":false}]}}"
+        }
+      ],
+      "result_size_bytes": 734,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"metrics\":[{\"metricName\":\"container.memory.working_set\",\"description\":\"Container memory working_set\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":false},{\"metricName\":\"dotnet.process.memory.working_set\",\"description\":\"The number of bytes of physical memory mapped to the process context.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"k8s.node.memory.working_set\",\"description\":\"Node memory working_set\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":false},{\"metricName\":\"k8s.pod.memory.working_set\",\"description\":\"Pod memory working_set\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":false}]}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:51:34.792000Z",
+      "ended_at": "2026-11-24T16:51:34.810000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_017jbER6xn184GtL1YSQRL7N",
+      "name": "Read",
+      "arguments": {
+        "file_path": "/dev/null"
+      },
+      "raw_result": "/dev/null is outside /private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/workspace, /private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/.claude/projects; the permissions.blockReadsOutsideWorkingDirectories setting blocks reads outside the working directories. Ask the user to add the directory with /add-dir, or to remove that setting.",
+      "result_size_bytes": 379,
+      "classification": "protective rejection",
+      "raw_result_text": "/dev/null is outside /private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/workspace, /private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-zndkym1v/.claude/projects; the permissions.blockReadsOutsideWorkingDirectories setting blocks reads outside the working directories. Ask the user to add the directory with /add-dir, or to remove that setting.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "permission or safety refusal",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:51:36.806000Z",
+      "ended_at": "2026-11-24T16:51:36.817000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_015pT1ZWk661tremQydqHenR",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "container.memory.working_set",
+        "start": "1795532125000",
+        "end": "1795534525000",
+        "groupBy": "k8s.pod.name,container.name",
+        "stepInterval": "300"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[Decisions applied]\n  metricName: container.memory.working_set\n  metricType: gauge (auto-fetched via signoz_list_metrics)\n  temporality: unspecified (auto-fetched)\n  isMonotonic: false (auto-fetched)\n  stepInterval: 300s (caller-provided)\n  timeAggregation: avg (default for gauge — averages samples within each time bucket)\n  spaceAggregation: sum (default for gauge — sums across series/dimensions)\n  requestType: time_series\n  groupBy: k8s.pod.name [resource], container.name [resource]\n---\n{\"status\":\"success\",\"data\":{\"type\":\"time_series\",\"meta\":{\"rowsScanned\":79166,\"bytesScanned\":7130985,\"durationMs\":33,\"stepIntervals\":{\"A\":300}},\"data\":{\"results\":[{\"queryName\":\"A\",\"aggregations\":[{\"index\":0,\"alias\":\"__result_0\",\"meta\":{},\"series\":[{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kafka-5ccf4bcc7f-cjs4x\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":661182873.6},{\"timestamp\":1795532400000,\"value\":661264247.467},{\"timestamp\":1795532700000,\"value\":661278720},{\"timestamp\":1795533000000,\"value\":661240490.667},{\"timestamp\":1795533300000,\"value\":662745907.2},{\"timestamp\":1795533600000,\"value\":667344622.933},{\"timestamp\":1795533900000,\"value\":667453030.4},{\"timestamp\":1795534200000,\"value\":667626427.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-apiserver-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":345766024.533},{\"timestamp\":1795532400000,\"value\":341387127.467},{\"timestamp\":1795532700000,\"value\":339577514.667},{\"timestamp\":1795533000000,\"value\":343307332.267},{\"timestamp\":1795533300000,\"value\":344224836.267},{\"timestamp\":1795533600000,\"value\":346100531.2},{\"timestamp\":1795533900000,\"value\":347499451.733},{\"timestamp\":1795534200000,\"value\":347160849.067}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"fraud-detection-6b9fdc9cd9-6dzt8\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":249469883.733},{\"timestamp\":1795532400000,\"value\":249480806.4},{\"timestamp\":1795532700000,\"value\":249571464.533},{\"timestamp\":1795533000000,\"value\":249595221.333},{\"timestamp\":1795533300000,\"value\":249861461.333},{\"timestamp\":1795533600000,\"value\":250109678.933},{\"timestamp\":1795533900000,\"value\":247338052.267},{\"timestamp\":1795534200000,\"value\":245442969.6}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"ad-84778b69f-62g5j\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":243112345.6},{\"timestamp\":1795532400000,\"value\":244283801.6},{\"timestamp\":1795532700000,\"value\":244959641.6},{\"timestamp\":1795533000000,\"value\":245864311.467},{\"timestamp\":1795533300000,\"value\":246545885.867},{\"timestamp\":1795533600000,\"value\":230787208.533},{\"timestamp\":1795533900000,\"value\":225465412.267},{\"timestamp\":1795534200000,\"value\":225921433.6}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"accounting-578946f79d-x4zwl\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":151718024.533},{\"timestamp\":1795532400000,\"value\":151690990.933},{\"timestamp\":1795532700000,\"value\":151696725.333},{\"timestamp\":1795533000000,\"value\":151750519.467},{\"timestamp\":1795533300000,\"value\":151841996.8},{\"timestamp\":1795533600000,\"value\":151717478.4},{\"timestamp\":1795533900000,\"value\":151716386.133},{\"timestamp\":1795534200000,\"value\":151718570.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"otel-collector-agent-747dw\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":137224465.067},{\"timestamp\":1795532400000,\"value\":136552174.933},{\"timestamp\":1795532700000,\"value\":138657518.933},{\"timestamp\":1795533000000,\"value\":139220855.467},{\"timestamp\":1795533300000,\"value\":140915234.133},{\"timestamp\":1795533600000,\"value\":142073582.933},{\"timestamp\":1795533900000,\"value\":144705399.467},{\"timestamp\":1795534200000,\"value\":143535854.933}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"frontend-7b55c7487b-xxgtj\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":112210466.133},{\"timestamp\":1795532400000,\"value\":112312046.933},{\"timestamp\":1795532700000,\"value\":112458956.8},{\"timestamp\":1795533000000,\"value\":112425642.667},{\"timestamp\":1795533300000,\"value\":112438203.733},{\"timestamp\":1795533600000,\"value\":112505924.267},{\"timestamp\":1795533900000,\"value\":112634811.733},{\"timestamp\":1795534200000,\"value\":112708266.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"cluster-telemetry-58d8c8dcd7-28l5g\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":94496085.333},{\"timestamp\":1795532400000,\"value\":93079142.4},{\"timestamp\":1795532700000,\"value\":92997222.4},{\"timestamp\":1795533000000,\"value\":91898948.267},{\"timestamp\":1795533300000,\"value\":96189644.8},{\"timestamp\":1795533600000,\"value\":107754837.333},{\"timestamp\":1795533900000,\"value\":106347178.667},{\"timestamp\":1795534200000,\"value\":107323118.933}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-controller-manager-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":102651221.333},{\"timestamp\":1795532400000,\"value\":106287104},{\"timestamp\":1795532700000,\"value\":107191500.8},{\"timestamp\":1795533000000,\"value\":111404100.267},{\"timestamp\":1795533300000,\"value\":88189610.667},{\"timestamp\":1795533600000,\"value\":75034624},{\"timestamp\":1795533900000,\"value\":87391163.733},{\"timestamp\":1795534200000,\"value\":83579426.133}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"load-generator-7dd4f4c448-84dkt\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":84587588.267},{\"timestamp\":1795532400000,\"value\":84667050.667},{\"timestamp\":1795532700000,\"value\":84893149.867},{\"timestamp\":1795533000000,\"value\":84958685.867},{\"timestamp\":1795533300000,\"value\":85022037.333},{\"timestamp\":1795533600000,\"value\":85121160.533},{\"timestamp\":1795533900000,\"value\":85497173.333},{\"timestamp\":1795534200000,\"value\":85295650.133}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"email-995859694-w8dpc\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":78796390.4},{\"timestamp\":1795532400000,\"value\":79747949.714},{\"timestamp\":1795532700000,\"value\":86565741.714},{\"timestamp\":1795533000000,\"value\":83237651.692},{\"timestamp\":1795533300000,\"value\":95669725.867},{\"timestamp\":1795533600000,\"value\":82323456},{\"timestamp\":1795533900000,\"value\":54820278.857},{\"timestamp\":1795534200000,\"value\":52154094.933}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"etcd-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":76322133.333},{\"timestamp\":1795532400000,\"value\":76410880},{\"timestamp\":1795532700000,\"value\":76392038.4},{\"timestamp\":1795533000000,\"value\":75391522.133},{\"timestamp\":1795533300000,\"value\":75480814.933},{\"timestamp\":1795533600000,\"value\":76509184},{\"timestamp\":1795533900000,\"value\":76652544},{\"timestamp\":1795534200000,\"value\":76674662.4}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"payment-79f5d779d7-jgs8k\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":67141905.067},{\"timestamp\":1795532400000,\"value\":67936802.133},{\"timestamp\":1795532700000,\"value\":68441702.4},{\"timestamp\":1795533000000,\"value\":68521984},{\"timestamp\":1795533300000,\"value\":68666982.4},{\"timestamp\":1795533600000,\"value\":68699477.333},{\"timestamp\":1795533900000,\"value\":68626568.533},{\"timestamp\":1795534200000,\"value\":67431355.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"cart-b7b9d45b9-ghccd\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":54678869.333},{\"timestamp\":1795532400000,\"value\":54327978.667},{\"timestamp\":1795532700000,\"value\":54368665.6},{\"timestamp\":1795533000000,\"value\":54539332.267},{\"timestamp\":1795533300000,\"value\":54991803.733},{\"timestamp\":1795533600000,\"value\":55291084.8},{\"timestamp\":1795533900000,\"value\":55838583.467},{\"timestamp\":1795534200000,\"value\":55495338.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"recommendation-7956b75799-lmsds\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":50628471.467},{\"timestamp\":1795532400000,\"value\":50633932.8},{\"timestamp\":1795532700000,\"value\":50636936.533},{\"timestamp\":1795533000000,\"value\":50610995.2},{\"timestamp\":1795533300000,\"value\":50738517.333},{\"timestamp\":1795533600000,\"value\":50664789.333},{\"timestamp\":1795533900000,\"value\":50648132.267},{\"timestamp\":1795534200000,\"value\":50608264.533}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-scheduler-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":51777809.067},{\"timestamp\":1795532400000,\"value\":51812761.6},{\"timestamp\":1795532700000,\"value\":51947929.6},{\"timestamp\":1795533000000,\"value\":52169386.667},{\"timestamp\":1795533300000,\"value\":44893525.333},{\"timestamp\":1795533600000,\"value\":23957777.067},{\"timestamp\":1795533900000,\"value\":27345169.067},{\"timestamp\":1795534200000,\"value\":28807168}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"astronomy-db-75fcf5f79d-g2qzd\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":41657139.2},{\"timestamp\":1795532400000,\"value\":41587780.267},{\"timestamp\":1795532700000,\"value\":41616998.4},{\"timestamp\":1795533000000,\"value\":41581226.667},{\"timestamp\":1795533300000,\"value\":41601979.733},{\"timestamp\":1795533600000,\"value\":40268049.067},{\"timestamp\":1795533900000,\"value\":39593028.267},{\"timestamp\":1795534200000,\"value\":39646822.4}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-proxy-fhf9v\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":34214161.067},{\"timestamp\":1795532400000,\"value\":34219076.267},{\"timestamp\":1795532700000,\"value\":34226995.2},{\"timestamp\":1795533000000,\"value\":34230545.067},{\"timestamp\":1795533300000,\"value\":34234368},{\"timestamp\":1795533600000,\"value\":34268228.267},{\"timestamp\":1795533900000,\"value\":34232183.467},{\"timestamp\":1795534200000,\"value\":34251844.267}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"coredns-589f44dc88-2n58l\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":29622545.067},{\"timestamp\":1795532400000,\"value\":29641386.667},{\"timestamp\":1795532700000,\"value\":29703645.867},{\"timestamp\":1795533000000,\"value\":29827345.067},{\"timestamp\":1795533300000,\"value\":29854378.667},{\"timestamp\":1795533600000,\"value\":29661320.533},{\"timestamp\":1795533900000,\"value\":29839360},{\"timestamp\":1795534200000,\"value\":29474269.867}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"coredns-589f44dc88-psk9b\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":28826009.6},{\"timestamp\":1795532400000,\"value\":29161335.467},{\"timestamp\":1795532700000,\"value\":28850039.467},{\"timestamp\":1795533000000,\"value\":28944247.467},{\"timestamp\":1795533300000,\"value\":28854408.533},{\"timestamp\":1795533600000,\"value\":28779042.133},{\"timestamp\":1795533900000,\"value\":28682649.6},{\"timestamp\":1795534200000,\"value\":28673365.333}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kindnet-sl4tc\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":29555097.6},{\"timestamp\":1795532400000,\"value\":26598331.733},{\"timestamp\":1795532700000,\"value\":30499089.067},{\"timestamp\":1795533000000,\"value\":28804983.467},{\"timestamp\":1795533300000,\"value\":28563046.4},{\"timestamp\":1795533600000,\"value\":28676915.2},{\"timestamp\":1795533900000,\"value\":25828010.667},{\"timestamp\":1795534200000,\"value\":27909597.867}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"frontend-proxy-656c5d86d7-78mv6\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":22586982.4},{\"timestamp\":1795532400000,\"value\":22568960},{\"timestamp\":1795532700000,\"value\":22641049.6},{\"timestamp\":1795533000000,\"value\":22654976},{\"timestamp\":1795533300000,\"value\":22673817.6},{\"timestamp\":1795533600000,\"value\":22640503.467},{\"timestamp\":1795533900000,\"value\":22778675.2},{\"timestamp\":1795534200000,\"value\":22692113.067}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"quote-6996bbc694-wthtk\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":19024827.733},{\"timestamp\":1795532400000,\"value\":19059780.267},{\"timestamp\":1795532700000,\"value\":19126135.467},{\"timestamp\":1795533000000,\"value\":19169280},{\"timestamp\":1795533300000,\"value\":19195221.333},{\"timestamp\":1795533600000,\"value\":19237546.667},{\"timestamp\":1795533900000,\"value\":19297621.333},{\"timestamp\":1795534200000,\"value\":19355511.467}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"checkout-9dc7fcff9-lwx6x\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":18901128.533},{\"timestamp\":1795532400000,\"value\":18854161.067},{\"timestamp\":1795532700000,\"value\":18887202.133},{\"timestamp\":1795533000000,\"value\":18839961.6},{\"timestamp\":1795533300000,\"value\":18968302.933},{\"timestamp\":1795533600000,\"value\":18852249.6},{\"timestamp\":1795533900000,\"value\":18889113.6},{\"timestamp\":1795534200000,\"value\":18893755.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"local-path-provisioner-855c7b7774-b9d5j\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":18343526.4},{\"timestamp\":1795532400000,\"value\":18342980.267},{\"timestamp\":1795532700000,\"value\":18378752},{\"timestamp\":1795533000000,\"value\":18342434.133},{\"timestamp\":1795533300000,\"value\":18379844.267},{\"timestamp\":1795533600000,\"value\":18433092.267},{\"timestamp\":1795533900000,\"value\":18430361.6},{\"timestamp\":1795534200000,\"value\":18453572.267}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"product-catalog-6f858b469f-vb95g\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":16879342.933},{\"timestamp\":1795532400000,\"value\":17133021.867},{\"timestamp\":1795532700000,\"value\":16803703.467},{\"timestamp\":1795533000000,\"value\":16844663.467},{\"timestamp\":1795533300000,\"value\":16784861.867},{\"timestamp\":1795533600000,\"value\":16909380.267},{\"timestamp\":1795533900000,\"value\":16807799.467},{\"timestamp\":1795534200000,\"value\":16862412.8}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"valkey-cart-774dc7fd9f-8wpzs\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":9910954.667},{\"timestamp\":1795532400000,\"value\":9998336},{\"timestamp\":1795532700000,\"value\":9945907.2},{\"timestamp\":1795533000000,\"value\":9963656.533},{\"timestamp\":1795533300000,\"value\":9981132.8},{\"timestamp\":1795533600000,\"value\":9893751.467},{\"timestamp\":1795533900000,\"value\":9876275.2},{\"timestamp\":1795534200000,\"value\":9946180.267}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"opamp-server-84559f75f4-thsvt\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":9725269.333},{\"timestamp\":1795532400000,\"value\":9627238.4},{\"timestamp\":1795532700000,\"value\":9712708.267},{\"timestamp\":1795533000000,\"value\":9680486.4},{\"timestamp\":1795533300000,\"value\":9623688.533},{\"timestamp\":1795533600000,\"value\":9610581.333},{\"timestamp\":1795533900000,\"value\":9709158.4},{\"timestamp\":1795534200000,\"value\":9755579.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"shipping-648c995768-xvhlm\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":5842807.467},{\"timestamp\":1795532400000,\"value\":5840349.867},{\"timestamp\":1795532700000,\"value\":5859737.6},{\"timestamp\":1795533000000,\"value\":5868748.8},{\"timestamp\":1795533300000,\"value\":5839803.733},{\"timestamp\":1795533600000,\"value\":5842534.4},{\"timestamp\":1795533900000,\"value\":5841169.067},{\"timestamp\":1795534200000,\"value\":5929642.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"telemetry-docs-654699d64d-pwbcq\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":5033984},{\"timestamp\":1795532400000,\"value\":5033984},{\"timestamp\":1795532700000,\"value\":5033984},{\"timestamp\":1795533000000,\"value\":5033984},{\"timestamp\":1795533300000,\"value\":5033984},{\"timestamp\":1795533600000,\"value\":5033984},{\"timestamp\":1795533900000,\"value\":5033984},{\"timestamp\":1795534200000,\"value\":5033984}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"image-provider-56b4bd8f98-mj62s\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":4878336},{\"timestamp\":1795532400000,\"value\":4878336},{\"timestamp\":1795532700000,\"value\":4878336},{\"timestamp\":1795533000000,\"value\":4878336},{\"timestamp\":1795533300000,\"value\":4878336},{\"timestamp\":1795533600000,\"value\":4878336},{\"timestamp\":1795533900000,\"value\":4878336},{\"timestamp\":1795534200000,\"value\":4878336}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"currency-778f6d4cf6-qvf92\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":3398860.8},{\"timestamp\":1795532400000,\"value\":3426986.667},{\"timestamp\":1795532700000,\"value\":3411968},{\"timestamp\":1795533000000,\"value\":3398041.6},{\"timestamp\":1795533300000,\"value\":3412787.2},{\"timestamp\":1795533600000,\"value\":3393399.467},{\"timestamp\":1795533900000,\"value\":3402683.733},{\"timestamp\":1795534200000,\"value\":3407325.867}]}]}]}]}}}"
+        }
+      ],
+      "result_size_bytes": 18002,
+      "classification": "accepted with data",
+      "raw_result_text": "[Decisions applied]\n  metricName: container.memory.working_set\n  metricType: gauge (auto-fetched via signoz_list_metrics)\n  temporality: unspecified (auto-fetched)\n  isMonotonic: false (auto-fetched)\n  stepInterval: 300s (caller-provided)\n  timeAggregation: avg (default for gauge — averages samples within each time bucket)\n  spaceAggregation: sum (default for gauge — sums across series/dimensions)\n  requestType: time_series\n  groupBy: k8s.pod.name [resource], container.name [resource]\n---\n{\"status\":\"success\",\"data\":{\"type\":\"time_series\",\"meta\":{\"rowsScanned\":79166,\"bytesScanned\":7130985,\"durationMs\":33,\"stepIntervals\":{\"A\":300}},\"data\":{\"results\":[{\"queryName\":\"A\",\"aggregations\":[{\"index\":0,\"alias\":\"__result_0\",\"meta\":{},\"series\":[{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kafka-5ccf4bcc7f-cjs4x\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":661182873.6},{\"timestamp\":1795532400000,\"value\":661264247.467},{\"timestamp\":1795532700000,\"value\":661278720},{\"timestamp\":1795533000000,\"value\":661240490.667},{\"timestamp\":1795533300000,\"value\":662745907.2},{\"timestamp\":1795533600000,\"value\":667344622.933},{\"timestamp\":1795533900000,\"value\":667453030.4},{\"timestamp\":1795534200000,\"value\":667626427.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-apiserver-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":345766024.533},{\"timestamp\":1795532400000,\"value\":341387127.467},{\"timestamp\":1795532700000,\"value\":339577514.667},{\"timestamp\":1795533000000,\"value\":343307332.267},{\"timestamp\":1795533300000,\"value\":344224836.267},{\"timestamp\":1795533600000,\"value\":346100531.2},{\"timestamp\":1795533900000,\"value\":347499451.733},{\"timestamp\":1795534200000,\"value\":347160849.067}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"fraud-detection-6b9fdc9cd9-6dzt8\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":249469883.733},{\"timestamp\":1795532400000,\"value\":249480806.4},{\"timestamp\":1795532700000,\"value\":249571464.533},{\"timestamp\":1795533000000,\"value\":249595221.333},{\"timestamp\":1795533300000,\"value\":249861461.333},{\"timestamp\":1795533600000,\"value\":250109678.933},{\"timestamp\":1795533900000,\"value\":247338052.267},{\"timestamp\":1795534200000,\"value\":245442969.6}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"ad-84778b69f-62g5j\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":243112345.6},{\"timestamp\":1795532400000,\"value\":244283801.6},{\"timestamp\":1795532700000,\"value\":244959641.6},{\"timestamp\":1795533000000,\"value\":245864311.467},{\"timestamp\":1795533300000,\"value\":246545885.867},{\"timestamp\":1795533600000,\"value\":230787208.533},{\"timestamp\":1795533900000,\"value\":225465412.267},{\"timestamp\":1795534200000,\"value\":225921433.6}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"accounting-578946f79d-x4zwl\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":151718024.533},{\"timestamp\":1795532400000,\"value\":151690990.933},{\"timestamp\":1795532700000,\"value\":151696725.333},{\"timestamp\":1795533000000,\"value\":151750519.467},{\"timestamp\":1795533300000,\"value\":151841996.8},{\"timestamp\":1795533600000,\"value\":151717478.4},{\"timestamp\":1795533900000,\"value\":151716386.133},{\"timestamp\":1795534200000,\"value\":151718570.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"otel-collector-agent-747dw\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":137224465.067},{\"timestamp\":1795532400000,\"value\":136552174.933},{\"timestamp\":1795532700000,\"value\":138657518.933},{\"timestamp\":1795533000000,\"value\":139220855.467},{\"timestamp\":1795533300000,\"value\":140915234.133},{\"timestamp\":1795533600000,\"value\":142073582.933},{\"timestamp\":1795533900000,\"value\":144705399.467},{\"timestamp\":1795534200000,\"value\":143535854.933}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"frontend-7b55c7487b-xxgtj\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":112210466.133},{\"timestamp\":1795532400000,\"value\":112312046.933},{\"timestamp\":1795532700000,\"value\":112458956.8},{\"timestamp\":1795533000000,\"value\":112425642.667},{\"timestamp\":1795533300000,\"value\":112438203.733},{\"timestamp\":1795533600000,\"value\":112505924.267},{\"timestamp\":1795533900000,\"value\":112634811.733},{\"timestamp\":1795534200000,\"value\":112708266.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"cluster-telemetry-58d8c8dcd7-28l5g\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":94496085.333},{\"timestamp\":1795532400000,\"value\":93079142.4},{\"timestamp\":1795532700000,\"value\":92997222.4},{\"timestamp\":1795533000000,\"value\":91898948.267},{\"timestamp\":1795533300000,\"value\":96189644.8},{\"timestamp\":1795533600000,\"value\":107754837.333},{\"timestamp\":1795533900000,\"value\":106347178.667},{\"timestamp\":1795534200000,\"value\":107323118.933}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-controller-manager-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":102651221.333},{\"timestamp\":1795532400000,\"value\":106287104},{\"timestamp\":1795532700000,\"value\":107191500.8},{\"timestamp\":1795533000000,\"value\":111404100.267},{\"timestamp\":1795533300000,\"value\":88189610.667},{\"timestamp\":1795533600000,\"value\":75034624},{\"timestamp\":1795533900000,\"value\":87391163.733},{\"timestamp\":1795534200000,\"value\":83579426.133}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"load-generator-7dd4f4c448-84dkt\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":84587588.267},{\"timestamp\":1795532400000,\"value\":84667050.667},{\"timestamp\":1795532700000,\"value\":84893149.867},{\"timestamp\":1795533000000,\"value\":84958685.867},{\"timestamp\":1795533300000,\"value\":85022037.333},{\"timestamp\":1795533600000,\"value\":85121160.533},{\"timestamp\":1795533900000,\"value\":85497173.333},{\"timestamp\":1795534200000,\"value\":85295650.133}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"email-995859694-w8dpc\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":78796390.4},{\"timestamp\":1795532400000,\"value\":79747949.714},{\"timestamp\":1795532700000,\"value\":86565741.714},{\"timestamp\":1795533000000,\"value\":83237651.692},{\"timestamp\":1795533300000,\"value\":95669725.867},{\"timestamp\":1795533600000,\"value\":82323456},{\"timestamp\":1795533900000,\"value\":54820278.857},{\"timestamp\":1795534200000,\"value\":52154094.933}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"etcd-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":76322133.333},{\"timestamp\":1795532400000,\"value\":76410880},{\"timestamp\":1795532700000,\"value\":76392038.4},{\"timestamp\":1795533000000,\"value\":75391522.133},{\"timestamp\":1795533300000,\"value\":75480814.933},{\"timestamp\":1795533600000,\"value\":76509184},{\"timestamp\":1795533900000,\"value\":76652544},{\"timestamp\":1795534200000,\"value\":76674662.4}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"payment-79f5d779d7-jgs8k\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":67141905.067},{\"timestamp\":1795532400000,\"value\":67936802.133},{\"timestamp\":1795532700000,\"value\":68441702.4},{\"timestamp\":1795533000000,\"value\":68521984},{\"timestamp\":1795533300000,\"value\":68666982.4},{\"timestamp\":1795533600000,\"value\":68699477.333},{\"timestamp\":1795533900000,\"value\":68626568.533},{\"timestamp\":1795534200000,\"value\":67431355.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"cart-b7b9d45b9-ghccd\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":54678869.333},{\"timestamp\":1795532400000,\"value\":54327978.667},{\"timestamp\":1795532700000,\"value\":54368665.6},{\"timestamp\":1795533000000,\"value\":54539332.267},{\"timestamp\":1795533300000,\"value\":54991803.733},{\"timestamp\":1795533600000,\"value\":55291084.8},{\"timestamp\":1795533900000,\"value\":55838583.467},{\"timestamp\":1795534200000,\"value\":55495338.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"recommendation-7956b75799-lmsds\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":50628471.467},{\"timestamp\":1795532400000,\"value\":50633932.8},{\"timestamp\":1795532700000,\"value\":50636936.533},{\"timestamp\":1795533000000,\"value\":50610995.2},{\"timestamp\":1795533300000,\"value\":50738517.333},{\"timestamp\":1795533600000,\"value\":50664789.333},{\"timestamp\":1795533900000,\"value\":50648132.267},{\"timestamp\":1795534200000,\"value\":50608264.533}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-scheduler-desktop-control-plane\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":51777809.067},{\"timestamp\":1795532400000,\"value\":51812761.6},{\"timestamp\":1795532700000,\"value\":51947929.6},{\"timestamp\":1795533000000,\"value\":52169386.667},{\"timestamp\":1795533300000,\"value\":44893525.333},{\"timestamp\":1795533600000,\"value\":23957777.067},{\"timestamp\":1795533900000,\"value\":27345169.067},{\"timestamp\":1795534200000,\"value\":28807168}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"astronomy-db-75fcf5f79d-g2qzd\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":41657139.2},{\"timestamp\":1795532400000,\"value\":41587780.267},{\"timestamp\":1795532700000,\"value\":41616998.4},{\"timestamp\":1795533000000,\"value\":41581226.667},{\"timestamp\":1795533300000,\"value\":41601979.733},{\"timestamp\":1795533600000,\"value\":40268049.067},{\"timestamp\":1795533900000,\"value\":39593028.267},{\"timestamp\":1795534200000,\"value\":39646822.4}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kube-proxy-fhf9v\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":34214161.067},{\"timestamp\":1795532400000,\"value\":34219076.267},{\"timestamp\":1795532700000,\"value\":34226995.2},{\"timestamp\":1795533000000,\"value\":34230545.067},{\"timestamp\":1795533300000,\"value\":34234368},{\"timestamp\":1795533600000,\"value\":34268228.267},{\"timestamp\":1795533900000,\"value\":34232183.467},{\"timestamp\":1795534200000,\"value\":34251844.267}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"coredns-589f44dc88-2n58l\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":29622545.067},{\"timestamp\":1795532400000,\"value\":29641386.667},{\"timestamp\":1795532700000,\"value\":29703645.867},{\"timestamp\":1795533000000,\"value\":29827345.067},{\"timestamp\":1795533300000,\"value\":29854378.667},{\"timestamp\":1795533600000,\"value\":29661320.533},{\"timestamp\":1795533900000,\"value\":29839360},{\"timestamp\":1795534200000,\"value\":29474269.867}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"coredns-589f44dc88-psk9b\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":28826009.6},{\"timestamp\":1795532400000,\"value\":29161335.467},{\"timestamp\":1795532700000,\"value\":28850039.467},{\"timestamp\":1795533000000,\"value\":28944247.467},{\"timestamp\":1795533300000,\"value\":28854408.533},{\"timestamp\":1795533600000,\"value\":28779042.133},{\"timestamp\":1795533900000,\"value\":28682649.6},{\"timestamp\":1795534200000,\"value\":28673365.333}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"kindnet-sl4tc\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":29555097.6},{\"timestamp\":1795532400000,\"value\":26598331.733},{\"timestamp\":1795532700000,\"value\":30499089.067},{\"timestamp\":1795533000000,\"value\":28804983.467},{\"timestamp\":1795533300000,\"value\":28563046.4},{\"timestamp\":1795533600000,\"value\":28676915.2},{\"timestamp\":1795533900000,\"value\":25828010.667},{\"timestamp\":1795534200000,\"value\":27909597.867}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"frontend-proxy-656c5d86d7-78mv6\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":22586982.4},{\"timestamp\":1795532400000,\"value\":22568960},{\"timestamp\":1795532700000,\"value\":22641049.6},{\"timestamp\":1795533000000,\"value\":22654976},{\"timestamp\":1795533300000,\"value\":22673817.6},{\"timestamp\":1795533600000,\"value\":22640503.467},{\"timestamp\":1795533900000,\"value\":22778675.2},{\"timestamp\":1795534200000,\"value\":22692113.067}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"quote-6996bbc694-wthtk\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":19024827.733},{\"timestamp\":1795532400000,\"value\":19059780.267},{\"timestamp\":1795532700000,\"value\":19126135.467},{\"timestamp\":1795533000000,\"value\":19169280},{\"timestamp\":1795533300000,\"value\":19195221.333},{\"timestamp\":1795533600000,\"value\":19237546.667},{\"timestamp\":1795533900000,\"value\":19297621.333},{\"timestamp\":1795534200000,\"value\":19355511.467}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"checkout-9dc7fcff9-lwx6x\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":18901128.533},{\"timestamp\":1795532400000,\"value\":18854161.067},{\"timestamp\":1795532700000,\"value\":18887202.133},{\"timestamp\":1795533000000,\"value\":18839961.6},{\"timestamp\":1795533300000,\"value\":18968302.933},{\"timestamp\":1795533600000,\"value\":18852249.6},{\"timestamp\":1795533900000,\"value\":18889113.6},{\"timestamp\":1795534200000,\"value\":18893755.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"local-path-provisioner-855c7b7774-b9d5j\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":18343526.4},{\"timestamp\":1795532400000,\"value\":18342980.267},{\"timestamp\":1795532700000,\"value\":18378752},{\"timestamp\":1795533000000,\"value\":18342434.133},{\"timestamp\":1795533300000,\"value\":18379844.267},{\"timestamp\":1795533600000,\"value\":18433092.267},{\"timestamp\":1795533900000,\"value\":18430361.6},{\"timestamp\":1795534200000,\"value\":18453572.267}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"product-catalog-6f858b469f-vb95g\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":16879342.933},{\"timestamp\":1795532400000,\"value\":17133021.867},{\"timestamp\":1795532700000,\"value\":16803703.467},{\"timestamp\":1795533000000,\"value\":16844663.467},{\"timestamp\":1795533300000,\"value\":16784861.867},{\"timestamp\":1795533600000,\"value\":16909380.267},{\"timestamp\":1795533900000,\"value\":16807799.467},{\"timestamp\":1795534200000,\"value\":16862412.8}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"valkey-cart-774dc7fd9f-8wpzs\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":9910954.667},{\"timestamp\":1795532400000,\"value\":9998336},{\"timestamp\":1795532700000,\"value\":9945907.2},{\"timestamp\":1795533000000,\"value\":9963656.533},{\"timestamp\":1795533300000,\"value\":9981132.8},{\"timestamp\":1795533600000,\"value\":9893751.467},{\"timestamp\":1795533900000,\"value\":9876275.2},{\"timestamp\":1795534200000,\"value\":9946180.267}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"opamp-server-84559f75f4-thsvt\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":9725269.333},{\"timestamp\":1795532400000,\"value\":9627238.4},{\"timestamp\":1795532700000,\"value\":9712708.267},{\"timestamp\":1795533000000,\"value\":9680486.4},{\"timestamp\":1795533300000,\"value\":9623688.533},{\"timestamp\":1795533600000,\"value\":9610581.333},{\"timestamp\":1795533900000,\"value\":9709158.4},{\"timestamp\":1795534200000,\"value\":9755579.733}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"shipping-648c995768-xvhlm\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":5842807.467},{\"timestamp\":1795532400000,\"value\":5840349.867},{\"timestamp\":1795532700000,\"value\":5859737.6},{\"timestamp\":1795533000000,\"value\":5868748.8},{\"timestamp\":1795533300000,\"value\":5839803.733},{\"timestamp\":1795533600000,\"value\":5842534.4},{\"timestamp\":1795533900000,\"value\":5841169.067},{\"timestamp\":1795534200000,\"value\":5929642.667}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"telemetry-docs-654699d64d-pwbcq\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":5033984},{\"timestamp\":1795532400000,\"value\":5033984},{\"timestamp\":1795532700000,\"value\":5033984},{\"timestamp\":1795533000000,\"value\":5033984},{\"timestamp\":1795533300000,\"value\":5033984},{\"timestamp\":1795533600000,\"value\":5033984},{\"timestamp\":1795533900000,\"value\":5033984},{\"timestamp\":1795534200000,\"value\":5033984}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"image-provider-56b4bd8f98-mj62s\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":4878336},{\"timestamp\":1795532400000,\"value\":4878336},{\"timestamp\":1795532700000,\"value\":4878336},{\"timestamp\":1795533000000,\"value\":4878336},{\"timestamp\":1795533300000,\"value\":4878336},{\"timestamp\":1795533600000,\"value\":4878336},{\"timestamp\":1795533900000,\"value\":4878336},{\"timestamp\":1795534200000,\"value\":4878336}]},{\"labels\":[{\"key\":{\"name\":\"k8s.pod.name\"},\"value\":\"currency-778f6d4cf6-qvf92\"},{\"key\":{\"name\":\"container.name\"},\"value\":\"\"}],\"values\":[{\"timestamp\":1795532100000,\"partial\":true,\"value\":3398860.8},{\"timestamp\":1795532400000,\"value\":3426986.667},{\"timestamp\":1795532700000,\"value\":3411968},{\"timestamp\":1795533000000,\"value\":3398041.6},{\"timestamp\":1795533300000,\"value\":3412787.2},{\"timestamp\":1795533600000,\"value\":3393399.467},{\"timestamp\":1795533900000,\"value\":3402683.733},{\"timestamp\":1795534200000,\"value\":3407325.867}]}]}]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:51:42.533000Z",
+      "ended_at": "2026-11-24T16:51:42.625000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 5,
+  "final_answer": "**No container shows a clear memory leak in this window (14:55:25–15:35:25 UTC).** A few pods rose a little, but none has the sustained climb a leak would produce.\n\nI queried `container.memory.working_set` in 5-minute buckets, grouped by pod, for all 32 pods. The `container.name` label was empty, so I'm treating each pod as a container. I worked out the epoch timestamps by hand because I had no date tool. The returned bucket boundaries line up with the window, so I expect they are right.\n\n**Pods that rose, and why each doesn't look like a leak:**\n\n| Pod | Start → end | Change | Pattern |\n|---|---|---|---|\n| `kafka-5ccf4bcc7f-cjs4x` | 661.2 MB → 667.6 MB | +6.4 MB (+1%) | Flat for about 15 minutes, then one step up at roughly 15:20 and a plateau. Not steady growth. |\n| `otel-collector-agent-747dw` | 137.2 MB → 143.5 MB | +6.3 MB (+4.6%) | Rose from 136.6 MB to 144.7 MB, then dipped. It is noisy and not strictly monotonic. This is the closest to a real trend, but it is weak. |\n| `cluster-telemetry-58d8c8dcd7-28l5g` | 94.5 MB → 107.3 MB | +12.8 MB | A single jump of about 11 MB at around 15:15–15:20, then flat. That looks like a step change, such as a cache or batch load, not a leak. |\n| `quote-6996bbc694-wthtk` | 19.02 MB → 19.36 MB | +0.33 MB (+1.7%) | Rises in every bucket, but the rate is very small. It is worth watching over a longer period. |\n\n**Pods that fell or were flat:**\n- `ad`, `email`, `kube-controller-manager` and `kube-scheduler` dropped. These look like restarts or garbage collection.\n- Every other pod was essentially flat.\n\n**Uncertainty:**\n- 40 minutes is short. A slow leak such as `quote`'s could hide in it.\n- The 5-minute averaging smooths out short spikes.\n- I didn't check for pod restarts or OOM events.\n- To confirm any of these, query a longer window (several hours) for `otel-collector-agent` and `quote`, and check whether `cluster-telemetry` keeps climbing after its step.",
+  "tokens": {
+    "input": 12,
+    "output": 1820,
+    "cache_read": 31520,
+    "cache_write": 14023,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.07746800000000001,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.127,
+  "started_at": "2026-11-24T16:51:27.240029Z",
+  "ended_at": "2026-11-24T16:51:55.577684Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

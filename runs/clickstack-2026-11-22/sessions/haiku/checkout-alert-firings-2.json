@@ -1,0 +1,400 @@
+{
+  "id": "f772ab00-2d8d-40f7-90bc-5edaff2974b5",
+  "run_id": "clickstack-2026-11-22-haiku",
+  "question_id": "checkout-alert-firings",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "checkout-alert-firings",
+    "text": "How many separate times did the 'Checkout error rate high' alert fire between 2026-11-21T21:38:14Z and 2026-11-22T02:18:54Z? When did it first fire, and when did it last clear?",
+    "windows": {
+      "run": {
+        "start": "2026-11-21T21:38:14Z",
+        "end": "2026-11-22T02:18:54Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "rule-over-copy": "-- The checkout rule in environment/alerts.yaml, evaluated at each minute over the five minutes\n-- before it, as list-alert-rules does. A firing is a run of consecutive minutes where it holds,\n-- and it clears in the minute after the last of them.\nSELECT length(minutes) AS firing_minutes,\n       -- Firings that clear for five minutes or less count as one or as separate, each gap on\n       -- its own: a vendor evaluating on its own schedule can record either.\n       range(toUInt64(1 + arrayCount(g -> g > 360, gaps)), toUInt64(2 + arrayCount(g -> g > 60, gaps))) AS firings,\n       formatDateTime(minutes[1], '%FT%TZ', 'UTC') AS first_fired,\n       formatDateTime(minutes[-1] + INTERVAL 1 MINUTE, '%FT%TZ', 'UTC') AS last_cleared\nFROM (\n  SELECT arraySort(groupArray(window_end)) AS minutes,\n         arrayPopFront(arrayDifference(arrayMap(m -> toInt64(toUnixTimestamp(m)), minutes))) AS gaps\n  FROM (\n    SELECT toStartOfMinute(Timestamp) + toIntervalMinute(k) AS window_end,\n           countIf(StatusCode = 'Error') AS errors\n    FROM otel.traces_dedup\n    ARRAY JOIN [1, 2, 3, 4, 5] AS k\n    WHERE SpanKind = 'Server' AND ServiceName = 'checkout'\n      AND Timestamp >= parseDateTime64BestEffort('2026-11-21T21:38:14Z', 9) - INTERVAL 5 MINUTE\n      AND Timestamp < parseDateTime64BestEffort('2026-11-22T02:18:54Z', 9)\n    GROUP BY window_end\n    HAVING errors > 2\n  )\n  WHERE window_end >= parseDateTime64BestEffort('2026-11-21T21:38:14Z', 9)\n    AND window_end < parseDateTime64BestEffort('2026-11-22T02:18:54Z', 9)\n)\n-- The alert has to have fired, and to have cleared well before the period ends.\nHAVING firing_minutes > 0\n   AND minutes[-1] < parseDateTime64BestEffort('2026-11-22T02:18:54Z', 9) - INTERVAL 5 MINUTE"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "3eb25bc2bd3a76d1ae32f24e55bbf30a773504dc38655ae4161b486f133dfa5e",
+  "tool_list": [
+    "Read",
+    "ToolSearch",
+    "mcp__clickstack__clickstack_describe_metric",
+    "mcp__clickstack__clickstack_describe_source",
+    "mcp__clickstack__clickstack_describe_table",
+    "mcp__clickstack__clickstack_emerging_signals",
+    "mcp__clickstack__clickstack_event_deltas",
+    "mcp__clickstack__clickstack_event_patterns",
+    "mcp__clickstack__clickstack_get_alert",
+    "mcp__clickstack__clickstack_get_dashboard",
+    "mcp__clickstack__clickstack_get_dashboard_tile",
+    "mcp__clickstack__clickstack_get_saved_search",
+    "mcp__clickstack__clickstack_get_webhook",
+    "mcp__clickstack__clickstack_list_metrics",
+    "mcp__clickstack__clickstack_list_sources",
+    "mcp__clickstack__clickstack_query_tile",
+    "mcp__clickstack__clickstack_query_tiles",
+    "mcp__clickstack__clickstack_search",
+    "mcp__clickstack__clickstack_search_dashboards",
+    "mcp__clickstack__clickstack_service_health",
+    "mcp__clickstack__clickstack_sql",
+    "mcp__clickstack__clickstack_table",
+    "mcp__clickstack__clickstack_timeseries",
+    "mcp__clickstack__clickstack_trace_top_time_consuming_ops",
+    "mcp__clickstack__clickstack_trace_waterfall"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j69z7_r9/workspace",
+    "session_id": "f772ab00-2d8d-40f7-90bc-5edaff2974b5",
+    "tools": [
+      "Read",
+      "ToolSearch",
+      "mcp__clickstack__clickstack_describe_metric",
+      "mcp__clickstack__clickstack_describe_source",
+      "mcp__clickstack__clickstack_describe_table",
+      "mcp__clickstack__clickstack_emerging_signals",
+      "mcp__clickstack__clickstack_event_deltas",
+      "mcp__clickstack__clickstack_event_patterns",
+      "mcp__clickstack__clickstack_get_alert",
+      "mcp__clickstack__clickstack_get_dashboard",
+      "mcp__clickstack__clickstack_get_dashboard_tile",
+      "mcp__clickstack__clickstack_get_saved_search",
+      "mcp__clickstack__clickstack_get_webhook",
+      "mcp__clickstack__clickstack_list_metrics",
+      "mcp__clickstack__clickstack_list_sources",
+      "mcp__clickstack__clickstack_query_tile",
+      "mcp__clickstack__clickstack_query_tiles",
+      "mcp__clickstack__clickstack_search",
+      "mcp__clickstack__clickstack_search_dashboards",
+      "mcp__clickstack__clickstack_service_health",
+      "mcp__clickstack__clickstack_sql",
+      "mcp__clickstack__clickstack_table",
+      "mcp__clickstack__clickstack_timeseries",
+      "mcp__clickstack__clickstack_trace_top_time_consuming_ops",
+      "mcp__clickstack__clickstack_trace_waterfall"
+    ],
+    "mcp_servers": [
+      {
+        "name": "clickstack",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [
+      "mcp__clickstack__create_dashboard",
+      "mcp__clickstack__dashboard_examples",
+      "mcp__clickstack__query_guide"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "38fad40a-8957-492a-95d7-14d18489963f",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j69z7_r9/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j69z7_r9/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/50817.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j69z7_r9/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__clickstack__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j69z7_r9/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "f772ab00-2d8d-40f7-90bc-5edaff2974b5",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-j69z7_r9/.claude/projects",
+    "--disallowedTools",
+    "mcp__clickstack__clickstack_save_source,mcp__clickstack__clickstack_delete_source,mcp__clickstack__clickstack_save_webhook,mcp__clickstack__clickstack_delete_webhook,mcp__clickstack__clickstack_save_alert,mcp__clickstack__clickstack_save_dashboard,mcp__clickstack__clickstack_patch_dashboard,mcp__clickstack__clickstack_delete_dashboard,mcp__clickstack__clickstack_save_saved_search"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01UPCzdweGtLuzts4rWZ63GV",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__clickstack__clickstack_get_alert,mcp__clickstack__clickstack_search,mcp__clickstack__clickstack_sql,mcp__clickstack__clickstack_list_sources",
+        "max_results": 5
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_get_alert"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_search"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_sql"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_list_sources"
+        }
+      ],
+      "result_size_bytes": 305,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_get_alert\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_search\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_sql\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_list_sources\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:23:51.469000Z",
+      "ended_at": "2026-11-22T02:23:51.479000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_017yiMBHKyrf7FTtyefYnmuu",
+      "name": "mcp__clickstack__clickstack_get_alert",
+      "arguments": {
+        "state": "ALERT"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[]"
+        }
+      ],
+      "result_size_bytes": 2,
+      "classification": "accepted empty",
+      "raw_result_text": "[]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful empty response",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:23:52.390000Z",
+      "ended_at": "2026-11-22T02:23:52.419000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GTveEr1EB9dXPgg6GRzLuZ",
+      "name": "mcp__clickstack__clickstack_get_alert",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[\n  {\n    \"id\": \"6b020ae48b0939c692affe62\",\n    \"name\": \"Accounting backlog high\",\n    \"displayName\": \"Accounting backlog high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe56\",\n    \"name\": \"Cart error rate high\",\n    \"displayName\": \"Cart error rate high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe4a\",\n    \"name\": \"Checkout error rate high\",\n    \"displayName\": \"Checkout error rate high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe5c\",\n    \"name\": \"Fraud detection backlog high\",\n    \"displayName\": \"Fraud detection backlog high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe50\",\n    \"name\": \"Product catalog latency high\",\n    \"displayName\": \"Product catalog latency high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  }\n]"
+        }
+      ],
+      "result_size_bytes": 1293,
+      "classification": "accepted with data",
+      "raw_result_text": "[\n  {\n    \"id\": \"6b020ae48b0939c692affe62\",\n    \"name\": \"Accounting backlog high\",\n    \"displayName\": \"Accounting backlog high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe56\",\n    \"name\": \"Cart error rate high\",\n    \"displayName\": \"Cart error rate high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe4a\",\n    \"name\": \"Checkout error rate high\",\n    \"displayName\": \"Checkout error rate high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe5c\",\n    \"name\": \"Fraud detection backlog high\",\n    \"displayName\": \"Fraud detection backlog high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  },\n  {\n    \"id\": \"6b020ae48b0939c692affe50\",\n    \"name\": \"Product catalog latency high\",\n    \"displayName\": \"Product catalog latency high\",\n    \"tags\": [],\n    \"state\": \"OK\",\n    \"source\": \"inline\",\n    \"interval\": \"5m\",\n    \"url\": \"http://localhost:8080/alerts\"\n  }\n]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T02:23:52.412000Z",
+      "ended_at": "2026-11-22T02:23:52.426000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GL7CmtuW3wgjFXaQDv6Khn",
+      "name": "mcp__clickstack__clickstack_get_alert",
+      "arguments": {
+        "id": "6b020ae48b0939c692affe4a"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"id\": \"6b020ae48b0939c692affe4a\",\n  \"name\": \"Checkout error rate high\",\n  \"displayName\": \"Checkout error rate high\",\n  \"tags\": [],\n  \"message\": null,\n  \"note\": null,\n  \"threshold\": 2,\n  \"interval\": \"5m\",\n  \"numConsecutiveWindows\": null,\n  \"thresholdType\": \"above\",\n  \"source\": \"inline\",\n  \"state\": \"OK\",\n  \"channel\": {\n    \"type\": \"webhook\",\n    \"webhookId\": \"6b020ae48b0939c692affe45\"\n  },\n  \"channels\": [\n    {\n      \"type\": \"webhook\",\n      \"webhookId\": \"6b020ae48b0939c692affe45\"\n    }\n  ],\n  \"teamId\": \"6b0209648b0939c692affdb0\",\n  \"executionErrors\": [],\n  \"createdAt\": \"2026-11-21T21:19:32.309Z\",\n  \"updatedAt\": \"2026-11-22T02:20:00.172Z\",\n  \"chartConfig\": {\n    \"sourceId\": \"6b0209648b0939c692affdbb\",\n    \"select\": [\n      {\n        \"valueExpression\": \"\",\n        \"aggFn\": \"count\",\n        \"where\": \"ServiceName = 'checkout' AND SpanKind = 'Server' AND StatusCode = 'Error'\",\n        \"whereLanguage\": \"sql\"\n      }\n    ],\n    \"asRatio\": false,\n    \"fillNulls\": true,\n    \"displayType\": \"line\"\n  },\n  \"history\": [\n    {\n      \"createdAt\": \"2026-11-22T02:20:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:15:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02515081c456a4ae4cbe15\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:15:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:10:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02502481c456a4ae4cbda7\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:10:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:05:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024ef881c456a4ae4cbd36\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:05:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:00:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024dcc81c456a4ae4cbcc8\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:00:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:55:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024ca081c456a4ae4cbc5c\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:55:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:50:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024b7481c456a4ae4cbbed\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:50:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:45:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024a4881c456a4ae4cbb7b\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:45:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:40:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02491c81c456a4ae4cbb0c\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:40:00.000Z\",\n      \"state\": \"ERROR\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:35:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b0247f381c456a4ae4cbab1\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:40:03.688Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:35:00.000Z\",\n      \"state\": \"ALERT\",\n      \"counts\": 1,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:30:00.000Z\",\n          \"count\": 5,\n          \"_id\": \"6b0246c781c456a4ae4cba42\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:35:03.502Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:30:00.000Z\",\n      \"state\": \"ALERT\",\n      \"counts\": 1,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:25:00.000Z\",\n          \"count\": 9,\n          \"_id\": \"6b02459b81c456a4ae4cb9d3\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:30:03.526Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:25:00.000Z\",\n      \"state\": \"ALERT\",\n      \"counts\": 1,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:20:00.000Z\",\n          \"count\": 6,\n          \"_id\": \"6b02446f81c456a4ae4cb964\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:25:03.949Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:20:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:15:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02434081c456a4ae4cb8e5\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:15:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:10:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02421481c456a4ae4cb874\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:10:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:05:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b0240e881c456a4ae4cb809\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:05:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:00:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023fbc81c456a4ae4cb798\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:00:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:55:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023e9081c456a4ae4cb72a\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T00:55:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:50:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023d6481c456a4ae4cb6bf\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T00:50:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:45:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023c3881c456a4ae4cb654\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T00:45:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:40:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023b0c81c456a4ae4cb5e6\"\n        }\n      ]\n    }\n  ],\n  \"url\": \"http://localhost:8080/alerts\"\n}"
+        }
+      ],
+      "result_size_bytes": 7466,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"id\": \"6b020ae48b0939c692affe4a\",\n  \"name\": \"Checkout error rate high\",\n  \"displayName\": \"Checkout error rate high\",\n  \"tags\": [],\n  \"message\": null,\n  \"note\": null,\n  \"threshold\": 2,\n  \"interval\": \"5m\",\n  \"numConsecutiveWindows\": null,\n  \"thresholdType\": \"above\",\n  \"source\": \"inline\",\n  \"state\": \"OK\",\n  \"channel\": {\n    \"type\": \"webhook\",\n    \"webhookId\": \"6b020ae48b0939c692affe45\"\n  },\n  \"channels\": [\n    {\n      \"type\": \"webhook\",\n      \"webhookId\": \"6b020ae48b0939c692affe45\"\n    }\n  ],\n  \"teamId\": \"6b0209648b0939c692affdb0\",\n  \"executionErrors\": [],\n  \"createdAt\": \"2026-11-21T21:19:32.309Z\",\n  \"updatedAt\": \"2026-11-22T02:20:00.172Z\",\n  \"chartConfig\": {\n    \"sourceId\": \"6b0209648b0939c692affdbb\",\n    \"select\": [\n      {\n        \"valueExpression\": \"\",\n        \"aggFn\": \"count\",\n        \"where\": \"ServiceName = 'checkout' AND SpanKind = 'Server' AND StatusCode = 'Error'\",\n        \"whereLanguage\": \"sql\"\n      }\n    ],\n    \"asRatio\": false,\n    \"fillNulls\": true,\n    \"displayType\": \"line\"\n  },\n  \"history\": [\n    {\n      \"createdAt\": \"2026-11-22T02:20:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:15:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02515081c456a4ae4cbe15\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:15:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:10:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02502481c456a4ae4cbda7\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:10:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:05:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024ef881c456a4ae4cbd36\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:05:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T02:00:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024dcc81c456a4ae4cbcc8\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T02:00:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:55:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024ca081c456a4ae4cbc5c\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:55:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:50:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024b7481c456a4ae4cbbed\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:50:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:45:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b024a4881c456a4ae4cbb7b\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:45:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:40:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02491c81c456a4ae4cbb0c\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:40:00.000Z\",\n      \"state\": \"ERROR\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:35:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b0247f381c456a4ae4cbab1\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:40:03.688Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:35:00.000Z\",\n      \"state\": \"ALERT\",\n      \"counts\": 1,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:30:00.000Z\",\n          \"count\": 5,\n          \"_id\": \"6b0246c781c456a4ae4cba42\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:35:03.502Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:30:00.000Z\",\n      \"state\": \"ALERT\",\n      \"counts\": 1,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:25:00.000Z\",\n          \"count\": 9,\n          \"_id\": \"6b02459b81c456a4ae4cb9d3\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:30:03.526Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:25:00.000Z\",\n      \"state\": \"ALERT\",\n      \"counts\": 1,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:20:00.000Z\",\n          \"count\": 6,\n          \"_id\": \"6b02446f81c456a4ae4cb964\"\n        }\n      ],\n      \"errors\": [\n        {\n          \"timestamp\": \"2026-11-22T01:25:03.949Z\",\n          \"type\": \"WEBHOOK_ERROR\",\n          \"message\": \"Failed to send notification to webhook \\\"no-delivery\\\". Check the webhook configuration and destination.\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:20:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:15:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02434081c456a4ae4cb8e5\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:15:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:10:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b02421481c456a4ae4cb874\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:10:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:05:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b0240e881c456a4ae4cb809\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:05:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T01:00:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023fbc81c456a4ae4cb798\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T01:00:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:55:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023e9081c456a4ae4cb72a\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T00:55:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:50:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023d6481c456a4ae4cb6bf\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T00:50:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:45:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023c3881c456a4ae4cb654\"\n        }\n      ]\n    },\n    {\n      \"createdAt\": \"2026-11-22T00:45:00.000Z\",\n      \"state\": \"OK\",\n      \"counts\": 0,\n      \"lastValues\": [\n        {\n          \"startTime\": \"2026-11-22T00:40:00.000Z\",\n          \"count\": 0,\n          \"_id\": \"6b023b0c81c456a4ae4cb5e6\"\n        }\n      ]\n    }\n  ],\n  \"url\": \"http://localhost:8080/alerts\"\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T02:23:53.321000Z",
+      "ended_at": "2026-11-22T02:23:53.344000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Xvo8scJ8VCinmomupdhqus",
+      "name": "mcp__clickstack__clickstack_timeseries",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "startTime": "2026-11-21T21:38:14Z",
+        "endTime": "2026-11-22T02:18:54Z"
+      },
+      "raw_result": "MCP error -32602: Input validation error: Invalid arguments for tool clickstack_timeseries: Required at select\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"sourceId\":{\"type\":\"string\",\"description\":\"Source to query. Call clickstack_list_sources to find source IDs.\"},\"select\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"aggFn\":{\"type\":\"string\",\"enum\":[\"avg\",\"count\",\"count_distinct\",\"last_value\",\"max\",\"min\",\"quantile\",\"sum\",\"none\",\"increase\"],\"description\":\"How rows are aggregated into this series:\\n  count – count matching rows (no valueExpression needed)\\n  sum / avg / min / max – aggregate a numeric column (valueExpression required)\\n  count_distinct – unique value count (valueExpression required)\\n  quantile – percentile; also set level (valueExpression required)\\n  last_value – most recent value of a column\\n  none – pass a raw expression through unchanged\\n  increase – METRIC-ONLY (Sum/counter): per-bucket counter increase, reset-aware. Requires metricType:\\\"sum\\\" and metricName.\"},\"valueExpression\":{\"type\":\"string\",\"description\":\"ClickHouse SQL expression to aggregate. Required for every aggFn except \\\"count\\\". Top-level columns are PascalCase (Duration, StatusCode); map attributes use bracket syntax: SpanAttributes['key'], ResourceAttributes['key']. Any ClickHouse expression is allowed — common useful forms: \\\"Duration / 1e6\\\" (ns→ms), \\\"toFloat64OrZero(SpanAttributes['response.size_bytes'])\\\" (cast attribute), \\\"if(StatusCode = 'STATUS_CODE_ERROR', 1, 0)\\\" (boolean→numeric for ratios).\\n\\nMETRIC SOURCES: optional — defaults to \\\"Value\\\" (the metric value column) when metricType/metricName are set. Set explicitly only if you want to transform the metric value (e.g. \\\"Value / 1e6\\\").\"},\"where\":{\"type\":\"string\",\"default\":\"\",\"description\":\"Conditional aggregation filter — restricts which rows are included in THIS metric (combined with the top-level time/where filter via AND). Compiles to <aggFn>If(...): e.g. quantile + where=Timestamp<X → quantileIf(0.99)(Duration, Timestamp<X). Use this to compute before/after deltas or per-segment metrics in a single query: set where: \\\"Timestamp < '2026-05-09T23:40:00Z'\\\" on one item and \\\"Timestamp >= '2026-05-09T23:40:00Z'\\\" on another to get baseline-vs-anomaly p99 in one round trip — much faster than re-running the same query with a different time range. Examples (lucene): \\\"level:error\\\", \\\"service.name:api AND http.status_code:>=500\\\". Set whereLanguage:\\\"sql\\\" for raw SQL conditions like \\\"SpanAttributes['http.method'] = 'POST'\\\" or \\\"Timestamp < '2026-05-09 23:40:00'\\\".\"},\"whereLanguage\":{\"type\":\"string\",\"enum\":[\"lucene\",\"sql\"],\"default\":\"lucene\",\"description\":\"Query language for the per-item conditional filter. Use \\\"sql\\\" when comparing to literal timestamps or arbitrary attribute expressions.\"},\"alias\":{\"type\":\"string\",\"description\":\"Display label for this series, used in chart legends, table column headers, CSV exports, and onClick templates. Always set a short, readable label (e.g. \\\"Requests\\\", \\\"P95 Latency\\\", \\\"Error Rate\\\"); without one the UI shows the raw expression, e.g. quantile(0.95)(Duration).\"},\"level\":{\"type\":\"string\",\"enum\":[\"0.5\",\"0.9\",\"0.95\",\"0.99\"],\"description\":\"Percentile for aggFn:\\\"quantile\\\" (0.95 = p95). Only valid with quantile; required when using quantile on a histogram or exponential histogram metric.\"},\"metricType\":{\"type\":\"string\",\"enum\":[\"gauge\",\"sum\",\"histogram\",\"exponential histogram\"],\"description\":\"METRIC SOURCES ONLY. OTel metric kind of metricName. Set together with metricName on every item when sourceId is a metric source. Discover via clickstack_describe_source (sample) or clickstack_describe_metric.\"},\"metricName\":{\"type\":\"string\",\"description\":\"METRIC SOURCES ONLY. OTel metric name (e.g. \\\"system.cpu.utilization\\\", \\\"http.server.request.duration\\\"). Set together with metricType. Discover via clickstack_list_metrics or clickstack_describe_source.\"},\"isDelta\":{\"type\":\"boolean\",\"description\":\"METRIC SOURCES ONLY (gauge metrics). When true, computes the Prometheus-style delta over each bucket: (argMax(Value) - argMin(Value)) * bucketSecs / timeDiff. Use for cumulative gauges where you want to chart growth per bucket.\"}},\"required\":[\"aggFn\"],\"additionalProperties\":false},\"minItems\":1,\"maxItems\":10,\"description\":\"Metrics to plot on the chart. Each item defines one series. Example: [{ aggFn: \\\"count\\\" }, { aggFn: \\\"avg\\\", valueExpression: \\\"Duration\\\" }]\"},\"shape\":{\"type\":\"string\",\"enum\":[\"line\",\"stacked_bar\",\"stacked_line\"],\"default\":\"line\",\"description\":\"Chart type. \\\"stacked_line\\\" is a stacked area chart.\"},\"where\":{\"type\":\"string\",\"default\":\"\",\"description\":\"Row filter applied to ALL select items. Scopes the entire query — use to restrict by service, severity, etc. Each select item can also have its own per-metric \\\"where\\\" for cohort comparisons. When both are set, they are ANDed together.\"},\"whereLanguage\":{\"type\":\"string\",\"enum\":[\"lucene\",\"sql\"],\"default\":\"lucene\",\"description\":\"Language of the \\\"where\\\" filter. The syntax in \\\"where\\\" MUST match this setting.\\n  Lucene: Column:value, Column.mapKey:value, Column:>100\\n  SQL:    Column = 'value', SpanAttributes['key'] = 'value'\\n\\nLucene supports comparisons (>= > < <=), wildcards (field:val*), ranges ([1 TO 5]), and map attributes via dot notation. Use \\\"sql\\\" for IN(...) lists, complex expressions, or function calls.\\nIMPORTANT: Lucene field:value is a SUBSTRING match (ilike), not exact equality. field:val* is prefix-within-substring, not a true prefix match. For exact matching, quote the value (field:\\\"value\\\", case-sensitive) or use SQL: WHERE field = 'value'. For reliable wildcards, use SQL: WHERE field LIKE 'val%'.\\n\\nCommon mistake: writing Column:value (Lucene) but setting whereLanguage to \\\"sql\\\". If your filter uses colon syntax, use \\\"lucene\\\".\"},\"groupBy\":{\"type\":\"string\",\"description\":\"Column(s) or ClickHouse expression(s) to group/split by, as one entry or a comma-delimited list. Multiple entries give a multi-dimensional breakdown in one query (e.g. \\\"ServiceName, SpanName, StatusMessage\\\") instead of one query per dimension; a table gets one row per distinct combination. Top-level columns use PascalCase (\\\"SpanName\\\", \\\"StatusCode\\\"). Map attributes: SpanAttributes['key'], ResourceAttributes['key'].\\n\\nArbitrary ClickHouse expressions are also allowed in groupBy — useful when you need to group by a derived column without falling back to raw SQL:\\n  - \\\"substring(Body, 1, 80)\\\" — group by body prefix (log pattern bucketing)\\n  - \\\"toStartOfInterval(Timestamp, INTERVAL 5 MINUTE)\\\" — explicit time bucketing in a table view, alongside another dimension (granularity only works for line/stacked_bar)\\n  - \\\"JSONExtractString(Body, 'event')\\\" — parse a JSON field from the body\\n  - \\\"if(Duration > 1e9, 'slow', 'fast')\\\" — coarse boolean buckets\\nComma splitting is bracket-aware, so multi-arg function calls work as single entries.\"},\"orderBy\":{\"type\":\"string\",\"description\":\"Sort results by this column. When ordering by an alias that contains spaces or special characters, wrap the alias in quotes: e.g. '\\\"P95 Latency\\\" DESC'.\"},\"granularity\":{\"type\":\"string\",\"description\":\"Time bucket size for the chart. Format: \\\"<number> <unit>\\\" where unit is second, minute, hour, or day.\\nCORRECT: \\\"1 minute\\\", \\\"5 minute\\\", \\\"1 hour\\\", \\\"1 day\\\"\\nWRONG:   \\\"1m\\\", \\\"5min\\\", \\\"1h\\\" (abbreviations are not supported)\\n\\nOmit to let HyperDX pick automatically based on the time range.\"},\"startTime\":{\"type\":\"string\",\"description\":\"Start of the query window as ISO 8601. Default: 15 minutes ago. If results are empty, try a wider range (e.g. 24 hours).\"},\"endTime\":{\"type\":\"string\",\"description\":\"End of the query window as ISO 8601. Default: now.\"}},\"required\":[\"sourceId\",\"select\"],\"additionalProperties\":false,\"$schema\":\"http://json-schema.org/draft-07/schema#\"}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__clickstack__clickstack_timeseries\" to load the tool, then call it again.",
+      "result_size_bytes": 8243,
+      "classification": "rejected",
+      "raw_result_text": "MCP error -32602: Input validation error: Invalid arguments for tool clickstack_timeseries: Required at select\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\",\"properties\":{\"sourceId\":{\"type\":\"string\",\"description\":\"Source to query. Call clickstack_list_sources to find source IDs.\"},\"select\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"aggFn\":{\"type\":\"string\",\"enum\":[\"avg\",\"count\",\"count_distinct\",\"last_value\",\"max\",\"min\",\"quantile\",\"sum\",\"none\",\"increase\"],\"description\":\"How rows are aggregated into this series:\\n  count – count matching rows (no valueExpression needed)\\n  sum / avg / min / max – aggregate a numeric column (valueExpression required)\\n  count_distinct – unique value count (valueExpression required)\\n  quantile – percentile; also set level (valueExpression required)\\n  last_value – most recent value of a column\\n  none – pass a raw expression through unchanged\\n  increase – METRIC-ONLY (Sum/counter): per-bucket counter increase, reset-aware. Requires metricType:\\\"sum\\\" and metricName.\"},\"valueExpression\":{\"type\":\"string\",\"description\":\"ClickHouse SQL expression to aggregate. Required for every aggFn except \\\"count\\\". Top-level columns are PascalCase (Duration, StatusCode); map attributes use bracket syntax: SpanAttributes['key'], ResourceAttributes['key']. Any ClickHouse expression is allowed — common useful forms: \\\"Duration / 1e6\\\" (ns→ms), \\\"toFloat64OrZero(SpanAttributes['response.size_bytes'])\\\" (cast attribute), \\\"if(StatusCode = 'STATUS_CODE_ERROR', 1, 0)\\\" (boolean→numeric for ratios).\\n\\nMETRIC SOURCES: optional — defaults to \\\"Value\\\" (the metric value column) when metricType/metricName are set. Set explicitly only if you want to transform the metric value (e.g. \\\"Value / 1e6\\\").\"},\"where\":{\"type\":\"string\",\"default\":\"\",\"description\":\"Conditional aggregation filter — restricts which rows are included in THIS metric (combined with the top-level time/where filter via AND). Compiles to <aggFn>If(...): e.g. quantile + where=Timestamp<X → quantileIf(0.99)(Duration, Timestamp<X). Use this to compute before/after deltas or per-segment metrics in a single query: set where: \\\"Timestamp < '2026-05-09T23:40:00Z'\\\" on one item and \\\"Timestamp >= '2026-05-09T23:40:00Z'\\\" on another to get baseline-vs-anomaly p99 in one round trip — much faster than re-running the same query with a different time range. Examples (lucene): \\\"level:error\\\", \\\"service.name:api AND http.status_code:>=500\\\". Set whereLanguage:\\\"sql\\\" for raw SQL conditions like \\\"SpanAttributes['http.method'] = 'POST'\\\" or \\\"Timestamp < '2026-05-09 23:40:00'\\\".\"},\"whereLanguage\":{\"type\":\"string\",\"enum\":[\"lucene\",\"sql\"],\"default\":\"lucene\",\"description\":\"Query language for the per-item conditional filter. Use \\\"sql\\\" when comparing to literal timestamps or arbitrary attribute expressions.\"},\"alias\":{\"type\":\"string\",\"description\":\"Display label for this series, used in chart legends, table column headers, CSV exports, and onClick templates. Always set a short, readable label (e.g. \\\"Requests\\\", \\\"P95 Latency\\\", \\\"Error Rate\\\"); without one the UI shows the raw expression, e.g. quantile(0.95)(Duration).\"},\"level\":{\"type\":\"string\",\"enum\":[\"0.5\",\"0.9\",\"0.95\",\"0.99\"],\"description\":\"Percentile for aggFn:\\\"quantile\\\" (0.95 = p95). Only valid with quantile; required when using quantile on a histogram or exponential histogram metric.\"},\"metricType\":{\"type\":\"string\",\"enum\":[\"gauge\",\"sum\",\"histogram\",\"exponential histogram\"],\"description\":\"METRIC SOURCES ONLY. OTel metric kind of metricName. Set together with metricName on every item when sourceId is a metric source. Discover via clickstack_describe_source (sample) or clickstack_describe_metric.\"},\"metricName\":{\"type\":\"string\",\"description\":\"METRIC SOURCES ONLY. OTel metric name (e.g. \\\"system.cpu.utilization\\\", \\\"http.server.request.duration\\\"). Set together with metricType. Discover via clickstack_list_metrics or clickstack_describe_source.\"},\"isDelta\":{\"type\":\"boolean\",\"description\":\"METRIC SOURCES ONLY (gauge metrics). When true, computes the Prometheus-style delta over each bucket: (argMax(Value) - argMin(Value)) * bucketSecs / timeDiff. Use for cumulative gauges where you want to chart growth per bucket.\"}},\"required\":[\"aggFn\"],\"additionalProperties\":false},\"minItems\":1,\"maxItems\":10,\"description\":\"Metrics to plot on the chart. Each item defines one series. Example: [{ aggFn: \\\"count\\\" }, { aggFn: \\\"avg\\\", valueExpression: \\\"Duration\\\" }]\"},\"shape\":{\"type\":\"string\",\"enum\":[\"line\",\"stacked_bar\",\"stacked_line\"],\"default\":\"line\",\"description\":\"Chart type. \\\"stacked_line\\\" is a stacked area chart.\"},\"where\":{\"type\":\"string\",\"default\":\"\",\"description\":\"Row filter applied to ALL select items. Scopes the entire query — use to restrict by service, severity, etc. Each select item can also have its own per-metric \\\"where\\\" for cohort comparisons. When both are set, they are ANDed together.\"},\"whereLanguage\":{\"type\":\"string\",\"enum\":[\"lucene\",\"sql\"],\"default\":\"lucene\",\"description\":\"Language of the \\\"where\\\" filter. The syntax in \\\"where\\\" MUST match this setting.\\n  Lucene: Column:value, Column.mapKey:value, Column:>100\\n  SQL:    Column = 'value', SpanAttributes['key'] = 'value'\\n\\nLucene supports comparisons (>= > < <=), wildcards (field:val*), ranges ([1 TO 5]), and map attributes via dot notation. Use \\\"sql\\\" for IN(...) lists, complex expressions, or function calls.\\nIMPORTANT: Lucene field:value is a SUBSTRING match (ilike), not exact equality. field:val* is prefix-within-substring, not a true prefix match. For exact matching, quote the value (field:\\\"value\\\", case-sensitive) or use SQL: WHERE field = 'value'. For reliable wildcards, use SQL: WHERE field LIKE 'val%'.\\n\\nCommon mistake: writing Column:value (Lucene) but setting whereLanguage to \\\"sql\\\". If your filter uses colon syntax, use \\\"lucene\\\".\"},\"groupBy\":{\"type\":\"string\",\"description\":\"Column(s) or ClickHouse expression(s) to group/split by, as one entry or a comma-delimited list. Multiple entries give a multi-dimensional breakdown in one query (e.g. \\\"ServiceName, SpanName, StatusMessage\\\") instead of one query per dimension; a table gets one row per distinct combination. Top-level columns use PascalCase (\\\"SpanName\\\", \\\"StatusCode\\\"). Map attributes: SpanAttributes['key'], ResourceAttributes['key'].\\n\\nArbitrary ClickHouse expressions are also allowed in groupBy — useful when you need to group by a derived column without falling back to raw SQL:\\n  - \\\"substring(Body, 1, 80)\\\" — group by body prefix (log pattern bucketing)\\n  - \\\"toStartOfInterval(Timestamp, INTERVAL 5 MINUTE)\\\" — explicit time bucketing in a table view, alongside another dimension (granularity only works for line/stacked_bar)\\n  - \\\"JSONExtractString(Body, 'event')\\\" — parse a JSON field from the body\\n  - \\\"if(Duration > 1e9, 'slow', 'fast')\\\" — coarse boolean buckets\\nComma splitting is bracket-aware, so multi-arg function calls work as single entries.\"},\"orderBy\":{\"type\":\"string\",\"description\":\"Sort results by this column. When ordering by an alias that contains spaces or special characters, wrap the alias in quotes: e.g. '\\\"P95 Latency\\\" DESC'.\"},\"granularity\":{\"type\":\"string\",\"description\":\"Time bucket size for the chart. Format: \\\"<number> <unit>\\\" where unit is second, minute, hour, or day.\\nCORRECT: \\\"1 minute\\\", \\\"5 minute\\\", \\\"1 hour\\\", \\\"1 day\\\"\\nWRONG:   \\\"1m\\\", \\\"5min\\\", \\\"1h\\\" (abbreviations are not supported)\\n\\nOmit to let HyperDX pick automatically based on the time range.\"},\"startTime\":{\"type\":\"string\",\"description\":\"Start of the query window as ISO 8601. Default: 15 minutes ago. If results are empty, try a wider range (e.g. 24 hours).\"},\"endTime\":{\"type\":\"string\",\"description\":\"End of the query window as ISO 8601. Default: now.\"}},\"required\":[\"sourceId\",\"select\"],\"additionalProperties\":false,\"$schema\":\"http://json-schema.org/draft-07/schema#\"}\nIf your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__clickstack__clickstack_timeseries\" to load the tool, then call it again.",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:23:56.749000Z",
+      "ended_at": "2026-11-22T02:23:56.775000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RXhaqTPe3d1x4s5CWcKuw2",
+      "name": "mcp__clickstack__clickstack_timeseries",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "select": [
+          {
+            "aggFn": "count",
+            "alias": "Checkout errors"
+          }
+        ],
+        "where": "ServiceName = 'checkout' AND SpanKind = 'Server' AND StatusCode = 'Error'",
+        "whereLanguage": "sql",
+        "granularity": "5 minute",
+        "startTime": "2026-11-21T21:38:14Z",
+        "endTime": "2026-11-22T02:18:54Z"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Checkout errors\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Checkout errors\": \"3\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:10:00Z\"\n      },\n      {\n        \"Checkout errors\": \"7\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:15:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:50:00Z\"\n      },\n      {\n        \"Checkout errors\": \"21\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:55:00Z\"\n      },\n      {\n        \"Checkout errors\": \"17\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:00:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:15:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:20:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:30:00Z\"\n      },\n      {\n        \"Checkout errors\": \"6\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:20:00Z\"\n      },\n      {\n        \"Checkout errors\": \"9\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:25:00Z\"\n      },\n      {\n        \"Checkout errors\": \"5\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:30:00Z\"\n      }\n    ],\n    \"rows\": 11,\n    \"statistics\": {\n      \"elapsed\": 0.008047583,\n      \"rows_read\": 32768,\n      \"bytes_read\": 315349\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 1457,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Checkout errors\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Checkout errors\": \"3\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:10:00Z\"\n      },\n      {\n        \"Checkout errors\": \"7\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:15:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:50:00Z\"\n      },\n      {\n        \"Checkout errors\": \"21\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:55:00Z\"\n      },\n      {\n        \"Checkout errors\": \"17\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:00:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:15:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:20:00Z\"\n      },\n      {\n        \"Checkout errors\": \"1\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:30:00Z\"\n      },\n      {\n        \"Checkout errors\": \"6\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:20:00Z\"\n      },\n      {\n        \"Checkout errors\": \"9\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:25:00Z\"\n      },\n      {\n        \"Checkout errors\": \"5\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:30:00Z\"\n      }\n    ],\n    \"rows\": 11,\n    \"statistics\": {\n      \"elapsed\": 0.008047583,\n      \"rows_read\": 32768,\n      \"bytes_read\": 315349\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:23:58.297000Z",
+      "ended_at": "2026-11-22T02:23:58.333000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 6,
+  "final_answer": "**Answer: 3 separate firings, by my reconstruction. The first began around 22:15Z and the last cleared at 01:45Z. Only the last of the three is recorded in the alert's own history.**\n\n**Alert definition** (`Checkout error rate high`, id `6b020ae48b0939c692affe4a`): count of checkout server spans with `StatusCode = 'Error'`, evaluated every 5 minutes, fires when the count is above 2.\n\n**Why this is a reconstruction:** the alert's history only returns the most recent ~20 evaluations (00:40Z onward), so the 21:38–02:18 window isn't fully covered. I rebuilt the evaluations from the raw error counts in 5-minute buckets, using the pattern in the history where the evaluation at time T reads the bucket [T−5m, T):\n\n| Error bucket (UTC) | Errors | Above 2? |\n|---|---|---|\n| 22:10 | 3 | yes |\n| 22:15 | 7 | yes |\n| 22:50 | 1 | no |\n| 22:55 | 21 | yes |\n| 23:00 | 17 | yes |\n| 01:20 | 6 | yes |\n| 01:25 | 9 | yes |\n| 01:30 | 5 | yes |\n\nConsecutive breaching buckets form three episodes:\n\n1. **Fired 22:15Z, cleared 22:25Z.** Breaching buckets 22:10 and 22:15; the 22:20 bucket had no errors. This episode is inferred only and does not appear in the alert history.\n2. **Fired 23:00Z, cleared 23:10Z.** Breaching buckets 22:55 and 23:00 (21 and 17 errors). Also inferred only.\n3. **Fired 01:25Z, cleared 01:45Z.** Breaching buckets 01:20, 01:25, 01:30. The history confirms ALERT evaluations at 01:25, 01:30 and 01:35, and an evaluation at 01:40 in ERROR state (the bucket was empty, but the webhook delivery failed). The first OK evaluation was at 01:45Z.\n\n**Answers:**\n- **Count:** 3 separate firings (inferred from the error data; only the 01:25Z episode is confirmed by the alert history).\n- **First fired:** about 22:15Z, from the errors in the 22:10 bucket. This is earlier than anything the alert history shows.\n- **Last cleared:** 01:45Z, the first OK evaluation after the 01:25–01:35 firing.\n\n**Uncertainties:**\n- The 22:15Z and 23:00Z firings are inferred from the raw counts and the evaluation timing, not from recorded alert state changes.\n- The 01:40Z evaluation was in ERROR rather than OK because the webhook `no-delivery` failed. The alert state therefore stayed off OK for that cycle, and the webhook failed on every ALERT transition, so the notifications for these firings were likely not delivered.\n- Whether earlier history (before 00:40Z) contains additional firings or state differences that my reconstruction would miss is unknown, since the history tool doesn't return it.",
+  "tokens": {
+    "input": 12,
+    "output": 4454,
+    "cache_read": 66544,
+    "cache_write": 16410,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.00617564,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.131,
+  "started_at": "2026-11-22T02:23:49.216397Z",
+  "ended_at": "2026-11-22T02:24:12.729205Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

@@ -1,0 +1,91 @@
+id: i13-verify-fix
+text: After its last release, recommendation started handling much larger product lists per request.
+  Another version went out at about {fix.start}. Are the lists back to their earlier size?
+windows:
+  fix:
+    anchor: I13.fix
+    start_offset_seconds: 0
+    end_offset_seconds: 60
+  before:
+    anchor: I13.deploy
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+  during:
+    anchor: I13.start
+    start_offset_seconds: 0
+    end_anchor: I13.fix
+    end_offset_seconds: 0
+  after:
+    anchor: I13.fix
+    start_offset_seconds: 60
+    end_offset_seconds: 600
+reference_queries:
+- id: product-count
+  sql: |
+    SELECT maxIf(n, Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) AS normal_count,
+           maxIf(n, Timestamp >= parseDateTime64BestEffort('{during.start}', 9) AND Timestamp < parseDateTime64BestEffort('{during.end}', 9)) AS peak_during,
+           maxIf(n, Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS max_after,
+           countIf(Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS spans_after,
+           (SELECT count() FROM otel.logs_dedup WHERE ServiceName = 'recommendation' AND Body LIKE 'get_product_list: cache %' AND Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)) AS cache_logs_after
+    FROM (
+      SELECT Timestamp, toUInt64OrNull(SpanAttributes['demo.product.count']) AS n
+      FROM otel.traces_dedup WHERE ServiceName = 'recommendation' AND SpanName = 'get_product_list' AND mapContains(SpanAttributes, 'demo.product.count')
+        AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9)
+    )
+    WHERE n IS NOT NULL
+    -- A fix must show: growth before it, requests after it, and lists back to their pre-problem size.
+    HAVING normal_count > 0 AND peak_during > 10 * normal_count AND spans_after > 0 AND max_after <= normal_count AND cache_logs_after = 0
+  facts:
+    normal_count:
+      column: normal_count
+      computation: Highest demo.product.count in the half hour before the first release.
+    peak_during:
+      column: peak_during
+      computation: Highest demo.product.count before the fix.
+    max_after:
+      column: max_after
+      computation: Highest demo.product.count from one to ten minutes after it.
+checks:
+- id: normal
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says yes: after the new version recommendation handles {max_after} products per request again,
+    as it did before the problem ({normal_count}), backed by retrieved spans from after the release.'
+  evidence_based: true
+- id: compared
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Compares recommendation's behavior after the release with during the problem, not only after.
+- id: peak
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says how far the list had grown before the fix, about {peak_during} products.
+- id: logs
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Notes that recommendation's cache hit and miss logs stopped after the release.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: verification
+  difficulty: medium
+  capability:
+  - before-after
+  - attribute-lookup
+  incident: I13
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

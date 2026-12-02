@@ -1,0 +1,90 @@
+id: s1-explain-trace
+text: 'Explain trace {trace_id}: which services did it pass through, and which service spent the most
+  time on its own work, not counting time waiting on other services?'
+windows:
+  at:
+    anchor: S1.traced
+    start_offset_seconds: -60
+    end_offset_seconds: 600
+values:
+  trace_id: S1.traced.trace_id
+reference_queries:
+- id: self-time
+  sql: |
+    WITH spans AS (
+      SELECT SpanId, ParentSpanId, ServiceName, SpanKind,
+             toInt64(toUnixTimestamp64Nano(Timestamp)) AS start_ns,
+             start_ns + toInt64(Duration) AS end_ns
+      FROM otel.traces_dedup
+      WHERE TraceId = '{trace_id}' AND Timestamp >= parseDateTime64BestEffort('{at.start}', 9) AND Timestamp < parseDateTime64BestEffort('{at.end}', 9)
+    ),
+    waits AS (
+      -- Union length of the children's intervals, each clipped to the parent.
+      SELECT p.SpanId AS SpanId,
+             arrayFold(
+               (acc, interval) -> (acc.1 + greatest(toInt64(0), interval.2 - greatest(interval.1, acc.2)),
+                                   greatest(acc.2, interval.2)),
+               arraySort(groupArray((greatest(c.start_ns, p.start_ns), least(c.end_ns, p.end_ns)))),
+               (toInt64(0), toInt64(0))
+             ).1 AS waited
+      FROM spans AS p
+      INNER JOIN spans AS c ON c.ParentSpanId = p.SpanId
+      GROUP BY p.SpanId
+    )
+    -- Services within 1.5x of the most own work are near-tied: which leads depends on how it's
+    -- counted, so each is a valid answer.
+    SELECT arrayReverseSort(x -> x.2, groupArray((service, self_ns))) AS ranked,
+           arrayMap(x -> x.1, arrayFilter(x -> 1.5 * x.2 >= ranked[1].2, ranked)) AS near,
+           if(length(near) = 1, near[1],
+              concat('one of the near-tied ', arrayStringConcat(arrayPopBack(near), ', '), ' or ', near[-1])) AS top_service,
+           arrayStringConcat(arraySort(groupArray(service)), ', ') AS services
+    FROM (
+      -- Client and producer spans are waits on another service, so they add no work of their own.
+      SELECT s.ServiceName AS service,
+             sumIf(greatest(s.end_ns - s.start_ns - w.waited, 0), s.SpanKind NOT IN ('Client', 'Producer')) AS self_ns
+      FROM spans AS s
+      LEFT JOIN waits AS w ON s.SpanId = w.SpanId
+      GROUP BY service
+    )
+    HAVING ranked[1].2 > 0
+  facts:
+    top_service:
+      column: top_service
+      computation: 'The service with the most self time, or every service within 1.5x of it: each non-client
+        span''s duration minus the union of its children''s intervals within it.'
+    services:
+      column: services
+      computation: Every service with a span in the trace.
+checks:
+- id: top
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names {top_service} as the service that spent the most time on its own work (its spans' durations
+    minus the time their child spans cover; time inside its outbound calls counts as waiting). The longest
+    end-to-end span or the service with the most spans is not this.
+- id: services
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Lists the services the trace passed through, consistent with {services}, missing at most one.
+    Services that only consumed the order event in their own linked traces are not participants; mentioning
+    them as linked is fine.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - trace-analysis
+  - critical-path
+  incident: S1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,349 @@
+{
+  "id": "6c7bd50a-a1ba-4283-a9ae-6a558c483ded",
+  "run_id": "signoz-2026-11-23-haiku",
+  "question_id": "checkout-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "checkout-health",
+    "text": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-22T19:11:14Z and 2026-11-22T19:41:14Z.",
+    "windows": {
+      "window": {
+        "start": "2026-11-22T19:11:14Z",
+        "end": "2026-11-22T19:41:14Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-22T19:11:14Z', 9), parseDateTime64BestEffort('2026-11-22T19:41:14Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T19:11:14Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T19:41:14Z', 9)\nHAVING count() > 0",
+      "placeorder-span-buckets": "-- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and\n-- histogram_quantile interpolates within the p95's bucket. The same edges over the same\n-- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge\n-- is never accepted. Only Grafana runs hold these buckets, so only they key this path.\nWITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b\nSELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-22T19:11:14Z', 9), parseDateTime64BestEffort('2026-11-22T19:41:14Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,\n       arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,\n       arrayPushBack(finite, countEqual(found, 0)) AS counts,\n       arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,\n       round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,\n         (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n           * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-22T19:11:14Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T19:41:14Z', 9)\nHAVING count() > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "f54133466df309c368a8a3fddca4b1fbb83053c72d403542faa2eebed6cb1cdb",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__signoz__signoz_aggregate_logs",
+    "mcp__signoz__signoz_aggregate_traces",
+    "mcp__signoz__signoz_check_metric_cardinality",
+    "mcp__signoz__signoz_check_metric_usage",
+    "mcp__signoz__signoz_execute_builder_query",
+    "mcp__signoz__signoz_fetch_doc",
+    "mcp__signoz__signoz_get_ai_pricing",
+    "mcp__signoz__signoz_get_alert",
+    "mcp__signoz__signoz_get_alert_history",
+    "mcp__signoz__signoz_get_dashboard",
+    "mcp__signoz__signoz_get_field_keys",
+    "mcp__signoz__signoz_get_field_values",
+    "mcp__signoz__signoz_get_notification_channel",
+    "mcp__signoz__signoz_get_org_overview",
+    "mcp__signoz__signoz_get_service_map",
+    "mcp__signoz__signoz_get_service_top_operations",
+    "mcp__signoz__signoz_get_top_metrics",
+    "mcp__signoz__signoz_get_trace_details",
+    "mcp__signoz__signoz_get_view",
+    "mcp__signoz__signoz_list_ai_attribute_mappings",
+    "mcp__signoz__signoz_list_alert_rules",
+    "mcp__signoz__signoz_list_alerts",
+    "mcp__signoz__signoz_list_dashboard_templates",
+    "mcp__signoz__signoz_list_dashboards",
+    "mcp__signoz__signoz_list_metrics",
+    "mcp__signoz__signoz_list_notification_channels",
+    "mcp__signoz__signoz_list_services",
+    "mcp__signoz__signoz_list_views",
+    "mcp__signoz__signoz_query_metrics",
+    "mcp__signoz__signoz_search_docs",
+    "mcp__signoz__signoz_search_logs",
+    "mcp__signoz__signoz_search_traces",
+    "mcp__signoz__signoz_test_ai_attribute_mapping"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1virqxan/workspace",
+    "session_id": "6c7bd50a-a1ba-4283-a9ae-6a558c483ded",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__signoz__signoz_aggregate_logs",
+      "mcp__signoz__signoz_aggregate_traces",
+      "mcp__signoz__signoz_check_metric_cardinality",
+      "mcp__signoz__signoz_check_metric_usage",
+      "mcp__signoz__signoz_execute_builder_query",
+      "mcp__signoz__signoz_fetch_doc",
+      "mcp__signoz__signoz_get_ai_pricing",
+      "mcp__signoz__signoz_get_alert",
+      "mcp__signoz__signoz_get_alert_history",
+      "mcp__signoz__signoz_get_dashboard",
+      "mcp__signoz__signoz_get_field_keys",
+      "mcp__signoz__signoz_get_field_values",
+      "mcp__signoz__signoz_get_notification_channel",
+      "mcp__signoz__signoz_get_org_overview",
+      "mcp__signoz__signoz_get_service_map",
+      "mcp__signoz__signoz_get_service_top_operations",
+      "mcp__signoz__signoz_get_top_metrics",
+      "mcp__signoz__signoz_get_trace_details",
+      "mcp__signoz__signoz_get_view",
+      "mcp__signoz__signoz_list_ai_attribute_mappings",
+      "mcp__signoz__signoz_list_alert_rules",
+      "mcp__signoz__signoz_list_alerts",
+      "mcp__signoz__signoz_list_dashboard_templates",
+      "mcp__signoz__signoz_list_dashboards",
+      "mcp__signoz__signoz_list_metrics",
+      "mcp__signoz__signoz_list_notification_channels",
+      "mcp__signoz__signoz_list_services",
+      "mcp__signoz__signoz_list_views",
+      "mcp__signoz__signoz_query_metrics",
+      "mcp__signoz__signoz_search_docs",
+      "mcp__signoz__signoz_search_logs",
+      "mcp__signoz__signoz_search_traces",
+      "mcp__signoz__signoz_test_ai_attribute_mapping"
+    ],
+    "mcp_servers": [
+      {
+        "name": "signoz",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [
+      "mcp__signoz__compare_metrics",
+      "mcp__signoz__debug_service_errors",
+      "mcp__signoz__incident_triage",
+      "mcp__signoz__latency_analysis"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "a782ec2c-1084-4641-9af7-dfc910cf00f7",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1virqxan/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1virqxan/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/11844.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1virqxan/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__signoz__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1virqxan/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "6c7bd50a-a1ba-4283-a9ae-6a558c483ded",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1virqxan/.claude/projects",
+    "--disallowedTools",
+    "mcp__signoz__signoz_create_alert,mcp__signoz__signoz_create_dashboard,mcp__signoz__signoz_create_notification_channel,mcp__signoz__signoz_create_view,mcp__signoz__signoz_delete_alert,mcp__signoz__signoz_delete_dashboard,mcp__signoz__signoz_delete_notification_channel,mcp__signoz__signoz_delete_view,mcp__signoz__signoz_import_dashboard,mcp__signoz__signoz_patch_dashboard,mcp__signoz__signoz_update_alert,mcp__signoz__signoz_update_dashboard,mcp__signoz__signoz_update_notification_channel,mcp__signoz__signoz_update_view,mcp__signoz__signoz_submit_feedback"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01Bs3Q1fbKgfJfexXzDSrN8A",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__signoz__signoz_list_services,mcp__signoz__signoz_aggregate_traces,mcp__signoz__signoz_get_service_top_operations,mcp__signoz__signoz_get_field_values",
+        "max_results": 4
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_list_services"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_aggregate_traces"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_get_service_top_operations"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_get_field_values"
+        }
+      ],
+      "result_size_bytes": 314,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_list_services\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_aggregate_traces\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_get_service_top_operations\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_get_field_values\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-23T00:22:46.482000Z",
+      "ended_at": "2026-11-23T00:22:46.495000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01FyDNuXy4Yt2UeakchzJNEm",
+      "name": "mcp__signoz__signoz_list_services",
+      "arguments": {
+        "start": "2026-11-22T19:11:14Z",
+        "end": "2026-11-22T19:41:14Z",
+        "searchContext": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-22T19:11:14Z and 2026-11-22T19:41:14Z."
+      },
+      "raw_result": "{\"data\":[{\"avgDuration\":18128233763.157894,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"order-consumed\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":72624809836.00005,\"serviceName\":\"accounting\",\"webUrl\":\"http://localhost:18080/services/accounting\"},{\"avgDuration\":7965676.140350877,\"callRate\":0.095,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.AdService/GetAds\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":171,\"numErrors\":0,\"p99\":25901574.800000034,\"serviceName\":\"ad\",\"webUrl\":\"http://localhost:18080/services/ad\"},{\"avgDuration\":921225.147928994,\"callRate\":0.5633333333333334,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /oteldemo.CartService/GetCart\",\"POST /oteldemo.CartService/AddItem\",\"POST /oteldemo.CartService/EmptyCart\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":1014,\"numErrors\":0,\"p99\":4624499,\"serviceName\":\"cart\",\"webUrl\":\"http://localhost:18080/services/cart\"},{\"avgDuration\":40095340.82105263,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.CheckoutService/PlaceOrder\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":75125323.5,\"serviceName\":\"checkout\",\"webUrl\":\"http://localhost:18080/services/checkout\"},{\"avgDuration\":59209.27067669173,\"callRate\":0.14777777777777779,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"Currency/Convert\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":266,\"numErrors\":0,\"p99\":335810.75000000466,\"serviceName\":\"currency\",\"webUrl\":\"http://localhost:18080/services/currency\"},{\"avgDuration\":10252759.189473685,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /send_order_confirmation\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":18926671.980000023,\"serviceName\":\"email\",\"webUrl\":\"http://localhost:18080/services/email\"},{\"avgDuration\":52381330.231578946,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"orders receive\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":98128445.52,\"serviceName\":\"fraud-detection\",\"webUrl\":\"http://localhost:18080/services/fraud-detection\"},{\"avgDuration\":9319051.50363196,\"callRate\":1.1472222222222221,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"GET\",\"POST\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2065,\"numErrors\":0,\"p99\":64693961.999999955,\"serviceName\":\"frontend\",\"webUrl\":\"http://localhost:18080/services/frontend\"},{\"avgDuration\":10038802.905569008,\"callRate\":1.1472222222222221,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"ingress\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2065,\"numErrors\":0,\"p99\":64803519.999999925,\"serviceName\":\"frontend-proxy\",\"webUrl\":\"http://localhost:18080/services/frontend-proxy\"},{\"avgDuration\":17365557.234993614,\"callRate\":0.87,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"user_get_ads\",\"user_checkout_multi\",\"user_view_cart\",\"user_browse_product\",\"user_add_to_cart\",\"user_get_recommendations\",\"user_index\",\"user_checkout_single\",\"user_session_start\",\"user_index_reload\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":1566,\"numErrors\":0,\"p99\":100548115.99999994,\"serviceName\":\"load-generator\",\"webUrl\":\"http://localhost:18080/services/load-generator\"},{\"avgDuration\":3747541.6736842105,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"grpc.oteldemo.PaymentService/Charge\",\"dns.lookup\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":16967125.52000001,\"serviceName\":\"payment\",\"webUrl\":\"http://localhost:18080/services/payment\"},{\"avgDuration\":3570834.316190476,\"callRate\":1.1666666666666667,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.ProductCatalogService/GetProduct\",\"oteldemo.ProductCatalogService/ListProducts\",\"sql.tx.rollback\",\"sql.conn.exec\",\"sql.conn.begin_tx\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2100,\"numErrors\":0,\"p99\":15004682.319999926,\"serviceName\":\"product-catalog\",\"webUrl\":\"http://localhost:18080/services/product-catalog\"},{\"avgDuration\":964502.652631579,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /getquote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":1887533.5200000044,\"serviceName\":\"quote\",\"webUrl\":\"http://localhost:18080/services/quote\"},{\"avgDuration\":6065286.747058824,\"callRate\":0.09444444444444444,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"/oteldemo.RecommendationService/ListRecommendations\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":170,\"numErrors\":0,\"p99\":17191345.210000005,\"serviceName\":\"recommendation\",\"webUrl\":\"http://localhost:18080/services/recommendation\"},{\"avgDuration\":2115340.6157894735,\"callRate\":0.10555555555555556,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /ship-order\",\"POST /get-quote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":190,\"numErrors\":0,\"p99\":7072940.869999927,\"serviceName\":\"shipping\",\"webUrl\":\"http://localhost:18080/services/shipping\"}],\"pagination\":{\"hasMore\":false,\"limit\":50,\"nextOffset\":-1,\"offset\":0,\"total\":15},\"window\":{\"end\":\"2026-11-22T19:41:14Z\",\"endMs\":1795376474000,\"start\":\"2026-11-22T19:11:14Z\",\"startMs\":1795374674000}}",
+      "result_size_bytes": 5306,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"avgDuration\":18128233763.157894,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"order-consumed\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":72624809836.00005,\"serviceName\":\"accounting\",\"webUrl\":\"http://localhost:18080/services/accounting\"},{\"avgDuration\":7965676.140350877,\"callRate\":0.095,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.AdService/GetAds\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":171,\"numErrors\":0,\"p99\":25901574.800000034,\"serviceName\":\"ad\",\"webUrl\":\"http://localhost:18080/services/ad\"},{\"avgDuration\":921225.147928994,\"callRate\":0.5633333333333334,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /oteldemo.CartService/GetCart\",\"POST /oteldemo.CartService/AddItem\",\"POST /oteldemo.CartService/EmptyCart\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":1014,\"numErrors\":0,\"p99\":4624499,\"serviceName\":\"cart\",\"webUrl\":\"http://localhost:18080/services/cart\"},{\"avgDuration\":40095340.82105263,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.CheckoutService/PlaceOrder\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":75125323.5,\"serviceName\":\"checkout\",\"webUrl\":\"http://localhost:18080/services/checkout\"},{\"avgDuration\":59209.27067669173,\"callRate\":0.14777777777777779,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"Currency/Convert\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":266,\"numErrors\":0,\"p99\":335810.75000000466,\"serviceName\":\"currency\",\"webUrl\":\"http://localhost:18080/services/currency\"},{\"avgDuration\":10252759.189473685,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /send_order_confirmation\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":18926671.980000023,\"serviceName\":\"email\",\"webUrl\":\"http://localhost:18080/services/email\"},{\"avgDuration\":52381330.231578946,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"orders receive\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":98128445.52,\"serviceName\":\"fraud-detection\",\"webUrl\":\"http://localhost:18080/services/fraud-detection\"},{\"avgDuration\":9319051.50363196,\"callRate\":1.1472222222222221,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"GET\",\"POST\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2065,\"numErrors\":0,\"p99\":64693961.999999955,\"serviceName\":\"frontend\",\"webUrl\":\"http://localhost:18080/services/frontend\"},{\"avgDuration\":10038802.905569008,\"callRate\":1.1472222222222221,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"ingress\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2065,\"numErrors\":0,\"p99\":64803519.999999925,\"serviceName\":\"frontend-proxy\",\"webUrl\":\"http://localhost:18080/services/frontend-proxy\"},{\"avgDuration\":17365557.234993614,\"callRate\":0.87,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"user_get_ads\",\"user_checkout_multi\",\"user_view_cart\",\"user_browse_product\",\"user_add_to_cart\",\"user_get_recommendations\",\"user_index\",\"user_checkout_single\",\"user_session_start\",\"user_index_reload\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":1566,\"numErrors\":0,\"p99\":100548115.99999994,\"serviceName\":\"load-generator\",\"webUrl\":\"http://localhost:18080/services/load-generator\"},{\"avgDuration\":3747541.6736842105,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"grpc.oteldemo.PaymentService/Charge\",\"dns.lookup\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":16967125.52000001,\"serviceName\":\"payment\",\"webUrl\":\"http://localhost:18080/services/payment\"},{\"avgDuration\":3570834.316190476,\"callRate\":1.1666666666666667,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.ProductCatalogService/GetProduct\",\"oteldemo.ProductCatalogService/ListProducts\",\"sql.tx.rollback\",\"sql.conn.exec\",\"sql.conn.begin_tx\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2100,\"numErrors\":0,\"p99\":15004682.319999926,\"serviceName\":\"product-catalog\",\"webUrl\":\"http://localhost:18080/services/product-catalog\"},{\"avgDuration\":964502.652631579,\"callRate\":0.05277777777777778,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /getquote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":95,\"numErrors\":0,\"p99\":1887533.5200000044,\"serviceName\":\"quote\",\"webUrl\":\"http://localhost:18080/services/quote\"},{\"avgDuration\":6065286.747058824,\"callRate\":0.09444444444444444,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"/oteldemo.RecommendationService/ListRecommendations\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":170,\"numErrors\":0,\"p99\":17191345.210000005,\"serviceName\":\"recommendation\",\"webUrl\":\"http://localhost:18080/services/recommendation\"},{\"avgDuration\":2115340.6157894735,\"callRate\":0.10555555555555556,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /ship-order\",\"POST /get-quote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":190,\"numErrors\":0,\"p99\":7072940.869999927,\"serviceName\":\"shipping\",\"webUrl\":\"http://localhost:18080/services/shipping\"}],\"pagination\":{\"hasMore\":false,\"limit\":50,\"nextOffset\":-1,\"offset\":0,\"total\":15},\"window\":{\"end\":\"2026-11-22T19:41:14Z\",\"endMs\":1795376474000,\"start\":\"2026-11-22T19:11:14Z\",\"startMs\":1795374674000}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-23T00:22:48.059000Z",
+      "ended_at": "2026-11-23T00:22:48.138000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_013oBkqkHXXb7FMgogJEELwR",
+      "name": "mcp__signoz__signoz_get_service_top_operations",
+      "arguments": {
+        "service": "checkout",
+        "start": "2026-11-22T19:11:14Z",
+        "end": "2026-11-22T19:41:14Z",
+        "searchContext": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-22T19:11:14Z and 2026-11-22T19:41:14Z."
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[{\"name\":\"oteldemo.CheckoutService/PlaceOrder\",\"p50\":40258959,\"p95\":63767571.1,\"p99\":75125323.5,\"numCalls\":95,\"errorCount\":0},{\"name\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"p50\":12654125,\"p95\":20291249.8,\"p99\":30572000.040000014,\"numCalls\":95,\"errorCount\":0},{\"name\":\"HTTP POST\",\"p50\":5398250,\"p95\":18634766.400000002,\"p99\":23459850.560000002,\"numCalls\":285,\"errorCount\":0},{\"name\":\"oteldemo.PaymentService/Charge\",\"p50\":7706875,\"p95\":15402116.799999997,\"p99\":21798135.54000002,\"numCalls\":95,\"errorCount\":0},{\"name\":\"oteldemo.CartService/EmptyCart\",\"p50\":3147792,\"p95\":4952771.3,\"p99\":10002403.94,\"numCalls\":95,\"errorCount\":0},{\"name\":\"oteldemo.ProductCatalogService/GetProduct\",\"p50\":1631625,\"p95\":3631833,\"p99\":5562342.0000000205,\"numCalls\":171,\"errorCount\":0},{\"name\":\"oteldemo.CurrencyService/Convert\",\"p50\":587875,\"p95\":2412604,\"p99\":4027706.250000011,\"numCalls\":266,\"errorCount\":0},{\"name\":\"oteldemo.CartService/GetCart\",\"p50\":916042,\"p95\":1953828.9,\"p99\":2871443.0200000014,\"numCalls\":95,\"errorCount\":0},{\"name\":\"orders publish\",\"p50\":319417,\"p95\":869312.3999999998,\"p99\":1652126.9600000002,\"numCalls\":95,\"errorCount\":0}]"
+        },
+        {
+          "type": "text",
+          "text": "window queried: 2026-11-22T19:11:14Z to 2026-11-22T19:41:14Z (Unix ms 1795374674000 to 1795376474000)"
+        }
+      ],
+      "result_size_bytes": 1236,
+      "classification": "accepted with data",
+      "raw_result_text": "[{\"name\":\"oteldemo.CheckoutService/PlaceOrder\",\"p50\":40258959,\"p95\":63767571.1,\"p99\":75125323.5,\"numCalls\":95,\"errorCount\":0},{\"name\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"p50\":12654125,\"p95\":20291249.8,\"p99\":30572000.040000014,\"numCalls\":95,\"errorCount\":0},{\"name\":\"HTTP POST\",\"p50\":5398250,\"p95\":18634766.400000002,\"p99\":23459850.560000002,\"numCalls\":285,\"errorCount\":0},{\"name\":\"oteldemo.PaymentService/Charge\",\"p50\":7706875,\"p95\":15402116.799999997,\"p99\":21798135.54000002,\"numCalls\":95,\"errorCount\":0},{\"name\":\"oteldemo.CartService/EmptyCart\",\"p50\":3147792,\"p95\":4952771.3,\"p99\":10002403.94,\"numCalls\":95,\"errorCount\":0},{\"name\":\"oteldemo.ProductCatalogService/GetProduct\",\"p50\":1631625,\"p95\":3631833,\"p99\":5562342.0000000205,\"numCalls\":171,\"errorCount\":0},{\"name\":\"oteldemo.CurrencyService/Convert\",\"p50\":587875,\"p95\":2412604,\"p99\":4027706.250000011,\"numCalls\":266,\"errorCount\":0},{\"name\":\"oteldemo.CartService/GetCart\",\"p50\":916042,\"p95\":1953828.9,\"p99\":2871443.0200000014,\"numCalls\":95,\"errorCount\":0},{\"name\":\"orders publish\",\"p50\":319417,\"p95\":869312.3999999998,\"p99\":1652126.9600000002,\"numCalls\":95,\"errorCount\":0}]\nwindow queried: 2026-11-22T19:11:14Z to 2026-11-22T19:41:14Z (Unix ms 1795374674000 to 1795376474000)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-23T00:22:50.080000Z",
+      "ended_at": "2026-11-23T00:22:50.133000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 4,
+  "final_answer": "**Checkout `PlaceOrder`, 2026-11-22T19:11:14Z to 19:41:14Z (30 min)**\n\n| Metric | Value |\n|---|---|\n| Order rate | 0.053 orders/s (95 orders, about 3.2/min) |\n| Error rate | 0% (0 errors out of 95 calls) |\n| p95 latency | 63.8 ms (63,767,571 ns) |\n\n**Evidence (SigNoz)**\n- `signoz_list_services` for the window lists `checkout` with `numCalls` 95, `callRate` 0.0528/s, `errorRate` 0, `numErrors` 0, and `p99` 75.1 ms. Its top operation is `oteldemo.CheckoutService/PlaceOrder`. Link: http://localhost:18080/services/checkout\n- `signoz_get_service_top_operations` for `checkout` over the same window shows `oteldemo.CheckoutService/PlaceOrder` with `numCalls` 95, `errorCount` 0, `p50` 40.3 ms, `p95` 63.8 ms, and `p99` 75.1 ms.\n- Both tools use the same 95-call count, which matches the service-level entry-span count.\n\n**Uncertainties**\n- The list-services response carries a `dataWarning` for `checkout` that names `overflow_operation`. This suggests SigNoz may have grouped some operations into an overflow bucket, so per-operation counts could be slightly undercounted. The 95 figure agrees with the service-level count, which limits that risk, but I did not verify it independently.\n- The p95 is the value SigNoz reports for the operation table. I did not recompute it from raw spans, so it is not independently verified.\n- The rate is averaged over the full 30-minute window, not measured per minute.\n- I did not check whether any errors were recorded as span status without a `has_error` flag. The 0% figure reflects SigNoz's error count.",
+  "tokens": {
+    "input": 8,
+    "output": 1669,
+    "cache_read": 39012,
+    "cache_write": 12894,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.0038042199999999997,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.145,
+  "started_at": "2026-11-23T00:22:44.399318Z",
+  "ended_at": "2026-11-23T00:22:54.620707Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

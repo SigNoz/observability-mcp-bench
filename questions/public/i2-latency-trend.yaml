@@ -1,0 +1,77 @@
+id: i2-latency-trend
+text: Between {run.start} and {run.end}, when did the p95 latency of product catalog's GetProduct start
+  rising, and when did it recover?
+windows:
+  run:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+  baseline:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: getproduct-minutes
+  sql: |
+    WITH (
+      SELECT quantileExact(0.95)(Duration)
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct' AND Timestamp >= parseDateTime64BestEffort('{baseline.start}', 9) AND Timestamp < parseDateTime64BestEffort('{baseline.end}', 9)
+    ) AS normal
+    -- The rise is the first minute above 50 x the baseline p95; the recovery is the first minute
+    -- after it back below, so a later, unrelated spike doesn't move it.
+    SELECT formatDateTime(rise, '%FT%TZ', 'UTC') AS rise_at,
+           formatDateTime(arrayFirst((m, slow) -> m > rise AND NOT slow, minutes, slows), '%FT%TZ', 'UTC') AS recovered_at
+    FROM (
+      SELECT groupArray(minute) AS minutes,
+             groupArray(p95 > 50 * normal) AS slows,
+             arrayFirst((m, slow) -> slow, minutes, slows) AS rise
+      FROM (
+        SELECT toStartOfMinute(Timestamp) AS minute, quantileExact(0.95)(Duration) AS p95
+        FROM otel.traces_dedup
+        WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct' AND Timestamp >= parseDateTime64BestEffort('{run.start}', 9) AND Timestamp < parseDateTime64BestEffort('{run.end}', 9)
+        GROUP BY minute
+        ORDER BY minute
+      )
+    )
+    WHERE rise > toDateTime(0)
+  facts:
+    rise_at:
+      column: rise_at
+      computation: First minute whose GetProduct p95 exceeds 50 x the baseline p95.
+    recovered_at:
+      column: recovered_at
+      computation: Start of the first minute after that back below the threshold.
+checks:
+- id: rise
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says latency started rising within 3 minutes of {rise_at}. Any timezone is fine if the instant
+    matches; a range counts only if it lies wholly within that tolerance.
+- id: recover
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says latency recovered within 3 minutes of {recovered_at}. Any timezone is fine if the instant
+    matches; a range counts only if it lies wholly within that tolerance.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - trend
+  - change-detection
+  incident: I2
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

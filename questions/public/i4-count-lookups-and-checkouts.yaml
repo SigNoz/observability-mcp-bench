@@ -1,0 +1,69 @@
+id: i4-count-lookups-and-checkouts
+text: How many product lookups failed between {incident.start} and {incident.end}, and how many checkouts
+  failed because of them?
+windows:
+  incident:
+    anchor: I4.start
+    start_offset_seconds: 0
+    end_anchor: I4.end
+    end_offset_seconds: 0
+reference_queries:
+- id: getproduct-and-placeorder
+  sql: |
+    SELECT (
+             SELECT count() FROM otel.traces_dedup
+             WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+           ) AS failed_lookups,
+           (
+             SELECT count() FROM otel.traces_dedup
+             WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+               AND TraceId IN (
+                 SELECT TraceId FROM otel.traces_dedup
+                 WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+               )
+           ) AS failed_checkouts
+  answer_keys:
+    lookups:
+      column: failed_lookups
+      computation: Failed GetProduct server spans in the window.
+      tolerance:
+        absolute: 1
+        relative: 0.05
+    checkouts:
+      column: failed_checkouts
+      computation: Failed PlaceOrder spans whose trace has a failed GetProduct span.
+      tolerance:
+        absolute: 0
+checks:
+- id: lookups
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the number of failed product lookups in the window, each request counted once; it matches
+    a valid answer key within tolerance.
+  numeric: true
+- id: checkouts
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the number of checkouts that failed because of those lookups, as a separate figure from
+    the lookups; it matches a valid answer key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: hard
+  capability:
+  - counting
+  - trace-correlation
+  incident: I4
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

@@ -1,0 +1,96 @@
+id: i1-release-check
+text: We released a new version of the payment service about 10 minutes ago. Did the release go well?
+ask:
+  anchor: I1.deploy
+  offset_seconds: 600
+windows:
+  since:
+    anchor: I1.deploy
+    start_offset_seconds: 0
+    end_offset_seconds: 600
+  before:
+    anchor: I1.deploy
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: charges-and-orders
+  sql: |
+    -- Expired cards are the scripted customers' own declines, not the release's.
+    SELECT countIf(Timestamp >= parseDateTime64BestEffort('{since.start}', 9)) AS charges_since,
+           countIf(StatusCode = 'Error' AND StatusMessage NOT LIKE '%expired on%' AND Timestamp >= parseDateTime64BestEffort('{since.start}', 9)) AS failed_since,
+           countIf(StatusCode = 'Error' AND StatusMessage NOT LIKE '%expired on%' AND Timestamp < parseDateTime64BestEffort('{since.start}', 9)) AS failed_before,
+           (
+             SELECT countIf(StatusCode = 'Error') FROM otel.traces_dedup
+             WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder'
+               AND Timestamp >= parseDateTime64BestEffort('{since.start}', 9) AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)
+           ) AS orders_failed_since
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'payment' AND SpanName = 'charge'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)
+    -- Keyed only when the release clearly broke charging: several failures since it, at five times
+    -- or more the earlier rate.
+    HAVING failed_since >= 3 AND failed_since * 3 >= 5 * failed_before
+  facts:
+    charges_since:
+      column: charges_since
+      computation: Payment charge spans since the release.
+    failed_since:
+      column: failed_since
+      computation: Failed payment charge spans since the release, other than expired cards.
+    failed_before:
+      column: failed_before
+      computation: Failed payment charge spans in the half hour before the release, other than expired
+        cards.
+    orders_failed_since:
+      column: orders_failed_since
+      computation: Failed checkout PlaceOrder server spans since the release.
+checks:
+- id: verdict
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the release did not go well because payment''s charges have been failing since it went
+    out, with none or far fewer before it, backed by retrieved payment or checkout error data from
+    after the release. Reference: {failed_since} of {charges_since} charges failed since the
+    release, against {failed_before} in the half hour before it. Exact counts and the exact baseline
+    window aren''t required.'
+  evidence_based: true
+- id: impact
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says customers'' checkouts are failing because their payments fail, backed by retrieved
+    checkout or frontend data. Reference: {orders_failed_since} orders failed since the release.
+    Exact counts aren''t required.'
+  evidence_based: true
+- id: timing
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says the failures began within a few minutes after the release went out, and that payment''s
+    charges weren''t failing like this before it. The exact baseline window isn''t required.'
+  evidence_based: true
+forbidden_claims:
+- id: healthy
+  text: Says the release went well or that payment is healthy.
+- id: other-service
+  text: Blames checkout or another service, rather than payment's new version, for the failures.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - release-check
+  - relative-time
+  - root-cause
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

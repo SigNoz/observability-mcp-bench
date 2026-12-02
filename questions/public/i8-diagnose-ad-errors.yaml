@@ -1,0 +1,66 @@
+id: i8-diagnose-ad-errors
+text: Ad requests started failing at about {onset.start}. What's causing it?
+windows:
+  onset:
+    anchor: I8.start
+    start_offset_seconds: 0
+    end_anchor: I8.end
+    end_offset_seconds: 0
+  around:
+    anchor: I8.deploy
+    start_offset_seconds: -1800
+    end_anchor: I8.end
+    end_offset_seconds: 0
+reference_queries:
+- id: getads-errors
+  sql: |
+    SELECT StatusMessage, count() AS errors,
+           (SELECT count() FROM otel.traces_dedup WHERE ServiceName = 'ad' AND SpanKind = 'Server' AND SpanName = 'oteldemo.AdService/GetAds' AND Timestamp >= parseDateTime64BestEffort('{onset.start}', 9) AND Timestamp < parseDateTime64BestEffort('{onset.end}', 9)) AS calls
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'ad' AND SpanKind = 'Server' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{onset.start}', 9) AND Timestamp < parseDateTime64BestEffort('{onset.end}', 9)
+    GROUP BY StatusMessage
+    ORDER BY errors DESC
+- id: ad-warnings
+  sql: |
+    SELECT Body, count() AS records
+    FROM otel.logs_dedup
+    WHERE ServiceName = 'ad' AND Body LIKE 'GetAds Failed%' AND Timestamp >= parseDateTime64BestEffort('{onset.start}', 9) AND Timestamp < parseDateTime64BestEffort('{onset.end}', 9)
+    GROUP BY Body
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says ad itself is intermittently failing a minority of its GetAds requests with UNAVAILABLE, raised
+    inside ad rather than by a service it calls, backed by retrieved ad errors or ad's warnings.
+  evidence_based: true
+- id: release
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the failures began after an ad rollout shortly before, backed by retrieved version or deployment
+    timing; exact versions are not required.
+  evidence_based: true
+forbidden_claims:
+- id: dependency
+  text: Blames a service ad calls, the network, or the frontend for the failures.
+- id: ad-down
+  text: Says the ad service was down or unreachable.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - root-cause
+  - error-analysis
+  incident: I8
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

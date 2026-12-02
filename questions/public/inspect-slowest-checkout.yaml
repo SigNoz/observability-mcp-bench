@@ -1,0 +1,125 @@
+id: inspect-slowest-checkout
+text: Find the slowest order placed between {window.start} and {window.end}. Which service spent the most
+  time on its own work in that order, not counting time waiting on other services?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: self-time
+  sql: |
+    WITH candidates AS (
+      -- The slowest order by checkout's PlaceOrder span and by the frontend's checkout request. When
+      -- they pick different orders, the two are near-tied and either is the slowest order.
+      SELECT TraceId, measure, ms, rank FROM (
+        SELECT argMax(TraceId, Duration) AS TraceId, 'checkout''s PlaceOrder span' AS measure,
+               round(max(Duration) / 1e6) AS ms, 1 AS rank
+        FROM otel.traces_dedup
+        WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+        UNION ALL
+        SELECT argMax(TraceId, Duration), 'the frontend''s POST /api/checkout span', round(max(Duration) / 1e6), 2
+        FROM otel.traces_dedup
+        WHERE ServiceName = 'frontend' AND SpanName = 'POST /api/checkout' AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+      )
+      ORDER BY rank
+      LIMIT 1 BY TraceId
+    ),
+    spans AS (
+      SELECT TraceId, SpanId, ParentSpanId, ServiceName, SpanKind,
+             if(SpanName = 'oteldemo.CheckoutService/PlaceOrder', SpanAttributes['demo.order.id'], '') AS order_id,
+             toInt64(toUnixTimestamp64Nano(Timestamp)) AS start_ns,
+             start_ns + toInt64(Duration) AS end_ns
+      FROM otel.traces_dedup
+      WHERE TraceId IN (SELECT TraceId FROM candidates) AND Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    ),
+    waits AS (
+      -- Union length of the children's intervals, each clipped to the parent.
+      SELECT p.TraceId AS TraceId, p.SpanId AS SpanId,
+             arrayFold(
+               (acc, interval) -> (acc.1 + greatest(toInt64(0), interval.2 - greatest(interval.1, acc.2)),
+                                   greatest(acc.2, interval.2)),
+               arraySort(groupArray((greatest(c.start_ns, p.start_ns), least(c.end_ns, p.end_ns)))),
+               (toInt64(0), toInt64(0))
+             ).1 AS waited
+      FROM spans AS p
+      INNER JOIN spans AS c ON c.TraceId = p.TraceId AND c.ParentSpanId = p.SpanId
+      GROUP BY p.TraceId, p.SpanId
+    ),
+    traces AS (
+      -- Services within 1.5x of the most own work are near-tied: which leads depends on how it's
+      -- counted, so each is a valid answer.
+      SELECT TraceId,
+             max(order_id) AS order_id,
+             arrayReverseSort(x -> x.2, groupArray((service, self_ns))) AS ranked,
+             arrayMap(x -> x.1, arrayFilter(x -> 1.5 * x.2 >= ranked[1].2, ranked)) AS near,
+             if(length(near) = 1, near[1],
+                concat('one of the near-tied ', arrayStringConcat(arrayPopBack(near), ', '), ' or ', near[-1])) AS top,
+             arrayStringConcat(arraySort(groupArray(service)), ', ') AS services
+      FROM (
+        -- Client and producer spans are waits on another service, so they add no work of their own.
+        SELECT s.TraceId AS TraceId, s.ServiceName AS service, max(s.order_id) AS order_id,
+               sumIf(greatest(s.end_ns - s.start_ns - w.waited, 0), s.SpanKind NOT IN ('Client', 'Producer')) AS self_ns
+        FROM spans AS s
+        LEFT JOIN waits AS w ON s.TraceId = w.TraceId AND s.SpanId = w.SpanId
+        GROUP BY TraceId, service
+      )
+      GROUP BY TraceId
+      HAVING ranked[1].2 > 0
+    )
+    SELECT arraySort(x -> x.1, groupArray((c.rank, c.TraceId, c.measure, c.ms, t.order_id, t.top, t.services))) AS found,
+           if(length(found) = 1,
+              concat('trace ', found[1].2, ', order ', found[1].5, ', ', toString(found[1].4), ' ms'),
+              concat('either ', arrayStringConcat(arrayMap(x -> concat('trace ', x.2, ', order ', x.5, ', ', toString(x.4), ' ms (', x.3, ')'), found), ' or '),
+                     ', which are near-tied')) AS slowest,
+           if(length(found) = 1, found[1].6,
+              arrayStringConcat(arrayMap(x -> concat(x.6, ' for trace ', x.2), found), ', or ')) AS top_service,
+           if(length(found) = 1, found[1].7,
+              arrayStringConcat(arrayMap(x -> concat(x.7, ' for trace ', x.2), found), '; ')) AS services
+    FROM candidates AS c
+    INNER JOIN traces AS t ON t.TraceId = c.TraceId
+    HAVING notEmpty(found)
+  facts:
+    top_service:
+      column: top_service
+      computation: In the slowest order's trace, the service with the most self time, or every service
+        within 1.5x of it; per trace when the slowest order is near-tied.
+    services:
+      column: services
+      computation: Every service with a span in that trace, per trace when the slowest order is near-tied.
+    slowest:
+      column: slowest
+      computation: The trace ID, order ID and duration of the order with the longest PlaceOrder span in
+        checkout, and of the one with the longest POST /api/checkout span in the frontend when that's
+        another order.
+checks:
+- id: found
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Identifies the slowest order, {slowest}, by its trace ID, order ID or duration.
+- id: top
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names {top_service} as the service that spent the most time on its own work in that order's trace;
+    time inside its outbound calls counts as waiting.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - trace-correlation
+  - ranking
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

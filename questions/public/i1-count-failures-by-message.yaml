@@ -1,0 +1,69 @@
+id: i1-count-failures-by-message
+text: How many checkout attempts failed between {incident.start} and {incident.end}, grouped by error
+  message?
+windows:
+  incident:
+    anchor: I1.start
+    start_offset_seconds: 0
+    end_anchor: I1.end
+    end_offset_seconds: 0
+reference_queries:
+- id: placeorder-spans
+  sql: |
+    SELECT sum(n) AS failed,
+           arrayStringConcat(groupArray(concat(toString(n), ' × ', message)), '; ') AS breakdown
+    FROM (
+      SELECT StatusMessage AS message, count() AS n
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode = 'Error'
+        AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+      GROUP BY message
+      ORDER BY n DESC
+    )
+  answer_keys:
+    failed:
+      column: failed
+      computation: Failed PlaceOrder server spans in the window.
+      tolerance:
+        absolute: 1
+        relative: 0.05
+  facts:
+    breakdown:
+      column: breakdown
+      computation: Failed PlaceOrder spans per status message.
+checks:
+- id: failed
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States the total number of failed checkout attempts in the window, each attempt counted once;
+    it matches a valid answer key within tolerance.
+  numeric: true
+- id: grouped
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Groups the failures by error message, consistent with {breakdown}: the same distinct messages,
+    each with its count. A paraphrase or a message with RPC wrapper text stripped is the same group;
+    counts may be off by the total''s tolerance. The same failure''s message read from two span
+    layers (wrapped at the caller, stripped at the service) meets this when the answer says they are
+    the same attempts and doesn''t add their counts together.'
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - counting
+  - group-by
+  - error-grouping
+  incident: I1
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

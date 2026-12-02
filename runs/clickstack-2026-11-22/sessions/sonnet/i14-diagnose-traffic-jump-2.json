@@ -1,0 +1,488 @@
+{
+  "id": "8eaac10a-ef65-4c5d-a71c-f62c54af2899",
+  "run_id": "clickstack-2026-11-22-sonnet",
+  "question_id": "i14-diagnose-traffic-jump",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "i14-diagnose-traffic-jump",
+    "text": "The frontend's request volume jumped at about 2026-11-21T23:13:54Z. What's going on, and is anything broken?",
+    "windows": {
+      "incident": {
+        "start": "2026-11-21T23:13:54Z",
+        "end": "2026-11-21T23:23:54Z"
+      },
+      "before": {
+        "start": "2026-11-21T22:43:54Z",
+        "end": "2026-11-21T23:13:54Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "traffic": "SELECT countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9)) AS home_during,\n       countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T22:43:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9)) AS home_before,\n       round((home_during / dateDiff('second', parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9), parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9))) / greatest(home_before / 1800, 0.001)) AS ratio,\n       countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9) AND StatusCode = 'Error') AS errors,\n       round(100 * errors / greatest(countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9)), 1), 2) AS error_percent,\n       quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9)) AS p95,\n       quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-21T22:43:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9)) AS p95_before,\n       countIf(ServiceName = 'load-generator' AND SpanName = 'user_index_reload' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9)) AS reloads\nFROM otel.traces_dedup\nWHERE ServiceName IN ('frontend', 'load-generator')\n  AND Timestamp >= parseDateTime64BestEffort('2026-11-21T22:43:54Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9)\n-- Keyed only for a real surge of homepage requests that the load generator's reloads explain,\n-- and that the frontend served healthily (under 1% errors, p95 no worse than double).\nHAVING home_during > 5 * home_before * dateDiff('second', parseDateTime64BestEffort('2026-11-21T23:13:54Z', 9), parseDateTime64BestEffort('2026-11-21T23:23:54Z', 9)) / 1800 AND reloads > 0 AND error_percent < 1 AND p95 <= 2 * p95_before"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "3eb25bc2bd3a76d1ae32f24e55bbf30a773504dc38655ae4161b486f133dfa5e",
+  "tool_list": [
+    "Read",
+    "ToolSearch",
+    "mcp__clickstack__clickstack_describe_metric",
+    "mcp__clickstack__clickstack_describe_source",
+    "mcp__clickstack__clickstack_describe_table",
+    "mcp__clickstack__clickstack_emerging_signals",
+    "mcp__clickstack__clickstack_event_deltas",
+    "mcp__clickstack__clickstack_event_patterns",
+    "mcp__clickstack__clickstack_get_alert",
+    "mcp__clickstack__clickstack_get_dashboard",
+    "mcp__clickstack__clickstack_get_dashboard_tile",
+    "mcp__clickstack__clickstack_get_saved_search",
+    "mcp__clickstack__clickstack_get_webhook",
+    "mcp__clickstack__clickstack_list_metrics",
+    "mcp__clickstack__clickstack_list_sources",
+    "mcp__clickstack__clickstack_query_tile",
+    "mcp__clickstack__clickstack_query_tiles",
+    "mcp__clickstack__clickstack_search",
+    "mcp__clickstack__clickstack_search_dashboards",
+    "mcp__clickstack__clickstack_service_health",
+    "mcp__clickstack__clickstack_sql",
+    "mcp__clickstack__clickstack_table",
+    "mcp__clickstack__clickstack_timeseries",
+    "mcp__clickstack__clickstack_trace_top_time_consuming_ops",
+    "mcp__clickstack__clickstack_trace_waterfall"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x3y0q6ey/workspace",
+    "session_id": "8eaac10a-ef65-4c5d-a71c-f62c54af2899",
+    "tools": [
+      "Read",
+      "ToolSearch",
+      "mcp__clickstack__clickstack_describe_metric",
+      "mcp__clickstack__clickstack_describe_source",
+      "mcp__clickstack__clickstack_describe_table",
+      "mcp__clickstack__clickstack_emerging_signals",
+      "mcp__clickstack__clickstack_event_deltas",
+      "mcp__clickstack__clickstack_event_patterns",
+      "mcp__clickstack__clickstack_get_alert",
+      "mcp__clickstack__clickstack_get_dashboard",
+      "mcp__clickstack__clickstack_get_dashboard_tile",
+      "mcp__clickstack__clickstack_get_saved_search",
+      "mcp__clickstack__clickstack_get_webhook",
+      "mcp__clickstack__clickstack_list_metrics",
+      "mcp__clickstack__clickstack_list_sources",
+      "mcp__clickstack__clickstack_query_tile",
+      "mcp__clickstack__clickstack_query_tiles",
+      "mcp__clickstack__clickstack_search",
+      "mcp__clickstack__clickstack_search_dashboards",
+      "mcp__clickstack__clickstack_service_health",
+      "mcp__clickstack__clickstack_sql",
+      "mcp__clickstack__clickstack_table",
+      "mcp__clickstack__clickstack_timeseries",
+      "mcp__clickstack__clickstack_trace_top_time_consuming_ops",
+      "mcp__clickstack__clickstack_trace_waterfall"
+    ],
+    "mcp_servers": [
+      {
+        "name": "clickstack",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [
+      "mcp__clickstack__create_dashboard",
+      "mcp__clickstack__dashboard_examples",
+      "mcp__clickstack__query_guide"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "c43e4b6b-fb87-4eab-b3a5-90567bb13154",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x3y0q6ey/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x3y0q6ey/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/74078.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x3y0q6ey/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__clickstack__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x3y0q6ey/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "8eaac10a-ef65-4c5d-a71c-f62c54af2899",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-x3y0q6ey/.claude/projects",
+    "--disallowedTools",
+    "mcp__clickstack__clickstack_save_source,mcp__clickstack__clickstack_delete_source,mcp__clickstack__clickstack_save_webhook,mcp__clickstack__clickstack_delete_webhook,mcp__clickstack__clickstack_save_alert,mcp__clickstack__clickstack_save_dashboard,mcp__clickstack__clickstack_patch_dashboard,mcp__clickstack__clickstack_delete_dashboard,mcp__clickstack__clickstack_save_saved_search"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01W4N9DkJHnKGKn5knkCr6RC",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__clickstack__clickstack_service_health,mcp__clickstack__clickstack_list_sources,mcp__clickstack__clickstack_emerging_signals,mcp__clickstack__clickstack_timeseries,mcp__clickstack__clickstack_table",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_service_health"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_list_sources"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_emerging_signals"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_timeseries"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__clickstack__clickstack_table"
+        }
+      ],
+      "result_size_bytes": 401,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_service_health\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_list_sources\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_emerging_signals\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_timeseries\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__clickstack__clickstack_table\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:52:26.378000Z",
+      "ended_at": "2026-11-22T02:52:26.391000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01A7Ym7RAZazdzknq7Vsk7Lt",
+      "name": "mcp__clickstack__clickstack_list_sources",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"sources\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb9\",\n      \"name\": \"Logs\",\n      \"kind\": \"log\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_logs\",\n      \"eventAttributesColumn\": \"LogAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"body\": \"Body\",\n        \"serviceName\": \"ServiceName\",\n        \"severityText\": \"SeverityText\",\n        \"severityNumber\": \"SeverityNumber\",\n        \"eventName\": \"EventName\",\n        \"traceId\": \"TraceId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbb\",\n      \"name\": \"Traces\",\n      \"kind\": \"trace\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_traces\",\n      \"eventAttributesColumn\": \"SpanAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"spanName\": \"SpanName\",\n        \"duration\": \"Duration\",\n        \"durationPrecision\": 9,\n        \"statusCode\": \"StatusCode\",\n        \"serviceName\": \"ServiceName\",\n        \"traceId\": \"TraceId\",\n        \"spanId\": \"SpanId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbd\",\n      \"name\": \"Metrics\",\n      \"kind\": \"metric\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimeUnix\",\n      \"database\": \"default\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"metricTables\": {\n        \"gauge\": \"otel_metrics_gauge\",\n        \"histogram\": \"otel_metrics_histogram\",\n        \"sum\": \"otel_metrics_sum\",\n        \"summary\": \"otel_metrics_summary\",\n        \"exponential histogram\": \"otel_metrics_exponential_histogram\"\n      },\n      \"metricNamesPreview\": {\n        \"histogram\": [\n          \"jvm.gc.duration\",\n          \"otel.sdk.exporter.operation.duration\",\n          \"http.client.connection.duration\",\n          \"http.client.request.duration\",\n          \"db.client.connection.npgsql.create_time\",\n          \"http.server.request.duration\",\n          \"db.client.operation.duration\",\n          \"http.client.request.time_in_queue\",\n          \"otel.sdk.metric_reader.collection.duration\",\n          \"dns.lookup.duration\"\n        ],\n        \"gauge\": [\n          \"container.memory.working_set\",\n          \"container.filesystem.usage\",\n          \"container.cpu.usage\",\n          \"container.filesystem.capacity\",\n          \"container.memory.page_faults\",\n          \"container.filesystem.available\",\n          \"container.memory.rss\",\n          \"container.memory.usage\",\n          \"container.memory.major_page_faults\",\n          \"k8s.daemonset.current_scheduled_nodes\"\n        ],\n        \"sum\": [\n          \"k8s.pod.network.io\",\n          \"kafka.brokers\",\n          \"k8s.pod.network.errors\",\n          \"kafka.consumer_group.members\",\n          \"kafka.partition.replicas\",\n          \"k8s.node.network.io\",\n          \"k8s.pod.cpu.time\",\n          \"k8s.node.cpu.time\",\n          \"k8s.node.network.errors\",\n          \"container.cpu.time\"\n        ]\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbf\",\n      \"name\": \"Sessions\",\n      \"kind\": \"session\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimestampTime\",\n      \"table\": \"default.hyperdx_sessions\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\"\n    }\n  ],\n  \"connections\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb5\",\n      \"name\": \"Local ClickHouse\"\n    }\n  ],\n  \"metricsUsage\": \"Metric sources are queried with the same clickstack_timeseries / clickstack_table tools — set metricType + metricName on each select item (no describe call needed first). metricNamesPreview shows up to 10 recently-reported metric names per kind; clickstack_describe_source or clickstack_list_metrics list the full catalog. During investigations, metrics corroborate incident onset timing, quantify impact (request/error counters), and rule resource saturation in or out (cpu/memory gauges).\",\n  \"nextStep\": \"Call clickstack_describe_source with a sourceId above to get the full column schema, attribute keys, and sampled low-cardinality values before writing queries. connectionId is only needed for clickstack_sql.\"\n}"
+        }
+      ],
+      "result_size_bytes": 4171,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"sources\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb9\",\n      \"name\": \"Logs\",\n      \"kind\": \"log\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_logs\",\n      \"eventAttributesColumn\": \"LogAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"body\": \"Body\",\n        \"serviceName\": \"ServiceName\",\n        \"severityText\": \"SeverityText\",\n        \"severityNumber\": \"SeverityNumber\",\n        \"eventName\": \"EventName\",\n        \"traceId\": \"TraceId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbb\",\n      \"name\": \"Traces\",\n      \"kind\": \"trace\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"Timestamp\",\n      \"table\": \"default.otel_traces\",\n      \"eventAttributesColumn\": \"SpanAttributes\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"keyColumns\": {\n        \"spanName\": \"SpanName\",\n        \"duration\": \"Duration\",\n        \"durationPrecision\": 9,\n        \"statusCode\": \"StatusCode\",\n        \"serviceName\": \"ServiceName\",\n        \"traceId\": \"TraceId\",\n        \"spanId\": \"SpanId\"\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbd\",\n      \"name\": \"Metrics\",\n      \"kind\": \"metric\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimeUnix\",\n      \"database\": \"default\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\",\n      \"metricTables\": {\n        \"gauge\": \"otel_metrics_gauge\",\n        \"histogram\": \"otel_metrics_histogram\",\n        \"sum\": \"otel_metrics_sum\",\n        \"summary\": \"otel_metrics_summary\",\n        \"exponential histogram\": \"otel_metrics_exponential_histogram\"\n      },\n      \"metricNamesPreview\": {\n        \"histogram\": [\n          \"jvm.gc.duration\",\n          \"otel.sdk.exporter.operation.duration\",\n          \"http.client.connection.duration\",\n          \"http.client.request.duration\",\n          \"db.client.connection.npgsql.create_time\",\n          \"http.server.request.duration\",\n          \"db.client.operation.duration\",\n          \"http.client.request.time_in_queue\",\n          \"otel.sdk.metric_reader.collection.duration\",\n          \"dns.lookup.duration\"\n        ],\n        \"gauge\": [\n          \"container.memory.working_set\",\n          \"container.filesystem.usage\",\n          \"container.cpu.usage\",\n          \"container.filesystem.capacity\",\n          \"container.memory.page_faults\",\n          \"container.filesystem.available\",\n          \"container.memory.rss\",\n          \"container.memory.usage\",\n          \"container.memory.major_page_faults\",\n          \"k8s.daemonset.current_scheduled_nodes\"\n        ],\n        \"sum\": [\n          \"k8s.pod.network.io\",\n          \"kafka.brokers\",\n          \"k8s.pod.network.errors\",\n          \"kafka.consumer_group.members\",\n          \"kafka.partition.replicas\",\n          \"k8s.node.network.io\",\n          \"k8s.pod.cpu.time\",\n          \"k8s.node.cpu.time\",\n          \"k8s.node.network.errors\",\n          \"container.cpu.time\"\n        ]\n      }\n    },\n    {\n      \"id\": \"6b0209648b0939c692affdbf\",\n      \"name\": \"Sessions\",\n      \"kind\": \"session\",\n      \"connectionId\": \"6b0209648b0939c692affdb5\",\n      \"timestampColumn\": \"TimestampTime\",\n      \"table\": \"default.hyperdx_sessions\",\n      \"resourceAttributesColumn\": \"ResourceAttributes\"\n    }\n  ],\n  \"connections\": [\n    {\n      \"id\": \"6b0209648b0939c692affdb5\",\n      \"name\": \"Local ClickHouse\"\n    }\n  ],\n  \"metricsUsage\": \"Metric sources are queried with the same clickstack_timeseries / clickstack_table tools — set metricType + metricName on each select item (no describe call needed first). metricNamesPreview shows up to 10 recently-reported metric names per kind; clickstack_describe_source or clickstack_list_metrics list the full catalog. During investigations, metrics corroborate incident onset timing, quantify impact (request/error counters), and rule resource saturation in or out (cpu/memory gauges).\",\n  \"nextStep\": \"Call clickstack_describe_source with a sourceId above to get the full column schema, attribute keys, and sampled low-cardinality values before writing queries. connectionId is only needed for clickstack_sql.\"\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T02:52:27.617000Z",
+      "ended_at": "2026-11-22T02:52:27.677000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01QtKgwUU6bowVCwT8smkkyT",
+      "name": "mcp__clickstack__clickstack_service_health",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "startTime": "2026-11-21T23:14:00Z",
+        "endTime": "2026-11-22T02:50:00Z",
+        "comparison": "previous_period"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"summary\": {\n    \"currentWindow\": {\n      \"start\": \"2026-11-21T23:14:00.000Z\",\n      \"end\": \"2026-11-22T02:50:00.000Z\"\n    },\n    \"comparisonWindow\": {\n      \"start\": \"2026-11-21T19:38:00.000Z\",\n      \"end\": \"2026-11-21T23:14:00.000Z\"\n    },\n    \"comparison\": \"previous_period\",\n    \"spanKind\": \"server\",\n    \"errorGroupBy\": [\n      \"SpanName\",\n      \"StatusMessage\"\n    ],\n    \"servicesAssessed\": 12,\n    \"servicesReturned\": 12,\n    \"servicesFlagged\": 3\n  },\n  \"services\": [\n    {\n      \"rank\": 1,\n      \"service\": \"ad\",\n      \"flags\": [\n        \"latency_up\",\n        \"new_errors\"\n      ],\n      \"summary\": \"Crossed thresholds: p95 896.63ms vs 11.48ms. Before blaming dependencies, check this service's runtime metrics (memory, GC, CPU, restarts) by pod or instance on metric source 6b0209648b0939c692affdbd; slow or failing spans are often a symptom of the service itself. New or growing errors: \\\"oteldemo.AdService/GetAds\\\" (5, 23:39-23:43 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 39.47,\n      \"current\": {\n        \"requests\": 1048,\n        \"throughputPerMin\": 4.85,\n        \"errors\": 5,\n        \"errorRate\": 0.0048,\n        \"p50Ms\": 3.55,\n        \"p95Ms\": 896.63,\n        \"p99Ms\": 1025.26\n      },\n      \"comparison\": {\n        \"requests\": 627,\n        \"throughputPerMin\": 2.9,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 3.94,\n        \"p95Ms\": 11.48,\n        \"p99Ms\": 16.56\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6715,\n        \"errorRateDeltaPp\": 0.4771,\n        \"p95Ratio\": 78.1037,\n        \"p95DeltaMs\": 885.15\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.AdService/GetAds\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 5,\n          \"firstSeen\": \"2026-11-21T23:39:07.519Z\",\n          \"lastSeen\": \"2026-11-21T23:43:53.918Z\",\n          \"activeMinutes\": 4.8,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 2,\n      \"service\": \"payment\",\n      \"flags\": [\n        \"error_rate_up\",\n        \"new_errors\"\n      ],\n      \"summary\": \"Crossed thresholds: error rate 3.10% vs 0.00%. Before blaming dependencies, check this service's runtime metrics (memory, GC, CPU, restarts) by pod or instance on metric source 6b0209648b0939c692affdbd; slow or failing spans are often a symptom of the service itself. New or growing errors: \\\"grpc.oteldemo.PaymentService/Charge / Payment request failed: card issuer declined the authorization (code 05)\\\" (19, 01:21-01:31 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 8.85,\n      \"current\": {\n        \"requests\": 710,\n        \"throughputPerMin\": 3.29,\n        \"errors\": 22,\n        \"errorRate\": 0.031,\n        \"p50Ms\": 1.44,\n        \"p95Ms\": 5.06,\n        \"p99Ms\": 10.65\n      },\n      \"comparison\": {\n        \"requests\": 387,\n        \"throughputPerMin\": 1.79,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.7,\n        \"p95Ms\": 5.17,\n        \"p99Ms\": 10.36\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.8346,\n        \"errorRateDeltaPp\": 3.0986,\n        \"p95Ratio\": 0.9787,\n        \"p95DeltaMs\": -0.11\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"grpc.oteldemo.PaymentService/Charge\",\n            \"StatusMessage\": \"Payment request failed: card issuer declined the authorization (code 05)\"\n          },\n          \"count\": 19,\n          \"firstSeen\": \"2026-11-22T01:21:25.406Z\",\n          \"lastSeen\": \"2026-11-22T01:31:35.034Z\",\n          \"activeMinutes\": 10.2,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"grpc.oteldemo.PaymentService/Charge\",\n            \"StatusMessage\": \"The credit card (ending 0085) expired on 4/2025.\"\n          },\n          \"count\": 2,\n          \"firstSeen\": \"2026-11-22T00:15:54.627Z\",\n          \"lastSeen\": \"2026-11-22T00:31:54.591Z\",\n          \"activeMinutes\": 16,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"grpc.oteldemo.PaymentService/Charge\",\n            \"StatusMessage\": \"The credit card (ending 9486) expired on 11/2024.\"\n          },\n          \"count\": 1,\n          \"firstSeen\": \"2026-11-22T00:23:54.818Z\",\n          \"lastSeen\": \"2026-11-22T00:23:54.818Z\",\n          \"activeMinutes\": 0,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 3,\n      \"service\": \"checkout\",\n      \"flags\": [\n        \"latency_up\",\n        \"new_errors\"\n      ],\n      \"summary\": \"Crossed thresholds: p95 109.35ms vs 46.3ms. Before blaming dependencies, check this service's runtime metrics (memory, GC, CPU, restarts) by pod or instance on metric source 6b0209648b0939c692affdbd; slow or failing spans are often a symptom of the service itself. New or growing errors: \\\"oteldemo.CheckoutService/PlaceOrder / failed to charge card: could not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\\\" (19, 01:21-01:31 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 7.09,\n      \"current\": {\n        \"requests\": 711,\n        \"throughputPerMin\": 3.29,\n        \"errors\": 23,\n        \"errorRate\": 0.0323,\n        \"p50Ms\": 27.55,\n        \"p95Ms\": 109.35,\n        \"p99Ms\": 5024.76\n      },\n      \"comparison\": {\n        \"requests\": 436,\n        \"throughputPerMin\": 2.02,\n        \"errors\": 49,\n        \"errorRate\": 0.1124,\n        \"p50Ms\": 25.29,\n        \"p95Ms\": 46.3,\n        \"p99Ms\": 64.51\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6307,\n        \"errorRateDeltaPp\": -8.0037,\n        \"p95Ratio\": 2.3618,\n        \"p95DeltaMs\": 63.05\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.CheckoutService/PlaceOrder\",\n            \"StatusMessage\": \"failed to charge card: could not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\"\n          },\n          \"count\": 19,\n          \"firstSeen\": \"2026-11-22T01:21:25.372Z\",\n          \"lastSeen\": \"2026-11-22T01:31:35.026Z\",\n          \"activeMinutes\": 10.2,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.CheckoutService/PlaceOrder\",\n            \"StatusMessage\": \"failed to charge card: could not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\"\n          },\n          \"count\": 2,\n          \"firstSeen\": \"2026-11-22T00:15:54.621Z\",\n          \"lastSeen\": \"2026-11-22T00:31:54.579Z\",\n          \"activeMinutes\": 16,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.CheckoutService/PlaceOrder\",\n            \"StatusMessage\": \"failed to charge card: could not charge the card: rpc error: code = Unknown desc = The credit card (ending 9486) expired on 11/2024.\"\n          },\n          \"count\": 1,\n          \"firstSeen\": \"2026-11-22T00:23:54.805Z\",\n          \"lastSeen\": \"2026-11-22T00:23:54.805Z\",\n          \"activeMinutes\": 0,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 4,\n      \"service\": \"cart\",\n      \"flags\": [\n        \"new_errors\"\n      ],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.43% vs 0.00%, p95 2.03ms vs 2.19ms, requests 6736 vs 4065. New or growing errors: \\\"POST /oteldemo.CartService/EmptyCart / Status(StatusCode=\\\"FailedPrecondition\\\", Detail=\\\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\\\")\\\" (29, 00:17-00:28 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 1.65,\n      \"current\": {\n        \"requests\": 6736,\n        \"throughputPerMin\": 31.19,\n        \"errors\": 29,\n        \"errorRate\": 0.0043,\n        \"p50Ms\": 0.42,\n        \"p95Ms\": 2.03,\n        \"p99Ms\": 4.18\n      },\n      \"comparison\": {\n        \"requests\": 4065,\n        \"throughputPerMin\": 18.82,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.43,\n        \"p95Ms\": 2.19,\n        \"p99Ms\": 3.47\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6571,\n        \"errorRateDeltaPp\": 0.4305,\n        \"p95Ratio\": 0.9269,\n        \"p95DeltaMs\": -0.16\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"POST /oteldemo.CartService/EmptyCart\",\n            \"StatusMessage\": \"Status(StatusCode=\\\"FailedPrecondition\\\", Detail=\\\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\\\")\"\n          },\n          \"count\": 29,\n          \"firstSeen\": \"2026-11-22T00:17:29.991Z\",\n          \"lastSeen\": \"2026-11-22T00:28:30.974Z\",\n          \"activeMinutes\": 11,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 5,\n      \"service\": \"frontend\",\n      \"flags\": [\n        \"new_errors\"\n      ],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.03% vs 1.49%, p95 22.38ms vs 27.2ms, requests 40585 vs 15685. New or growing errors: \\\"GET /api/data\\\" (6, 23:39-00:38 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 40585,\n        \"throughputPerMin\": 187.89,\n        \"errors\": 14,\n        \"errorRate\": 0.0003,\n        \"p50Ms\": 2.48,\n        \"p95Ms\": 22.38,\n        \"p99Ms\": 131.15\n      },\n      \"comparison\": {\n        \"requests\": 15685,\n        \"throughputPerMin\": 72.62,\n        \"errors\": 234,\n        \"errorRate\": 0.0149,\n        \"p50Ms\": 3.95,\n        \"p95Ms\": 27.2,\n        \"p99Ms\": 48.88\n      },\n      \"deltas\": {\n        \"throughputRatio\": 2.5875,\n        \"errorRateDeltaPp\": -1.4574,\n        \"p95Ratio\": 0.8228,\n        \"p95DeltaMs\": -4.82\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"GET /api/data\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 6,\n          \"firstSeen\": \"2026-11-21T23:39:07.515Z\",\n          \"lastSeen\": \"2026-11-22T00:38:54.562Z\",\n          \"activeMinutes\": 59.8,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"GET\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 6,\n          \"firstSeen\": \"2026-11-21T23:39:07.515Z\",\n          \"lastSeen\": \"2026-11-22T00:38:54.562Z\",\n          \"activeMinutes\": 59.8,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 60,\n          \"status\": \"existing\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"POST /api/checkout\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 1,\n          \"firstSeen\": \"2026-11-22T01:31:59.070Z\",\n          \"lastSeen\": \"2026-11-22T01:31:59.070Z\",\n          \"activeMinutes\": 0,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 51,\n          \"status\": \"existing\"\n        }\n      ]\n    },\n    {\n      \"rank\": 6,\n      \"service\": \"email\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 25.68ms vs 12.65ms, requests 655 vs 387.\",\n      \"score\": 5.77,\n      \"current\": {\n        \"requests\": 655,\n        \"throughputPerMin\": 3.03,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 6.77,\n        \"p95Ms\": 25.68,\n        \"p99Ms\": 59.29\n      },\n      \"comparison\": {\n        \"requests\": 387,\n        \"throughputPerMin\": 1.79,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 6.75,\n        \"p95Ms\": 12.65,\n        \"p99Ms\": 19.05\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6925,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 2.03,\n        \"p95DeltaMs\": 13.03\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 7,\n      \"service\": \"product-catalog\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.80%, p95 8.89ms vs 8.41ms, requests 13051 vs 8324.\",\n      \"score\": 0.66,\n      \"current\": {\n        \"requests\": 13051,\n        \"throughputPerMin\": 60.42,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.99,\n        \"p95Ms\": 8.89,\n        \"p99Ms\": 1142.1\n      },\n      \"comparison\": {\n        \"requests\": 8324,\n        \"throughputPerMin\": 38.54,\n        \"errors\": 67,\n        \"errorRate\": 0.008,\n        \"p50Ms\": 1.97,\n        \"p95Ms\": 8.41,\n        \"p99Ms\": 11.68\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.5679,\n        \"errorRateDeltaPp\": -0.8049,\n        \"p95Ratio\": 1.0571,\n        \"p95DeltaMs\": 0.48\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 8,\n      \"service\": \"frontend-proxy\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.42% vs 1.43%, p95 22.22ms vs 27.2ms, requests 20823 vs 8156.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 20823,\n        \"throughputPerMin\": 96.4,\n        \"errors\": 87,\n        \"errorRate\": 0.0042,\n        \"p50Ms\": 2.9,\n        \"p95Ms\": 22.22,\n        \"p99Ms\": 164.61\n      },\n      \"comparison\": {\n        \"requests\": 8156,\n        \"throughputPerMin\": 37.76,\n        \"errors\": 117,\n        \"errorRate\": 0.0143,\n        \"p50Ms\": 4.56,\n        \"p95Ms\": 27.2,\n        \"p99Ms\": 49.12\n      },\n      \"deltas\": {\n        \"throughputRatio\": 2.5531,\n        \"errorRateDeltaPp\": -1.0167,\n        \"p95Ratio\": 0.8169,\n        \"p95DeltaMs\": -4.98\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"ingress\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 87,\n          \"firstSeen\": \"2026-11-21T23:39:07.515Z\",\n          \"lastSeen\": \"2026-11-22T01:53:25.036Z\",\n          \"activeMinutes\": 134.3,\n          \"ongoing\": false,\n          \"pattern\": \"spread\",\n          \"comparisonCount\": 117,\n          \"status\": \"existing\"\n        }\n      ]\n    },\n    {\n      \"rank\": 9,\n      \"service\": \"currency\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 0.11ms vs 0.13ms, requests 2046 vs 1200.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 2046,\n        \"throughputPerMin\": 9.47,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.02,\n        \"p95Ms\": 0.11,\n        \"p99Ms\": 0.2\n      },\n      \"comparison\": {\n        \"requests\": 1200,\n        \"throughputPerMin\": 5.56,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.03,\n        \"p95Ms\": 0.13,\n        \"p99Ms\": 0.19\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.705,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.8462,\n        \"p95DeltaMs\": -0.02\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 10,\n      \"service\": \"shipping\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 4.19ms vs 4.27ms, requests 1399 vs 813.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 1399,\n        \"throughputPerMin\": 6.48,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.21,\n        \"p95Ms\": 4.19,\n        \"p99Ms\": 8.51\n      },\n      \"comparison\": {\n        \"requests\": 813,\n        \"throughputPerMin\": 3.76,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.38,\n        \"p95Ms\": 4.27,\n        \"p99Ms\": 5.66\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.7208,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.9813,\n        \"p95DeltaMs\": -0.08\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 11,\n      \"service\": \"recommendation\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 10.78ms vs 21.64ms, requests 977 vs 667.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 977,\n        \"throughputPerMin\": 4.52,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 3.75,\n        \"p95Ms\": 10.78,\n        \"p99Ms\": 22880.07\n      },\n      \"comparison\": {\n        \"requests\": 667,\n        \"throughputPerMin\": 3.09,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 3.79,\n        \"p95Ms\": 21.64,\n        \"p99Ms\": 62.96\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.4648,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.4982,\n        \"p95DeltaMs\": -10.86\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 12,\n      \"service\": \"quote\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 1.15ms vs 1.3ms, requests 711 vs 426.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 711,\n        \"throughputPerMin\": 3.29,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.49,\n        \"p95Ms\": 1.15,\n        \"p99Ms\": 1.96\n      },\n      \"comparison\": {\n        \"requests\": 426,\n        \"throughputPerMin\": 1.97,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.59,\n        \"p95Ms\": 1.3,\n        \"p99Ms\": 1.89\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.669,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.8846,\n        \"p95DeltaMs\": -0.15\n      },\n      \"topErrors\": []\n    }\n  ],\n  \"usage\": \"Services with a threshold flag come first, then the rest. Within each group, services with new or growing errors (new_errors) come first, then by score (how far error rate, p95 and traffic moved the wrong way, weighted by volume). Threshold flags: error_rate_up: error rate >= 2x the comparison AND >= 1 percentage point higher. high_error_rate: error rate >= 5% (may be chronic; check comparison). latency_up: p95 >= 1.5x AND >= 50ms slower. traffic_drop: requests <= 50% of the comparison. missing_service: served requests in the comparison window but none now. Context flags: traffic_spike, new_service, low_volume (under minRequests in both windows, never threshold-flagged) and new_errors. Moves below the thresholds are usually normal variance. The tool sees service-wide totals only: a regression confined to one endpoint, pod, version or attribute segment can stay under every threshold, so break down with clickstack_table before ruling a service out of an investigation. Each service's `summary` states the facts: which moves crossed a threshold, or the current vs comparison values when none did. topErrors carry firstSeen / lastSeen and a pattern: ongoing (still firing), spread (most of the window, quiet now; not proven resolved) or burst (short, so transient). topErrors lists new and growing error groups first (largest gain first), then the largest steady ones. newOperations = span names with traffic now and none in the comparison window (usually a rollout); errors on them have status \\\"new_operation\\\". status \\\"new\\\" = absent from the comparison window, \\\"growing\\\" = at least 2x its comparison count and beyond random variation, \\\"existing\\\" = otherwise.\"\n}"
+        }
+      ],
+      "result_size_bytes": 20103,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"summary\": {\n    \"currentWindow\": {\n      \"start\": \"2026-11-21T23:14:00.000Z\",\n      \"end\": \"2026-11-22T02:50:00.000Z\"\n    },\n    \"comparisonWindow\": {\n      \"start\": \"2026-11-21T19:38:00.000Z\",\n      \"end\": \"2026-11-21T23:14:00.000Z\"\n    },\n    \"comparison\": \"previous_period\",\n    \"spanKind\": \"server\",\n    \"errorGroupBy\": [\n      \"SpanName\",\n      \"StatusMessage\"\n    ],\n    \"servicesAssessed\": 12,\n    \"servicesReturned\": 12,\n    \"servicesFlagged\": 3\n  },\n  \"services\": [\n    {\n      \"rank\": 1,\n      \"service\": \"ad\",\n      \"flags\": [\n        \"latency_up\",\n        \"new_errors\"\n      ],\n      \"summary\": \"Crossed thresholds: p95 896.63ms vs 11.48ms. Before blaming dependencies, check this service's runtime metrics (memory, GC, CPU, restarts) by pod or instance on metric source 6b0209648b0939c692affdbd; slow or failing spans are often a symptom of the service itself. New or growing errors: \\\"oteldemo.AdService/GetAds\\\" (5, 23:39-23:43 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 39.47,\n      \"current\": {\n        \"requests\": 1048,\n        \"throughputPerMin\": 4.85,\n        \"errors\": 5,\n        \"errorRate\": 0.0048,\n        \"p50Ms\": 3.55,\n        \"p95Ms\": 896.63,\n        \"p99Ms\": 1025.26\n      },\n      \"comparison\": {\n        \"requests\": 627,\n        \"throughputPerMin\": 2.9,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 3.94,\n        \"p95Ms\": 11.48,\n        \"p99Ms\": 16.56\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6715,\n        \"errorRateDeltaPp\": 0.4771,\n        \"p95Ratio\": 78.1037,\n        \"p95DeltaMs\": 885.15\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.AdService/GetAds\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 5,\n          \"firstSeen\": \"2026-11-21T23:39:07.519Z\",\n          \"lastSeen\": \"2026-11-21T23:43:53.918Z\",\n          \"activeMinutes\": 4.8,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 2,\n      \"service\": \"payment\",\n      \"flags\": [\n        \"error_rate_up\",\n        \"new_errors\"\n      ],\n      \"summary\": \"Crossed thresholds: error rate 3.10% vs 0.00%. Before blaming dependencies, check this service's runtime metrics (memory, GC, CPU, restarts) by pod or instance on metric source 6b0209648b0939c692affdbd; slow or failing spans are often a symptom of the service itself. New or growing errors: \\\"grpc.oteldemo.PaymentService/Charge / Payment request failed: card issuer declined the authorization (code 05)\\\" (19, 01:21-01:31 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 8.85,\n      \"current\": {\n        \"requests\": 710,\n        \"throughputPerMin\": 3.29,\n        \"errors\": 22,\n        \"errorRate\": 0.031,\n        \"p50Ms\": 1.44,\n        \"p95Ms\": 5.06,\n        \"p99Ms\": 10.65\n      },\n      \"comparison\": {\n        \"requests\": 387,\n        \"throughputPerMin\": 1.79,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.7,\n        \"p95Ms\": 5.17,\n        \"p99Ms\": 10.36\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.8346,\n        \"errorRateDeltaPp\": 3.0986,\n        \"p95Ratio\": 0.9787,\n        \"p95DeltaMs\": -0.11\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"grpc.oteldemo.PaymentService/Charge\",\n            \"StatusMessage\": \"Payment request failed: card issuer declined the authorization (code 05)\"\n          },\n          \"count\": 19,\n          \"firstSeen\": \"2026-11-22T01:21:25.406Z\",\n          \"lastSeen\": \"2026-11-22T01:31:35.034Z\",\n          \"activeMinutes\": 10.2,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"grpc.oteldemo.PaymentService/Charge\",\n            \"StatusMessage\": \"The credit card (ending 0085) expired on 4/2025.\"\n          },\n          \"count\": 2,\n          \"firstSeen\": \"2026-11-22T00:15:54.627Z\",\n          \"lastSeen\": \"2026-11-22T00:31:54.591Z\",\n          \"activeMinutes\": 16,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"grpc.oteldemo.PaymentService/Charge\",\n            \"StatusMessage\": \"The credit card (ending 9486) expired on 11/2024.\"\n          },\n          \"count\": 1,\n          \"firstSeen\": \"2026-11-22T00:23:54.818Z\",\n          \"lastSeen\": \"2026-11-22T00:23:54.818Z\",\n          \"activeMinutes\": 0,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 3,\n      \"service\": \"checkout\",\n      \"flags\": [\n        \"latency_up\",\n        \"new_errors\"\n      ],\n      \"summary\": \"Crossed thresholds: p95 109.35ms vs 46.3ms. Before blaming dependencies, check this service's runtime metrics (memory, GC, CPU, restarts) by pod or instance on metric source 6b0209648b0939c692affdbd; slow or failing spans are often a symptom of the service itself. New or growing errors: \\\"oteldemo.CheckoutService/PlaceOrder / failed to charge card: could not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\\\" (19, 01:21-01:31 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 7.09,\n      \"current\": {\n        \"requests\": 711,\n        \"throughputPerMin\": 3.29,\n        \"errors\": 23,\n        \"errorRate\": 0.0323,\n        \"p50Ms\": 27.55,\n        \"p95Ms\": 109.35,\n        \"p99Ms\": 5024.76\n      },\n      \"comparison\": {\n        \"requests\": 436,\n        \"throughputPerMin\": 2.02,\n        \"errors\": 49,\n        \"errorRate\": 0.1124,\n        \"p50Ms\": 25.29,\n        \"p95Ms\": 46.3,\n        \"p99Ms\": 64.51\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6307,\n        \"errorRateDeltaPp\": -8.0037,\n        \"p95Ratio\": 2.3618,\n        \"p95DeltaMs\": 63.05\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.CheckoutService/PlaceOrder\",\n            \"StatusMessage\": \"failed to charge card: could not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\"\n          },\n          \"count\": 19,\n          \"firstSeen\": \"2026-11-22T01:21:25.372Z\",\n          \"lastSeen\": \"2026-11-22T01:31:35.026Z\",\n          \"activeMinutes\": 10.2,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.CheckoutService/PlaceOrder\",\n            \"StatusMessage\": \"failed to charge card: could not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\"\n          },\n          \"count\": 2,\n          \"firstSeen\": \"2026-11-22T00:15:54.621Z\",\n          \"lastSeen\": \"2026-11-22T00:31:54.579Z\",\n          \"activeMinutes\": 16,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"oteldemo.CheckoutService/PlaceOrder\",\n            \"StatusMessage\": \"failed to charge card: could not charge the card: rpc error: code = Unknown desc = The credit card (ending 9486) expired on 11/2024.\"\n          },\n          \"count\": 1,\n          \"firstSeen\": \"2026-11-22T00:23:54.805Z\",\n          \"lastSeen\": \"2026-11-22T00:23:54.805Z\",\n          \"activeMinutes\": 0,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 4,\n      \"service\": \"cart\",\n      \"flags\": [\n        \"new_errors\"\n      ],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.43% vs 0.00%, p95 2.03ms vs 2.19ms, requests 6736 vs 4065. New or growing errors: \\\"POST /oteldemo.CartService/EmptyCart / Status(StatusCode=\\\"FailedPrecondition\\\", Detail=\\\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\\\")\\\" (29, 00:17-00:28 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 1.65,\n      \"current\": {\n        \"requests\": 6736,\n        \"throughputPerMin\": 31.19,\n        \"errors\": 29,\n        \"errorRate\": 0.0043,\n        \"p50Ms\": 0.42,\n        \"p95Ms\": 2.03,\n        \"p99Ms\": 4.18\n      },\n      \"comparison\": {\n        \"requests\": 4065,\n        \"throughputPerMin\": 18.82,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.43,\n        \"p95Ms\": 2.19,\n        \"p99Ms\": 3.47\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6571,\n        \"errorRateDeltaPp\": 0.4305,\n        \"p95Ratio\": 0.9269,\n        \"p95DeltaMs\": -0.16\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"POST /oteldemo.CartService/EmptyCart\",\n            \"StatusMessage\": \"Status(StatusCode=\\\"FailedPrecondition\\\", Detail=\\\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\\\")\"\n          },\n          \"count\": 29,\n          \"firstSeen\": \"2026-11-22T00:17:29.991Z\",\n          \"lastSeen\": \"2026-11-22T00:28:30.974Z\",\n          \"activeMinutes\": 11,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        }\n      ]\n    },\n    {\n      \"rank\": 5,\n      \"service\": \"frontend\",\n      \"flags\": [\n        \"new_errors\"\n      ],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.03% vs 1.49%, p95 22.38ms vs 27.2ms, requests 40585 vs 15685. New or growing errors: \\\"GET /api/data\\\" (6, 23:39-00:38 UTC, stopped). A short burst that stopped is transient, not an ongoing problem.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 40585,\n        \"throughputPerMin\": 187.89,\n        \"errors\": 14,\n        \"errorRate\": 0.0003,\n        \"p50Ms\": 2.48,\n        \"p95Ms\": 22.38,\n        \"p99Ms\": 131.15\n      },\n      \"comparison\": {\n        \"requests\": 15685,\n        \"throughputPerMin\": 72.62,\n        \"errors\": 234,\n        \"errorRate\": 0.0149,\n        \"p50Ms\": 3.95,\n        \"p95Ms\": 27.2,\n        \"p99Ms\": 48.88\n      },\n      \"deltas\": {\n        \"throughputRatio\": 2.5875,\n        \"errorRateDeltaPp\": -1.4574,\n        \"p95Ratio\": 0.8228,\n        \"p95DeltaMs\": -4.82\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"GET /api/data\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 6,\n          \"firstSeen\": \"2026-11-21T23:39:07.515Z\",\n          \"lastSeen\": \"2026-11-22T00:38:54.562Z\",\n          \"activeMinutes\": 59.8,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 0,\n          \"status\": \"new\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"GET\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 6,\n          \"firstSeen\": \"2026-11-21T23:39:07.515Z\",\n          \"lastSeen\": \"2026-11-22T00:38:54.562Z\",\n          \"activeMinutes\": 59.8,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 60,\n          \"status\": \"existing\"\n        },\n        {\n          \"group\": {\n            \"SpanName\": \"POST /api/checkout\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 1,\n          \"firstSeen\": \"2026-11-22T01:31:59.070Z\",\n          \"lastSeen\": \"2026-11-22T01:31:59.070Z\",\n          \"activeMinutes\": 0,\n          \"ongoing\": false,\n          \"pattern\": \"burst\",\n          \"comparisonCount\": 51,\n          \"status\": \"existing\"\n        }\n      ]\n    },\n    {\n      \"rank\": 6,\n      \"service\": \"email\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 25.68ms vs 12.65ms, requests 655 vs 387.\",\n      \"score\": 5.77,\n      \"current\": {\n        \"requests\": 655,\n        \"throughputPerMin\": 3.03,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 6.77,\n        \"p95Ms\": 25.68,\n        \"p99Ms\": 59.29\n      },\n      \"comparison\": {\n        \"requests\": 387,\n        \"throughputPerMin\": 1.79,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 6.75,\n        \"p95Ms\": 12.65,\n        \"p99Ms\": 19.05\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.6925,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 2.03,\n        \"p95DeltaMs\": 13.03\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 7,\n      \"service\": \"product-catalog\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.80%, p95 8.89ms vs 8.41ms, requests 13051 vs 8324.\",\n      \"score\": 0.66,\n      \"current\": {\n        \"requests\": 13051,\n        \"throughputPerMin\": 60.42,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.99,\n        \"p95Ms\": 8.89,\n        \"p99Ms\": 1142.1\n      },\n      \"comparison\": {\n        \"requests\": 8324,\n        \"throughputPerMin\": 38.54,\n        \"errors\": 67,\n        \"errorRate\": 0.008,\n        \"p50Ms\": 1.97,\n        \"p95Ms\": 8.41,\n        \"p99Ms\": 11.68\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.5679,\n        \"errorRateDeltaPp\": -0.8049,\n        \"p95Ratio\": 1.0571,\n        \"p95DeltaMs\": 0.48\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 8,\n      \"service\": \"frontend-proxy\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.42% vs 1.43%, p95 22.22ms vs 27.2ms, requests 20823 vs 8156.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 20823,\n        \"throughputPerMin\": 96.4,\n        \"errors\": 87,\n        \"errorRate\": 0.0042,\n        \"p50Ms\": 2.9,\n        \"p95Ms\": 22.22,\n        \"p99Ms\": 164.61\n      },\n      \"comparison\": {\n        \"requests\": 8156,\n        \"throughputPerMin\": 37.76,\n        \"errors\": 117,\n        \"errorRate\": 0.0143,\n        \"p50Ms\": 4.56,\n        \"p95Ms\": 27.2,\n        \"p99Ms\": 49.12\n      },\n      \"deltas\": {\n        \"throughputRatio\": 2.5531,\n        \"errorRateDeltaPp\": -1.0167,\n        \"p95Ratio\": 0.8169,\n        \"p95DeltaMs\": -4.98\n      },\n      \"topErrors\": [\n        {\n          \"group\": {\n            \"SpanName\": \"ingress\",\n            \"StatusMessage\": \"\"\n          },\n          \"count\": 87,\n          \"firstSeen\": \"2026-11-21T23:39:07.515Z\",\n          \"lastSeen\": \"2026-11-22T01:53:25.036Z\",\n          \"activeMinutes\": 134.3,\n          \"ongoing\": false,\n          \"pattern\": \"spread\",\n          \"comparisonCount\": 117,\n          \"status\": \"existing\"\n        }\n      ]\n    },\n    {\n      \"rank\": 9,\n      \"service\": \"currency\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 0.11ms vs 0.13ms, requests 2046 vs 1200.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 2046,\n        \"throughputPerMin\": 9.47,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.02,\n        \"p95Ms\": 0.11,\n        \"p99Ms\": 0.2\n      },\n      \"comparison\": {\n        \"requests\": 1200,\n        \"throughputPerMin\": 5.56,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.03,\n        \"p95Ms\": 0.13,\n        \"p99Ms\": 0.19\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.705,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.8462,\n        \"p95DeltaMs\": -0.02\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 10,\n      \"service\": \"shipping\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 4.19ms vs 4.27ms, requests 1399 vs 813.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 1399,\n        \"throughputPerMin\": 6.48,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.21,\n        \"p95Ms\": 4.19,\n        \"p99Ms\": 8.51\n      },\n      \"comparison\": {\n        \"requests\": 813,\n        \"throughputPerMin\": 3.76,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 1.38,\n        \"p95Ms\": 4.27,\n        \"p99Ms\": 5.66\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.7208,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.9813,\n        \"p95DeltaMs\": -0.08\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 11,\n      \"service\": \"recommendation\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 10.78ms vs 21.64ms, requests 977 vs 667.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 977,\n        \"throughputPerMin\": 4.52,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 3.75,\n        \"p95Ms\": 10.78,\n        \"p99Ms\": 22880.07\n      },\n      \"comparison\": {\n        \"requests\": 667,\n        \"throughputPerMin\": 3.09,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 3.79,\n        \"p95Ms\": 21.64,\n        \"p99Ms\": 62.96\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.4648,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.4982,\n        \"p95DeltaMs\": -10.86\n      },\n      \"topErrors\": []\n    },\n    {\n      \"rank\": 12,\n      \"service\": \"quote\",\n      \"flags\": [],\n      \"summary\": \"No metric crossed a threshold vs previous_period: error rate 0.00% vs 0.00%, p95 1.15ms vs 1.3ms, requests 711 vs 426.\",\n      \"score\": 0,\n      \"current\": {\n        \"requests\": 711,\n        \"throughputPerMin\": 3.29,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.49,\n        \"p95Ms\": 1.15,\n        \"p99Ms\": 1.96\n      },\n      \"comparison\": {\n        \"requests\": 426,\n        \"throughputPerMin\": 1.97,\n        \"errors\": 0,\n        \"errorRate\": 0,\n        \"p50Ms\": 0.59,\n        \"p95Ms\": 1.3,\n        \"p99Ms\": 1.89\n      },\n      \"deltas\": {\n        \"throughputRatio\": 1.669,\n        \"errorRateDeltaPp\": 0,\n        \"p95Ratio\": 0.8846,\n        \"p95DeltaMs\": -0.15\n      },\n      \"topErrors\": []\n    }\n  ],\n  \"usage\": \"Services with a threshold flag come first, then the rest. Within each group, services with new or growing errors (new_errors) come first, then by score (how far error rate, p95 and traffic moved the wrong way, weighted by volume). Threshold flags: error_rate_up: error rate >= 2x the comparison AND >= 1 percentage point higher. high_error_rate: error rate >= 5% (may be chronic; check comparison). latency_up: p95 >= 1.5x AND >= 50ms slower. traffic_drop: requests <= 50% of the comparison. missing_service: served requests in the comparison window but none now. Context flags: traffic_spike, new_service, low_volume (under minRequests in both windows, never threshold-flagged) and new_errors. Moves below the thresholds are usually normal variance. The tool sees service-wide totals only: a regression confined to one endpoint, pod, version or attribute segment can stay under every threshold, so break down with clickstack_table before ruling a service out of an investigation. Each service's `summary` states the facts: which moves crossed a threshold, or the current vs comparison values when none did. topErrors carry firstSeen / lastSeen and a pattern: ongoing (still firing), spread (most of the window, quiet now; not proven resolved) or burst (short, so transient). topErrors lists new and growing error groups first (largest gain first), then the largest steady ones. newOperations = span names with traffic now and none in the comparison window (usually a rollout); errors on them have status \\\"new_operation\\\". status \\\"new\\\" = absent from the comparison window, \\\"growing\\\" = at least 2x its comparison count and beyond random variation, \\\"existing\\\" = otherwise.\"\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T02:52:29.442000Z",
+      "ended_at": "2026-11-22T02:52:29.528000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01SNcX23cGD6jUdN8US8eVVi",
+      "name": "mcp__clickstack__clickstack_timeseries",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "select": [
+          {
+            "aggFn": "count",
+            "alias": "Requests"
+          },
+          {
+            "aggFn": "count",
+            "alias": "Errors",
+            "where": "StatusCode:STATUS_CODE_ERROR"
+          }
+        ],
+        "where": "ServiceName:\"frontend\" AND SpanKind:\"Server\"",
+        "startTime": "2026-11-21T21:00:00Z",
+        "endTime": "2026-11-22T02:50:00Z",
+        "granularity": "15 minute"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"Errors\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"226\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:00:00Z\"\n      },\n      {\n        \"Requests\": \"1937\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:15:00Z\"\n      },\n      {\n        \"Requests\": \"2102\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:30:00Z\"\n      },\n      {\n        \"Requests\": \"1860\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:45:00Z\"\n      },\n      {\n        \"Requests\": \"1919\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:00:00Z\"\n      },\n      {\n        \"Requests\": \"1885\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:15:00Z\"\n      },\n      {\n        \"Requests\": \"1905\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:30:00Z\"\n      },\n      {\n        \"Requests\": \"2028\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:45:00Z\"\n      },\n      {\n        \"Requests\": \"3737\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:00:00Z\"\n      },\n      {\n        \"Requests\": \"16230\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:15:00Z\"\n      },\n      {\n        \"Requests\": \"1889\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:30:00Z\"\n      },\n      {\n        \"Requests\": \"2133\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:45:00Z\"\n      },\n      {\n        \"Requests\": \"2106\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:00:00Z\"\n      },\n      {\n        \"Requests\": \"2118\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:15:00Z\"\n      },\n      {\n        \"Requests\": \"2094\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:30:00Z\"\n      },\n      {\n        \"Requests\": \"2021\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:45:00Z\"\n      },\n      {\n        \"Requests\": \"2085\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:00:00Z\"\n      },\n      {\n        \"Requests\": \"1876\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:15:00Z\"\n      },\n      {\n        \"Requests\": \"1764\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:30:00Z\"\n      },\n      {\n        \"Requests\": \"1432\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:45:00Z\"\n      },\n      {\n        \"Requests\": \"1908\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T02:00:00Z\"\n      },\n      {\n        \"Requests\": \"1015\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T02:15:00Z\"\n      }\n    ],\n    \"rows\": 22,\n    \"statistics\": {\n      \"elapsed\": 0.007875917,\n      \"rows_read\": 178843,\n      \"bytes_read\": 1886120\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 3047,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"Errors\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"226\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:00:00Z\"\n      },\n      {\n        \"Requests\": \"1937\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:15:00Z\"\n      },\n      {\n        \"Requests\": \"2102\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:30:00Z\"\n      },\n      {\n        \"Requests\": \"1860\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T21:45:00Z\"\n      },\n      {\n        \"Requests\": \"1919\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:00:00Z\"\n      },\n      {\n        \"Requests\": \"1885\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:15:00Z\"\n      },\n      {\n        \"Requests\": \"1905\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:30:00Z\"\n      },\n      {\n        \"Requests\": \"2028\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T22:45:00Z\"\n      },\n      {\n        \"Requests\": \"3737\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:00:00Z\"\n      },\n      {\n        \"Requests\": \"16230\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:15:00Z\"\n      },\n      {\n        \"Requests\": \"1889\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:30:00Z\"\n      },\n      {\n        \"Requests\": \"2133\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:45:00Z\"\n      },\n      {\n        \"Requests\": \"2106\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:00:00Z\"\n      },\n      {\n        \"Requests\": \"2118\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:15:00Z\"\n      },\n      {\n        \"Requests\": \"2094\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:30:00Z\"\n      },\n      {\n        \"Requests\": \"2021\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T00:45:00Z\"\n      },\n      {\n        \"Requests\": \"2085\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:00:00Z\"\n      },\n      {\n        \"Requests\": \"1876\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:15:00Z\"\n      },\n      {\n        \"Requests\": \"1764\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:30:00Z\"\n      },\n      {\n        \"Requests\": \"1432\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T01:45:00Z\"\n      },\n      {\n        \"Requests\": \"1908\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T02:00:00Z\"\n      },\n      {\n        \"Requests\": \"1015\",\n        \"Errors\": \"0\",\n        \"__hdx_time_bucket\": \"2026-11-22T02:15:00Z\"\n      }\n    ],\n    \"rows\": 22,\n    \"statistics\": {\n      \"elapsed\": 0.007875917,\n      \"rows_read\": 178843,\n      \"bytes_read\": 1886120\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:52:30.727000Z",
+      "ended_at": "2026-11-22T02:52:30.768000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01SDtpQBUV8amd2YaX4uo61R",
+      "name": "mcp__clickstack__clickstack_timeseries",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "select": [
+          {
+            "aggFn": "count",
+            "alias": "Requests"
+          }
+        ],
+        "where": "ServiceName:\"frontend\" AND SpanKind:\"Server\"",
+        "startTime": "2026-11-21T23:05:00Z",
+        "endTime": "2026-11-21T23:40:00Z",
+        "granularity": "1 minute"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"110\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:05:00Z\"\n      },\n      {\n        \"Requests\": \"121\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:06:00Z\"\n      },\n      {\n        \"Requests\": \"145\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:07:00Z\"\n      },\n      {\n        \"Requests\": \"128\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:08:00Z\"\n      },\n      {\n        \"Requests\": \"149\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:09:00Z\"\n      },\n      {\n        \"Requests\": \"134\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:10:00Z\"\n      },\n      {\n        \"Requests\": \"98\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:11:00Z\"\n      },\n      {\n        \"Requests\": \"128\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:12:00Z\"\n      },\n      {\n        \"Requests\": \"135\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:13:00Z\"\n      },\n      {\n        \"Requests\": \"1914\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:14:00Z\"\n      },\n      {\n        \"Requests\": \"1711\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:15:00Z\"\n      },\n      {\n        \"Requests\": \"2140\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:16:00Z\"\n      },\n      {\n        \"Requests\": \"1959\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:17:00Z\"\n      },\n      {\n        \"Requests\": \"1733\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:18:00Z\"\n      },\n      {\n        \"Requests\": \"2121\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:19:00Z\"\n      },\n      {\n        \"Requests\": \"2125\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:20:00Z\"\n      },\n      {\n        \"Requests\": \"1367\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:21:00Z\"\n      },\n      {\n        \"Requests\": \"745\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:22:00Z\"\n      },\n      {\n        \"Requests\": \"1512\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:23:00Z\"\n      },\n      {\n        \"Requests\": \"138\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:24:00Z\"\n      },\n      {\n        \"Requests\": \"131\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:25:00Z\"\n      },\n      {\n        \"Requests\": \"132\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:26:00Z\"\n      },\n      {\n        \"Requests\": \"134\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:27:00Z\"\n      },\n      {\n        \"Requests\": \"125\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:28:00Z\"\n      },\n      {\n        \"Requests\": \"157\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:29:00Z\"\n      },\n      {\n        \"Requests\": \"117\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:30:00Z\"\n      },\n      {\n        \"Requests\": \"132\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:31:00Z\"\n      },\n      {\n        \"Requests\": \"140\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:32:00Z\"\n      },\n      {\n        \"Requests\": \"87\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:33:00Z\"\n      },\n      {\n        \"Requests\": \"100\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:34:00Z\"\n      },\n      {\n        \"Requests\": \"123\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:35:00Z\"\n      },\n      {\n        \"Requests\": \"116\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:36:00Z\"\n      },\n      {\n        \"Requests\": \"154\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:37:00Z\"\n      },\n      {\n        \"Requests\": \"116\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:38:00Z\"\n      },\n      {\n        \"Requests\": \"119\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:39:00Z\"\n      }\n    ],\n    \"rows\": 35,\n    \"statistics\": {\n      \"elapsed\": 0.00402175,\n      \"rows_read\": 32768,\n      \"bytes_read\": 327680\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 3703,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"__hdx_time_bucket\",\n        \"type\": \"DateTime\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"110\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:05:00Z\"\n      },\n      {\n        \"Requests\": \"121\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:06:00Z\"\n      },\n      {\n        \"Requests\": \"145\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:07:00Z\"\n      },\n      {\n        \"Requests\": \"128\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:08:00Z\"\n      },\n      {\n        \"Requests\": \"149\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:09:00Z\"\n      },\n      {\n        \"Requests\": \"134\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:10:00Z\"\n      },\n      {\n        \"Requests\": \"98\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:11:00Z\"\n      },\n      {\n        \"Requests\": \"128\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:12:00Z\"\n      },\n      {\n        \"Requests\": \"135\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:13:00Z\"\n      },\n      {\n        \"Requests\": \"1914\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:14:00Z\"\n      },\n      {\n        \"Requests\": \"1711\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:15:00Z\"\n      },\n      {\n        \"Requests\": \"2140\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:16:00Z\"\n      },\n      {\n        \"Requests\": \"1959\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:17:00Z\"\n      },\n      {\n        \"Requests\": \"1733\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:18:00Z\"\n      },\n      {\n        \"Requests\": \"2121\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:19:00Z\"\n      },\n      {\n        \"Requests\": \"2125\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:20:00Z\"\n      },\n      {\n        \"Requests\": \"1367\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:21:00Z\"\n      },\n      {\n        \"Requests\": \"745\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:22:00Z\"\n      },\n      {\n        \"Requests\": \"1512\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:23:00Z\"\n      },\n      {\n        \"Requests\": \"138\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:24:00Z\"\n      },\n      {\n        \"Requests\": \"131\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:25:00Z\"\n      },\n      {\n        \"Requests\": \"132\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:26:00Z\"\n      },\n      {\n        \"Requests\": \"134\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:27:00Z\"\n      },\n      {\n        \"Requests\": \"125\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:28:00Z\"\n      },\n      {\n        \"Requests\": \"157\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:29:00Z\"\n      },\n      {\n        \"Requests\": \"117\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:30:00Z\"\n      },\n      {\n        \"Requests\": \"132\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:31:00Z\"\n      },\n      {\n        \"Requests\": \"140\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:32:00Z\"\n      },\n      {\n        \"Requests\": \"87\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:33:00Z\"\n      },\n      {\n        \"Requests\": \"100\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:34:00Z\"\n      },\n      {\n        \"Requests\": \"123\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:35:00Z\"\n      },\n      {\n        \"Requests\": \"116\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:36:00Z\"\n      },\n      {\n        \"Requests\": \"154\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:37:00Z\"\n      },\n      {\n        \"Requests\": \"116\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:38:00Z\"\n      },\n      {\n        \"Requests\": \"119\",\n        \"__hdx_time_bucket\": \"2026-11-21T23:39:00Z\"\n      }\n    ],\n    \"rows\": 35,\n    \"statistics\": {\n      \"elapsed\": 0.00402175,\n      \"rows_read\": 32768,\n      \"bytes_read\": 327680\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:52:33.629000Z",
+      "ended_at": "2026-11-22T02:52:33.648000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01UAEw4YZNVDUKYtksgbzehm",
+      "name": "mcp__clickstack__clickstack_table",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "select": [
+          {
+            "aggFn": "count",
+            "alias": "Requests"
+          },
+          {
+            "aggFn": "count",
+            "alias": "Errors",
+            "where": "StatusCode:STATUS_CODE_ERROR"
+          },
+          {
+            "aggFn": "quantile",
+            "level": "0.95",
+            "valueExpression": "Duration/1e6",
+            "alias": "p95ms"
+          }
+        ],
+        "where": "ServiceName:\"frontend\" AND SpanKind:\"Server\"",
+        "groupBy": "SpanName",
+        "startTime": "2026-11-21T23:13:00Z",
+        "endTime": "2026-11-21T23:35:00Z",
+        "orderBy": "Requests DESC",
+        "limit": 10
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"Errors\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"p95ms\",\n        \"type\": \"Float64\"\n      },\n      {\n        \"name\": \"SpanName\",\n        \"type\": \"LowCardinality(String)\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"9166\",\n        \"Errors\": \"0\",\n        \"p95ms\": 4.891542149999999,\n        \"SpanName\": \"GET\"\n      },\n      {\n        \"Requests\": \"8037\",\n        \"Errors\": \"0\",\n        \"p95ms\": 2.0180168,\n        \"SpanName\": \"GET /\"\n      },\n      {\n        \"Requests\": \"661\",\n        \"Errors\": \"0\",\n        \"p95ms\": 6.544458,\n        \"SpanName\": \"GET /api/products/[productId]/index\"\n      },\n      {\n        \"Requests\": \"320\",\n        \"Errors\": \"0\",\n        \"p95ms\": 39.3498208,\n        \"SpanName\": \"POST\"\n      },\n      {\n        \"Requests\": \"243\",\n        \"Errors\": \"0\",\n        \"p95ms\": 4.2873247,\n        \"SpanName\": \"POST /api/cart\"\n      },\n      {\n        \"Requests\": \"124\",\n        \"Errors\": \"0\",\n        \"p95ms\": 28.604075049999988,\n        \"SpanName\": \"GET /api/recommendations\"\n      },\n      {\n        \"Requests\": \"117\",\n        \"Errors\": \"0\",\n        \"p95ms\": 12.688099799999982,\n        \"SpanName\": \"GET /api/data\"\n      },\n      {\n        \"Requests\": \"110\",\n        \"Errors\": \"0\",\n        \"p95ms\": 4.8004625,\n        \"SpanName\": \"GET /api/cart\"\n      },\n      {\n        \"Requests\": \"77\",\n        \"Errors\": \"0\",\n        \"p95ms\": 50.30307440000001,\n        \"SpanName\": \"POST /api/checkout\"\n      }\n    ],\n    \"rows\": 9,\n    \"rows_before_limit_at_least\": 9,\n    \"statistics\": {\n      \"elapsed\": 0.0080775,\n      \"rows_read\": 57344,\n      \"bytes_read\": 1064960\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 1739,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"Errors\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"p95ms\",\n        \"type\": \"Float64\"\n      },\n      {\n        \"name\": \"SpanName\",\n        \"type\": \"LowCardinality(String)\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"9166\",\n        \"Errors\": \"0\",\n        \"p95ms\": 4.891542149999999,\n        \"SpanName\": \"GET\"\n      },\n      {\n        \"Requests\": \"8037\",\n        \"Errors\": \"0\",\n        \"p95ms\": 2.0180168,\n        \"SpanName\": \"GET /\"\n      },\n      {\n        \"Requests\": \"661\",\n        \"Errors\": \"0\",\n        \"p95ms\": 6.544458,\n        \"SpanName\": \"GET /api/products/[productId]/index\"\n      },\n      {\n        \"Requests\": \"320\",\n        \"Errors\": \"0\",\n        \"p95ms\": 39.3498208,\n        \"SpanName\": \"POST\"\n      },\n      {\n        \"Requests\": \"243\",\n        \"Errors\": \"0\",\n        \"p95ms\": 4.2873247,\n        \"SpanName\": \"POST /api/cart\"\n      },\n      {\n        \"Requests\": \"124\",\n        \"Errors\": \"0\",\n        \"p95ms\": 28.604075049999988,\n        \"SpanName\": \"GET /api/recommendations\"\n      },\n      {\n        \"Requests\": \"117\",\n        \"Errors\": \"0\",\n        \"p95ms\": 12.688099799999982,\n        \"SpanName\": \"GET /api/data\"\n      },\n      {\n        \"Requests\": \"110\",\n        \"Errors\": \"0\",\n        \"p95ms\": 4.8004625,\n        \"SpanName\": \"GET /api/cart\"\n      },\n      {\n        \"Requests\": \"77\",\n        \"Errors\": \"0\",\n        \"p95ms\": 50.30307440000001,\n        \"SpanName\": \"POST /api/checkout\"\n      }\n    ],\n    \"rows\": 9,\n    \"rows_before_limit_at_least\": 9,\n    \"statistics\": {\n      \"elapsed\": 0.0080775,\n      \"rows_read\": 57344,\n      \"bytes_read\": 1064960\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:52:35.299000Z",
+      "ended_at": "2026-11-22T02:52:35.353000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01FNe8xtcZfoYamXjoVNDnaZ",
+      "name": "mcp__clickstack__clickstack_table",
+      "arguments": {
+        "sourceId": "6b0209648b0939c692affdbb",
+        "select": [
+          {
+            "aggFn": "count",
+            "alias": "Requests"
+          }
+        ],
+        "where": "ServiceName:\"frontend\" AND SpanKind:\"Server\" AND SpanName:\"GET /\"",
+        "groupBy": "SpanAttributes['http.user_agent'], SpanAttributes['user_agent.original'], SpanAttributes['http.target']",
+        "startTime": "2026-11-21T23:14:00Z",
+        "endTime": "2026-11-21T23:24:00Z",
+        "orderBy": "Requests DESC",
+        "limit": 5
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"arrayElement(SpanAttributes, 'http.user_agent')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(SpanAttributes, 'user_agent.original')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(SpanAttributes, 'http.target')\",\n        \"type\": \"String\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"8018\",\n        \"arrayElement(SpanAttributes, 'http.user_agent')\": \"\",\n        \"arrayElement(SpanAttributes, 'user_agent.original')\": \"\",\n        \"arrayElement(SpanAttributes, 'http.target')\": \"/\"\n      }\n    ],\n    \"rows\": 1,\n    \"rows_before_limit_at_least\": 1,\n    \"statistics\": {\n      \"elapsed\": 0.009132916,\n      \"rows_read\": 16384,\n      \"bytes_read\": 494454\n    }\n  }\n}"
+        }
+      ],
+      "result_size_bytes": 853,
+      "classification": "accepted with data",
+      "raw_result_text": "{\n  \"result\": {\n    \"meta\": [\n      {\n        \"name\": \"Requests\",\n        \"type\": \"UInt64\"\n      },\n      {\n        \"name\": \"arrayElement(SpanAttributes, 'http.user_agent')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(SpanAttributes, 'user_agent.original')\",\n        \"type\": \"String\"\n      },\n      {\n        \"name\": \"arrayElement(SpanAttributes, 'http.target')\",\n        \"type\": \"String\"\n      }\n    ],\n    \"data\": [\n      {\n        \"Requests\": \"8018\",\n        \"arrayElement(SpanAttributes, 'http.user_agent')\": \"\",\n        \"arrayElement(SpanAttributes, 'user_agent.original')\": \"\",\n        \"arrayElement(SpanAttributes, 'http.target')\": \"/\"\n      }\n    ],\n    \"rows\": 1,\n    \"rows_before_limit_at_least\": 1,\n    \"statistics\": {\n      \"elapsed\": 0.009132916,\n      \"rows_read\": 16384,\n      \"bytes_read\": 494454\n    }\n  }\n}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T02:52:38.536000Z",
+      "ended_at": "2026-11-22T02:52:38.570000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 6,
+  "final_answer": "**Short answer:** The jump was a short, roughly 10-minute burst of homepage traffic. It ended on its own. I found nothing broken in the frontend. Some other services had unrelated problems, listed below.\n\n**What happened to the frontend request volume**\n- Frontend server-span volume went from about 100–150 requests/min to about 1,700–2,100/min, starting in the 23:14 UTC minute (135 → 1,914). That is roughly a 15x increase.\n- The burst lasted until about 23:23 UTC. By 23:24 volume was back to 138/min, and it has held at about 2,000 per 15 minutes since.\n- Almost all of the extra traffic hit the homepage. Over the full 23:13–23:35 window, `GET /` had 8,037 requests and the generic `GET` span had 9,166. Product pages, cart and checkout stayed small.\n- In the first 10 minutes, 8,018 `GET /` requests had no user-agent attribute and all targeted `/`. That looks like a load generator, a synthetic test, a crawler or a health-check style client. I couldn't identify the source because there are no client IP or user-agent attributes to go on. Its origin is uncertain.\n- The service-health \"2.6x throughput\" figure compares a window containing this burst against an earlier one, so it overstates sustained load. Steady-state volume looks unchanged.\n\n**Is anything broken?**\n- **Frontend:** no. During the burst it had 0 errors, and p95 latency was about 2–5 ms on the main routes. Over the whole window it had 14 errors out of 40,585 requests (0.03%). They included 6 on `GET /api/data` between 23:39 and 00:38 UTC and 1 on `POST /api/checkout` at 01:31, and all have stopped.\n- **Payment and checkout:** there were short error bursts that have stopped.\n  - From 01:21 to 01:31 UTC there were 19 declines (\"card issuer declined the authorization (code 05)\"). Checkout showed the same 19 errors.\n  - There were 3 expired-card errors between 00:15 and 00:31.\n  - These look like customer or card-data failures, not a service fault. I can't rule out that they were injected test failures.\n- **Cart:** 29 `EmptyCart` errors between 00:17 and 00:28 UTC with \"Wasn't able to connect to redis\" (Valkey). This was a transient storage connectivity problem that has stopped.\n- **Ad:** 5 `GetAds` errors between 23:39 and 23:43 UTC. Its p95 latency was about 897 ms against 11 ms in the earlier window.\n- **Other latency outliers:** `recommendation` p99 is about 22.9 s and `product-catalog` p99 about 1.1 s. Their p95 values are normal, so these are rare slow requests. I didn't trace them.\n- **Recent frontend traffic:** the last 15-minute bucket (1,015) is partial, so it isn't a real drop.\n\n**What I didn't check**\n- I didn't look at pod or container metrics, so I can't say whether the ad latency or the cart/Valkey connection errors came from a restart or resource pressure.\n- I didn't look at logs.\n- I haven't linked the later error bursts (23:39 onward) to the traffic burst. They started after it ended, so a causal link is possible but unproven.",
+  "tokens": {
+    "input": 14,
+    "output": 2992,
+    "cache_read": 111610,
+    "cache_write": 32149,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.16970500000000002,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.30699999999999994,
+  "started_at": "2026-11-22T02:52:23.765218Z",
+  "ended_at": "2026-11-22T02:52:47.944215Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

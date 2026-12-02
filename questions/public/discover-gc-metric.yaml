@@ -1,0 +1,49 @@
+id: discover-gc-metric
+text: Which metric reports JVM garbage-collection time, and which services sent it between {window.start}
+  and {window.end}?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: gc-metric
+  sql: |
+    SELECT arrayStringConcat(arraySort(groupUniqArray(ServiceName)), ', ') AS services
+    FROM otel.metrics_histogram_dedup
+    WHERE MetricName = 'jvm.gc.duration' AND TimeUnix >= parseDateTime64BestEffort('{window.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING services != ''
+  facts:
+    services:
+      column: services
+      computation: Services that sent jvm.gc.duration in the window.
+checks:
+- id: metric
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names jvm.gc.duration (or the vendor's own name for that same metric) as the metric for JVM garbage-collection
+    time.
+- id: services
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Names the services that sent it, matching {services} with none missing or extra.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - metrics
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - schema-discovery
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

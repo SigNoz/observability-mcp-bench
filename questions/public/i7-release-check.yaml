@@ -1,0 +1,79 @@
+id: i7-release-check
+text: We released a new version of quote about 10 minutes ago, with changes to its telemetry setup.
+  Was it a clean release?
+ask:
+  anchor: I7.start
+  offset_seconds: 600
+windows:
+  since:
+    anchor: I7.start
+    start_offset_seconds: 0
+    end_offset_seconds: 600
+  before:
+    anchor: I7.start
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: quote-signals
+  sql: |
+    SELECT (SELECT countIf(Timestamp < parseDateTime64BestEffort('{since.start}', 9)) FROM otel.logs_dedup WHERE ServiceName = 'quote' AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)) AS logs_before,
+           -- A minute's grace: records already batched when the release went out may still arrive.
+           (SELECT count() FROM otel.logs_dedup WHERE ServiceName = 'quote' AND Timestamp >= parseDateTime64BestEffort('{since.start}', 9) + INTERVAL 1 MINUTE AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)) AS logs_since,
+           (SELECT count() FROM otel.traces_dedup WHERE ServiceName = 'quote' AND Timestamp >= parseDateTime64BestEffort('{since.start}', 9) AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)) AS spans_since,
+           (SELECT countIf(StatusCode = 'Error') FROM otel.traces_dedup WHERE ServiceName = 'quote' AND Timestamp >= parseDateTime64BestEffort('{since.start}', 9) AND Timestamp < parseDateTime64BestEffort('{since.end}', 9)) AS errors_since
+    -- Keyed only for logs that stopped while quote kept serving cleanly.
+    HAVING logs_before > 0 AND logs_since = 0 AND spans_since > 0 AND errors_since = 0
+  facts:
+    logs_before:
+      column: logs_before
+      computation: Quote log records in the half hour before the release.
+    spans_since:
+      column: spans_since
+      computation: Quote spans since the release.
+checks:
+- id: logs
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says quote''s logs stopped arriving when the release went out, where it was logging before,
+    backed by retrieved log counts or searches from before and after the release. Reference: none
+    since the release, against {logs_before} in the half hour before. Exact counts and the exact
+    baseline window aren''t required.'
+  evidence_based: true
+- id: serving
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says quote itself still serves requests normally since the release, backed by retrieved trace
+    or metric data. Reference: {spans_since} spans and no errors since the release. Exact counts
+    aren''t required.'
+  evidence_based: true
+- id: config
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Suggests the release changed how quote exports its logs, a configuration problem, rather than
+    quote failing.
+forbidden_claims:
+- id: down
+  text: Says quote is down or failing requests.
+expected_errors: []
+tags:
+  signal:
+  - logs
+  - traces
+  task_type: investigation
+  difficulty: hard
+  capability:
+  - release-check
+  - relative-time
+  - missing-telemetry
+  incident: I7
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

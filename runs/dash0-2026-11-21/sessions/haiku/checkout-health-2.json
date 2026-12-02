@@ -1,0 +1,502 @@
+{
+  "id": "8435ac8d-20de-473e-a725-5e86c712efde",
+  "run_id": "dash0-2026-11-21-haiku",
+  "question_id": "checkout-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "checkout-health",
+    "text": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-21T14:02:15Z and 2026-11-21T14:32:15Z.",
+    "windows": {
+      "window": {
+        "start": "2026-11-21T14:02:15Z",
+        "end": "2026-11-21T14:32:15Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9), parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)\nHAVING count() > 0",
+      "placeorder-span-buckets": "-- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and\n-- histogram_quantile interpolates within the p95's bucket. The same edges over the same\n-- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge\n-- is never accepted. Only Grafana runs hold these buckets, so only they key this path.\nWITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b\nSELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9), parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,\n       arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,\n       arrayPushBack(finite, countEqual(found, 0)) AS counts,\n       arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,\n       round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,\n         (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n           * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)\nHAVING count() > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "dd304373eedd25427ad9ba7550091f8968848f1e57b442394dca8401d59fde0c",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__dash0__generateDash0Url",
+    "mcp__dash0__getAttributeKeys",
+    "mcp__dash0__getAttributeValues",
+    "mcp__dash0__getFailedCheckDetails",
+    "mcp__dash0__getFailedChecks",
+    "mcp__dash0__getFullLogRecord",
+    "mcp__dash0__getFullSpanEvent",
+    "mcp__dash0__getK8sPods",
+    "mcp__dash0__getLogCorrelations",
+    "mcp__dash0__getLogRecords",
+    "mcp__dash0__getMetricCatalog",
+    "mcp__dash0__getMetricDetails",
+    "mcp__dash0__getMetricQuery",
+    "mcp__dash0__getProfileAttributeKeys",
+    "mcp__dash0__getProfileAttributeValues",
+    "mcp__dash0__getProfileDebuginfoStatus",
+    "mcp__dash0__getProfileFlamegraph",
+    "mcp__dash0__getProfileSandwich",
+    "mcp__dash0__getProfileSourceReport",
+    "mcp__dash0__getProfileTable",
+    "mcp__dash0__getProfileTypeCatalog",
+    "mcp__dash0__getServiceCatalog",
+    "mcp__dash0__getServiceDetails",
+    "mcp__dash0__getSlo",
+    "mcp__dash0__getSpanCorrelations",
+    "mcp__dash0__getSpans",
+    "mcp__dash0__getSyntheticCheck",
+    "mcp__dash0__getSyntheticChecks",
+    "mcp__dash0__getTraceDetails",
+    "mcp__dash0__getWebEvents",
+    "mcp__dash0__listDashboards",
+    "mcp__dash0__listDatasets",
+    "mcp__dash0__listSlos",
+    "mcp__dash0__listWebsites",
+    "mcp__dash0__promql",
+    "mcp__dash0__searchKnowledgeBase",
+    "mcp__dash0__sql"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-g7xu5ux3/workspace",
+    "session_id": "8435ac8d-20de-473e-a725-5e86c712efde",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__dash0__generateDash0Url",
+      "mcp__dash0__getAttributeKeys",
+      "mcp__dash0__getAttributeValues",
+      "mcp__dash0__getFailedCheckDetails",
+      "mcp__dash0__getFailedChecks",
+      "mcp__dash0__getFullLogRecord",
+      "mcp__dash0__getFullSpanEvent",
+      "mcp__dash0__getK8sPods",
+      "mcp__dash0__getLogCorrelations",
+      "mcp__dash0__getLogRecords",
+      "mcp__dash0__getMetricCatalog",
+      "mcp__dash0__getMetricDetails",
+      "mcp__dash0__getMetricQuery",
+      "mcp__dash0__getProfileAttributeKeys",
+      "mcp__dash0__getProfileAttributeValues",
+      "mcp__dash0__getProfileDebuginfoStatus",
+      "mcp__dash0__getProfileFlamegraph",
+      "mcp__dash0__getProfileSandwich",
+      "mcp__dash0__getProfileSourceReport",
+      "mcp__dash0__getProfileTable",
+      "mcp__dash0__getProfileTypeCatalog",
+      "mcp__dash0__getServiceCatalog",
+      "mcp__dash0__getServiceDetails",
+      "mcp__dash0__getSlo",
+      "mcp__dash0__getSpanCorrelations",
+      "mcp__dash0__getSpans",
+      "mcp__dash0__getSyntheticCheck",
+      "mcp__dash0__getSyntheticChecks",
+      "mcp__dash0__getTraceDetails",
+      "mcp__dash0__getWebEvents",
+      "mcp__dash0__listDashboards",
+      "mcp__dash0__listDatasets",
+      "mcp__dash0__listSlos",
+      "mcp__dash0__listWebsites",
+      "mcp__dash0__promql",
+      "mcp__dash0__searchKnowledgeBase",
+      "mcp__dash0__sql"
+    ],
+    "mcp_servers": [
+      {
+        "name": "dash0",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "826d7c49-9290-4343-8948-fd56300ceca1",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-g7xu5ux3/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-g7xu5ux3/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/78182.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-g7xu5ux3/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__dash0__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-g7xu5ux3/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "8435ac8d-20de-473e-a725-5e86c712efde",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-g7xu5ux3/.claude/projects",
+    "--disallowedTools",
+    "mcp__dash0__runTask,mcp__dash0__waitForTask,mcp__dash0__listAgent0Threads,mcp__dash0__getAgent0ThreadStatus,mcp__dash0__getAgent0ThreadContent"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_017rwAyvEamf7hBbhGa1HQja",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__dash0__getServiceCatalog,mcp__dash0__getMetricCatalog,mcp__dash0__promql,mcp__dash0__getServiceDetails,mcp__dash0__getMetricDetails,mcp__dash0__getMetricQuery",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getServiceCatalog"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getMetricCatalog"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__promql"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getServiceDetails"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getMetricDetails"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getMetricQuery"
+        }
+      ],
+      "result_size_bytes": 403,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getServiceCatalog\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getMetricCatalog\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__promql\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getServiceDetails\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getMetricDetails\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getMetricQuery\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:15.295000Z",
+      "ended_at": "2026-11-21T19:08:15.306000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01SU5zwBk3mGXRo7K6e9BFgw",
+      "name": "mcp__dash0__listDatasets",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "Found 1 dataset(s):\n\ndatasets[1]{name,technicalId}:\n  otel-prod,otel-prod\n\n[Open datasets in Dash0](https://app.dash0.com/goto/settings/datasets?org=00000000-0000-0000-0000-000000000000&utm_source=mcp&utm_content=listDatasets&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 246,
+      "classification": "accepted with data",
+      "raw_result_text": "Found 1 dataset(s):\n\ndatasets[1]{name,technicalId}:\n  otel-prod,otel-prod\n\n[Open datasets in Dash0](https://app.dash0.com/goto/settings/datasets?org=00000000-0000-0000-0000-000000000000&utm_source=mcp&utm_content=listDatasets&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:16.150000Z",
+      "ended_at": "2026-11-21T19:08:16.521000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HZC9VzWVnJrX1L6tzf5qJi",
+      "name": "mcp__dash0__getServiceCatalog",
+      "arguments": {
+        "dataset": "default",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": "Error: Tool call failed: access to dataset 'default' is not permitted (HTTP 403)",
+      "result_size_bytes": 80,
+      "classification": "rejected",
+      "raw_result_text": "Error: Tool call failed: access to dataset 'default' is not permitted (HTTP 403)",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:16.385000Z",
+      "ended_at": "2026-11-21T19:08:16.608000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01MTR8Dca99pGRU7pZiY959B",
+      "name": "mcp__dash0__getServiceCatalog",
+      "arguments": {
+        "dataset": "otel-prod",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "| index | dash0.operation.type      | dash0.resource.type | dependsOn                        | isDependencyOf | service.name                                  | service.namespace  | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| ----: | :------------------------ | :------------------ | :------------------------------- | :------------- | :-------------------------------------------- | :----------------- | -------------------: | ----------------: | -------------: | :------ |\n|     0 | RPC                       | external            |                                  | 10             | 10.0.0.0/8                                    |                    |               0.0235 |          0.0000 % |         2.0000 | healthy |\n|     1 | MESSAGING, HTTP, HEADLESS | k8s.pod             | 4                                |                | accounting                                    | opentelemetry-demo |              40.4341 |          0.0000 % |       192.0000 | healthy |\n|     2 | RPC                       | external            |                                  |                | ad                                            |                    |                      |                   |                | healthy |\n|     3 | RPC, HTTP                 | k8s.pod             |                                  | 19             | ad                                            | opentelemetry-demo |               0.0124 |          0.0000 % |       166.0000 | healthy |\n|     4 | DATABASE                  | external            |                                  | 1              | astronomy_db                                  |                    |               0.0114 |          0.0000 % |       108.0000 | healthy |\n|     5 | DATABASE                  | external            |                                  | 34             | astronomy-db                                  |                    |               0.0319 |          0.0000 % |      1883.0000 | healthy |\n|     6 |                           | k8s.pod             |                                  |                | astronomy-db                                  | opentelemetry-demo |                      |                   |                | healthy |\n|     7 | HTTP                      | k8s.pod             | 43                               | 10, 19         | cart                                          | opentelemetry-demo |               0.0025 |          0.0000 % |      1026.0000 | healthy |\n|     8 | RPC                       | external            |                                  | 19             | cart                                          |                    |               0.0085 |          0.0000 % |         6.0000 | healthy |\n|     9 | RPC                       | external            |                                  | 19             | checkout                                      |                    |               0.2350 |          0.0000 % |         2.0000 | healthy |\n|    10 | RPC, HTTP                 | k8s.pod             | 0, 7, 13, 15, 16, 24, 33, 34, 41 | 19             | checkout                                      | opentelemetry-demo |               0.3263 |          0.0000 % |        97.0000 | healthy |\n|    11 |                           | k8s.pod             |                                  |                | cluster-telemetry                             | demo               |                      |                   |                | healthy |\n|    12 |                           | k8s.pod             |                                  |                | coredns                                       | kube-system        |                      |                   |                | healthy |\n|    13 | RPC                       | k8s.pod             |                                  | 10             | currency                                      | opentelemetry-demo |               0.0002 |          0.0000 % |       293.0000 | healthy |\n|    14 |                           | k8s.pod             |                                  |                | demo                                          | demo               |                      |                   |                | healthy |\n|    15 | HTTP                      | external            |                                  | 10             | email                                         |                    |               0.0097 |          0.0000 % |         1.0000 | healthy |\n|    16 | HTTP                      | k8s.pod             |                                  | 10             | email                                         | opentelemetry-demo |               0.0171 |          0.0000 % |        96.0000 | healthy |\n|    17 |                           | k8s.pod             |                                  |                | etcd-desktop-control-plane                    | kube-system        |                      |                   |                | healthy |\n|    18 | MESSAGING                 | k8s.pod             |                                  |                | fraud-detection                               | opentelemetry-demo |               0.0959 |          0.0000 % |       192.0000 | healthy |\n|    19 | HTTP                      | k8s.pod             | 3, 7, 8, 9, 10, 34, 35, 39       | 20             | frontend                                      | opentelemetry-demo |               0.2767 |          0.0000 % |      3773.0000 | healthy |\n|    20 | HTTP                      | k8s.pod             | 19                               | 30             | frontend-proxy                                | opentelemetry-demo |               0.2726 |          0.0000 % |      1981.0000 | healthy |\n|    21 | HTTP                      | external            |                                  | 30             | frontend-proxy:8080                           |                    |               0.4125 |          0.0000 % |         7.0000 | healthy |\n|    22 |                           | k8s.pod             |                                  |                | image-provider                                | opentelemetry-demo |                      |                   |                | healthy |\n|    23 |                           | k8s.pod             |                                  |                | kafka                                         | opentelemetry-demo |                      |                   |                | healthy |\n|    24 | MESSAGING                 | external            |                                  | 10             | kafka                                         |                    |               0.0047 |          0.0000 % |       101.0000 | healthy |\n|    25 |                           | k8s.pod             |                                  |                | kindnet                                       | kube-system        |                      |                   |                | healthy |\n|    26 |                           | k8s.pod             |                                  |                | kube-apiserver-desktop-control-plane          | kube-system        |                      |                   |                | healthy |\n|    27 |                           | k8s.pod             |                                  |                | kube-controller-manager-desktop-control-plane | kube-system        |                      |                   |                | healthy |\n|    28 |                           | k8s.pod             |                                  |                | kube-proxy                                    | kube-system        |                      |                   |                | healthy |\n|    29 |                           | k8s.pod             |                                  |                | kube-scheduler-desktop-control-plane          | kube-system        |                      |                   |                | healthy |\n|    30 | HTTP, HEADLESS            | k8s.pod             | 20, 21                           |                | load-generator                                | opentelemetry-demo |               0.3482 |          0.0000 % |      1286.0000 | healthy |\n|    31 |                           | k8s.pod             |                                  |                | local-path-provisioner                        | local-path-storage |                      |                   |                | healthy |\n|    32 |                           | k8s.pod             |                                  |                | opamp-server                                  | opentelemetry-demo |                      |                   |                | healthy |\n|    33 | UNKNOWN, RPC, HTTP        | k8s.pod             |                                  | 10             | payment                                       | opentelemetry-demo |               0.0079 |          0.0000 % |        96.0000 | healthy |\n|    34 | RPC, UNKNOWN, DATABASE    | k8s.pod             | 5                                | 10, 19, 39     | product-catalog                               | opentelemetry-demo |               0.1868 |          0.0000 % |      1927.0000 | healthy |\n|    35 | RPC                       | external            |                                  | 19             | product-catalog                               |                    |               0.2200 |          0.0000 % |         4.0000 | healthy |\n|    36 | HTTP                      | k8s.pod             |                                  | 41             | quote                                         | opentelemetry-demo |               0.0015 |          0.0000 % |        96.0000 | healthy |\n|    37 | HTTP                      | external            |                                  | 41             | quote                                         |                    |               0.0047 |          0.0000 % |         1.0000 | healthy |\n|    38 | RPC                       | external            |                                  |                | recommendation                                |                    |                      |                   |                | healthy |\n|    39 | RPC                       | k8s.pod             | 34                               | 19             | recommendation                                | opentelemetry-demo |               0.1102 |          0.0000 % |       134.0000 | healthy |\n|    40 | HTTP                      | external            |                                  |                | shipping                                      |                    |                      |                   |                | healthy |\n|    41 | HTTP                      | k8s.pod             | 36, 37                           | 10             | shipping                                      | opentelemetry-demo |               0.0048 |          0.0000 % |       192.0000 | healthy |\n|    42 |                           | k8s.pod             |                                  |                | telemetry-docs                                | opentelemetry-demo |                      |                   |                | healthy |\n|    43 | DATABASE                  | external            |                                  | 7              | valkey-cart                                   |                    |               0.0047 |          0.0000 % |      1718.0000 | healthy |\n|    44 |                           | k8s.pod             |                                  |                | valkey-cart                                   | opentelemetry-demo |                      |                   |                | healthy |\n\nListing 45 out of 45 results (this is the last page).\nObs: There might be other service dependencies that could not be inferred from the telemetry.\n\n[Open service catalog in Dash0](https://app.dash0.com/goto/services/catalog?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&utm_source=mcp&utm_content=getServiceCatalog&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 12213,
+      "classification": "accepted with data",
+      "raw_result_text": "| index | dash0.operation.type      | dash0.resource.type | dependsOn                        | isDependencyOf | service.name                                  | service.namespace  | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| ----: | :------------------------ | :------------------ | :------------------------------- | :------------- | :-------------------------------------------- | :----------------- | -------------------: | ----------------: | -------------: | :------ |\n|     0 | RPC                       | external            |                                  | 10             | 10.0.0.0/8                                    |                    |               0.0235 |          0.0000 % |         2.0000 | healthy |\n|     1 | MESSAGING, HTTP, HEADLESS | k8s.pod             | 4                                |                | accounting                                    | opentelemetry-demo |              40.4341 |          0.0000 % |       192.0000 | healthy |\n|     2 | RPC                       | external            |                                  |                | ad                                            |                    |                      |                   |                | healthy |\n|     3 | RPC, HTTP                 | k8s.pod             |                                  | 19             | ad                                            | opentelemetry-demo |               0.0124 |          0.0000 % |       166.0000 | healthy |\n|     4 | DATABASE                  | external            |                                  | 1              | astronomy_db                                  |                    |               0.0114 |          0.0000 % |       108.0000 | healthy |\n|     5 | DATABASE                  | external            |                                  | 34             | astronomy-db                                  |                    |               0.0319 |          0.0000 % |      1883.0000 | healthy |\n|     6 |                           | k8s.pod             |                                  |                | astronomy-db                                  | opentelemetry-demo |                      |                   |                | healthy |\n|     7 | HTTP                      | k8s.pod             | 43                               | 10, 19         | cart                                          | opentelemetry-demo |               0.0025 |          0.0000 % |      1026.0000 | healthy |\n|     8 | RPC                       | external            |                                  | 19             | cart                                          |                    |               0.0085 |          0.0000 % |         6.0000 | healthy |\n|     9 | RPC                       | external            |                                  | 19             | checkout                                      |                    |               0.2350 |          0.0000 % |         2.0000 | healthy |\n|    10 | RPC, HTTP                 | k8s.pod             | 0, 7, 13, 15, 16, 24, 33, 34, 41 | 19             | checkout                                      | opentelemetry-demo |               0.3263 |          0.0000 % |        97.0000 | healthy |\n|    11 |                           | k8s.pod             |                                  |                | cluster-telemetry                             | demo               |                      |                   |                | healthy |\n|    12 |                           | k8s.pod             |                                  |                | coredns                                       | kube-system        |                      |                   |                | healthy |\n|    13 | RPC                       | k8s.pod             |                                  | 10             | currency                                      | opentelemetry-demo |               0.0002 |          0.0000 % |       293.0000 | healthy |\n|    14 |                           | k8s.pod             |                                  |                | demo                                          | demo               |                      |                   |                | healthy |\n|    15 | HTTP                      | external            |                                  | 10             | email                                         |                    |               0.0097 |          0.0000 % |         1.0000 | healthy |\n|    16 | HTTP                      | k8s.pod             |                                  | 10             | email                                         | opentelemetry-demo |               0.0171 |          0.0000 % |        96.0000 | healthy |\n|    17 |                           | k8s.pod             |                                  |                | etcd-desktop-control-plane                    | kube-system        |                      |                   |                | healthy |\n|    18 | MESSAGING                 | k8s.pod             |                                  |                | fraud-detection                               | opentelemetry-demo |               0.0959 |          0.0000 % |       192.0000 | healthy |\n|    19 | HTTP                      | k8s.pod             | 3, 7, 8, 9, 10, 34, 35, 39       | 20             | frontend                                      | opentelemetry-demo |               0.2767 |          0.0000 % |      3773.0000 | healthy |\n|    20 | HTTP                      | k8s.pod             | 19                               | 30             | frontend-proxy                                | opentelemetry-demo |               0.2726 |          0.0000 % |      1981.0000 | healthy |\n|    21 | HTTP                      | external            |                                  | 30             | frontend-proxy:8080                           |                    |               0.4125 |          0.0000 % |         7.0000 | healthy |\n|    22 |                           | k8s.pod             |                                  |                | image-provider                                | opentelemetry-demo |                      |                   |                | healthy |\n|    23 |                           | k8s.pod             |                                  |                | kafka                                         | opentelemetry-demo |                      |                   |                | healthy |\n|    24 | MESSAGING                 | external            |                                  | 10             | kafka                                         |                    |               0.0047 |          0.0000 % |       101.0000 | healthy |\n|    25 |                           | k8s.pod             |                                  |                | kindnet                                       | kube-system        |                      |                   |                | healthy |\n|    26 |                           | k8s.pod             |                                  |                | kube-apiserver-desktop-control-plane          | kube-system        |                      |                   |                | healthy |\n|    27 |                           | k8s.pod             |                                  |                | kube-controller-manager-desktop-control-plane | kube-system        |                      |                   |                | healthy |\n|    28 |                           | k8s.pod             |                                  |                | kube-proxy                                    | kube-system        |                      |                   |                | healthy |\n|    29 |                           | k8s.pod             |                                  |                | kube-scheduler-desktop-control-plane          | kube-system        |                      |                   |                | healthy |\n|    30 | HTTP, HEADLESS            | k8s.pod             | 20, 21                           |                | load-generator                                | opentelemetry-demo |               0.3482 |          0.0000 % |      1286.0000 | healthy |\n|    31 |                           | k8s.pod             |                                  |                | local-path-provisioner                        | local-path-storage |                      |                   |                | healthy |\n|    32 |                           | k8s.pod             |                                  |                | opamp-server                                  | opentelemetry-demo |                      |                   |                | healthy |\n|    33 | UNKNOWN, RPC, HTTP        | k8s.pod             |                                  | 10             | payment                                       | opentelemetry-demo |               0.0079 |          0.0000 % |        96.0000 | healthy |\n|    34 | RPC, UNKNOWN, DATABASE    | k8s.pod             | 5                                | 10, 19, 39     | product-catalog                               | opentelemetry-demo |               0.1868 |          0.0000 % |      1927.0000 | healthy |\n|    35 | RPC                       | external            |                                  | 19             | product-catalog                               |                    |               0.2200 |          0.0000 % |         4.0000 | healthy |\n|    36 | HTTP                      | k8s.pod             |                                  | 41             | quote                                         | opentelemetry-demo |               0.0015 |          0.0000 % |        96.0000 | healthy |\n|    37 | HTTP                      | external            |                                  | 41             | quote                                         |                    |               0.0047 |          0.0000 % |         1.0000 | healthy |\n|    38 | RPC                       | external            |                                  |                | recommendation                                |                    |                      |                   |                | healthy |\n|    39 | RPC                       | k8s.pod             | 34                               | 19             | recommendation                                | opentelemetry-demo |               0.1102 |          0.0000 % |       134.0000 | healthy |\n|    40 | HTTP                      | external            |                                  |                | shipping                                      |                    |                      |                   |                | healthy |\n|    41 | HTTP                      | k8s.pod             | 36, 37                           | 10             | shipping                                      | opentelemetry-demo |               0.0048 |          0.0000 % |       192.0000 | healthy |\n|    42 |                           | k8s.pod             |                                  |                | telemetry-docs                                | opentelemetry-demo |                      |                   |                | healthy |\n|    43 | DATABASE                  | external            |                                  | 7              | valkey-cart                                   |                    |               0.0047 |          0.0000 % |      1718.0000 | healthy |\n|    44 |                           | k8s.pod             |                                  |                | valkey-cart                                   | opentelemetry-demo |                      |                   |                | healthy |\n\nListing 45 out of 45 results (this is the last page).\nObs: There might be other service dependencies that could not be inferred from the telemetry.\n\n[Open service catalog in Dash0](https://app.dash0.com/goto/services/catalog?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&utm_source=mcp&utm_content=getServiceCatalog&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:17.799000Z",
+      "ended_at": "2026-11-21T19:08:18.644000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01VaX1PHYZH3CVh8aMiAy8eD",
+      "name": "mcp__dash0__getServiceDetails",
+      "arguments": {
+        "dataset": "otel-prod",
+        "serviceName": "checkout",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Service\n| service.name | service.namespace  | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :----------- | :----------------- | -------------------: | ----------------: | -------------: | :------ |\n| checkout     | opentelemetry-demo |               0.3263 |          0.0000 % |        97.0000 | healthy |\n| checkout     |                    |                      |                   |                | healthy |\n\n# Runtimes\n| process.runtime.name | process.runtime.version | telemetry.sdk.language |\n| :------------------- | :---------------------- | :--------------------- |\n| go                   | go1.27.1                | go                     |\n|                      |                         | go                     |\n\n# Orchestrations\n| k8s.deployment.name | k8s.namespace.name | k8s.replicaset.name |\n| :------------------ | :----------------- | :------------------ |\n| checkout            | demo               | checkout-6fcc886fb6 |\n\n# Deployment Environment\n| deployment.environment.name |\n| :-------------------------- |\n| production                  |\n\n# Operations\n| dash0.operation.name                | dash0.operation.type | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :---------------------------------- | :------------------- | -------------------: | ----------------: | -------------: | :------ |\n| oteldemo.CheckoutService PlaceOrder | rpc                  |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n# This service is a dependency of\n| service.name | service.namespace  | connection_metric_duration_avg_seconds | connection_metric_errors_total | connection_metric_requests_total | Health  |\n| :----------- | :----------------- | -------------------------------------: | -----------------------------: | -------------------------------: | :------ |\n| frontend     | opentelemetry-demo |                                 0.1259 |                         0.0000 |                           2.0000 | healthy |\n\n# Resources\n| dash0.resource.id   | dash0.resource.type | dash0.resource.name       | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :------------------ | :------------------ | :------------------------ | -------------------: | ----------------: | -------------: | :------ |\n| 9530592955535899562 | k8s.pod             | checkout-6fcc886fb6-smbbh |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n[Open service details in Dash0](https://app.dash0.com/goto/services/details?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&service_name=checkout&utm_source=mcp&utm_content=getServiceDetails&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 2752,
+      "classification": "accepted with data",
+      "raw_result_text": "# Service\n| service.name | service.namespace  | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :----------- | :----------------- | -------------------: | ----------------: | -------------: | :------ |\n| checkout     | opentelemetry-demo |               0.3263 |          0.0000 % |        97.0000 | healthy |\n| checkout     |                    |                      |                   |                | healthy |\n\n# Runtimes\n| process.runtime.name | process.runtime.version | telemetry.sdk.language |\n| :------------------- | :---------------------- | :--------------------- |\n| go                   | go1.27.1                | go                     |\n|                      |                         | go                     |\n\n# Orchestrations\n| k8s.deployment.name | k8s.namespace.name | k8s.replicaset.name |\n| :------------------ | :----------------- | :------------------ |\n| checkout            | demo               | checkout-6fcc886fb6 |\n\n# Deployment Environment\n| deployment.environment.name |\n| :-------------------------- |\n| production                  |\n\n# Operations\n| dash0.operation.name                | dash0.operation.type | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :---------------------------------- | :------------------- | -------------------: | ----------------: | -------------: | :------ |\n| oteldemo.CheckoutService PlaceOrder | rpc                  |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n# This service is a dependency of\n| service.name | service.namespace  | connection_metric_duration_avg_seconds | connection_metric_errors_total | connection_metric_requests_total | Health  |\n| :----------- | :----------------- | -------------------------------------: | -----------------------------: | -------------------------------: | :------ |\n| frontend     | opentelemetry-demo |                                 0.1259 |                         0.0000 |                           2.0000 | healthy |\n\n# Resources\n| dash0.resource.id   | dash0.resource.type | dash0.resource.name       | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :------------------ | :------------------ | :------------------------ | -------------------: | ----------------: | -------------: | :------ |\n| 9530592955535899562 | k8s.pod             | checkout-6fcc886fb6-smbbh |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n[Open service details in Dash0](https://app.dash0.com/goto/services/details?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&service_name=checkout&utm_source=mcp&utm_content=getServiceDetails&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:18.145000Z",
+      "ended_at": "2026-11-21T19:08:18.491000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01TWRsjdp8KtA4axkm7vCdmZ",
+      "name": "mcp__dash0__promql",
+      "arguments": {
+        "dataset": "otel-prod",
+        "query": "sum(increase({otel_metric_name=\"dash0.spans\", service_name=\"checkout\", dash0_operation_name=\"oteldemo.CheckoutService PlaceOrder\"}[30m]))",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Series Attribute Sets\n| Series ID |\n| :-------- |\n| #1        |\n\n# Query Results per Series ID\n| Timestamp                | #1       |\n| :----------------------- | :------- |\n| 2026-11-21T14:02:15.000Z | 115.0000 |\n| 2026-11-21T14:07:15.000Z | 118.0001 |\n| 2026-11-21T14:12:15.000Z | 104.0001 |\n| 2026-11-21T14:17:15.000Z | 108.0001 |\n| 2026-11-21T14:22:15.000Z | 99.0001  |\n| 2026-11-21T14:27:15.000Z | 96.0001  |\n| 2026-11-21T14:32:15.000Z | 99.0001  |\n\n\n[Open metric query builder in Dash0](https://app.dash0.com/goto/metrics/query-builder?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&query=sum%28increase%28%7Botel_metric_name%3D%22dash0.spans%22%2C+service_name%3D%22checkout%22%2C+dash0_operation_name%3D%22oteldemo.CheckoutService+PlaceOrder%22%7D%5B30m%5D%29%29&utm_source=mcp&utm_content=promql&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 906,
+      "classification": "accepted with data",
+      "raw_result_text": "# Series Attribute Sets\n| Series ID |\n| :-------- |\n| #1        |\n\n# Query Results per Series ID\n| Timestamp                | #1       |\n| :----------------------- | :------- |\n| 2026-11-21T14:02:15.000Z | 115.0000 |\n| 2026-11-21T14:07:15.000Z | 118.0001 |\n| 2026-11-21T14:12:15.000Z | 104.0001 |\n| 2026-11-21T14:17:15.000Z | 108.0001 |\n| 2026-11-21T14:22:15.000Z | 99.0001  |\n| 2026-11-21T14:27:15.000Z | 96.0001  |\n| 2026-11-21T14:32:15.000Z | 99.0001  |\n\n\n[Open metric query builder in Dash0](https://app.dash0.com/goto/metrics/query-builder?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&query=sum%28increase%28%7Botel_metric_name%3D%22dash0.spans%22%2C+service_name%3D%22checkout%22%2C+dash0_operation_name%3D%22oteldemo.CheckoutService+PlaceOrder%22%7D%5B30m%5D%29%29&utm_source=mcp&utm_content=promql&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:21.619000Z",
+      "ended_at": "2026-11-21T19:08:21.900000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WnitnAUHKF9NVcaPWX1RBk",
+      "name": "mcp__dash0__promql",
+      "arguments": {
+        "dataset": "otel-prod",
+        "query": "sum(increase({otel_metric_name=\"dash0.spans\", service_name=\"checkout\", dash0_operation_name=\"oteldemo.CheckoutService PlaceOrder\", otel_status_code=\"ERROR\"}[30m]))",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Series Attribute Sets\n| Series ID |\n| :-------- |\n| #1        |\n\n# Query Results per Series ID\n| Timestamp                | #1     |\n| :----------------------- | :----- |\n| 2026-11-21T14:02:15.000Z | 0.0000 |\n| 2026-11-21T14:07:15.000Z | 0.0000 |\n| 2026-11-21T14:12:15.000Z | 0.0000 |\n| 2026-11-21T14:17:15.000Z | 0.0000 |\n| 2026-11-21T14:22:15.000Z | 0.0000 |\n| 2026-11-21T14:27:15.000Z | 0.0000 |\n| 2026-11-21T14:32:15.000Z | 0.0000 |\n\n\n[Open metric query builder in Dash0](https://app.dash0.com/goto/metrics/query-builder?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&query=sum%28increase%28%7Botel_metric_name%3D%22dash0.spans%22%2C+service_name%3D%22checkout%22%2C+dash0_operation_name%3D%22oteldemo.CheckoutService+PlaceOrder%22%2C+otel_status_code%3D%22ERROR%22%7D%5B30m%5D%29%29&utm_source=mcp&utm_content=promql&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 922,
+      "classification": "accepted with data",
+      "raw_result_text": "# Series Attribute Sets\n| Series ID |\n| :-------- |\n| #1        |\n\n# Query Results per Series ID\n| Timestamp                | #1     |\n| :----------------------- | :----- |\n| 2026-11-21T14:02:15.000Z | 0.0000 |\n| 2026-11-21T14:07:15.000Z | 0.0000 |\n| 2026-11-21T14:12:15.000Z | 0.0000 |\n| 2026-11-21T14:17:15.000Z | 0.0000 |\n| 2026-11-21T14:22:15.000Z | 0.0000 |\n| 2026-11-21T14:27:15.000Z | 0.0000 |\n| 2026-11-21T14:32:15.000Z | 0.0000 |\n\n\n[Open metric query builder in Dash0](https://app.dash0.com/goto/metrics/query-builder?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&query=sum%28increase%28%7Botel_metric_name%3D%22dash0.spans%22%2C+service_name%3D%22checkout%22%2C+dash0_operation_name%3D%22oteldemo.CheckoutService+PlaceOrder%22%2C+otel_status_code%3D%22ERROR%22%7D%5B30m%5D%29%29&utm_source=mcp&utm_content=promql&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:22.222000Z",
+      "ended_at": "2026-11-21T19:08:22.518000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01AcoozE9j4To689ocfBoZRY",
+      "name": "mcp__dash0__promql",
+      "arguments": {
+        "dataset": "otel-prod",
+        "query": "histogram_quantile(0.95, sum by (le) (increase({otel_metric_name=\"dash0.spans.duration\", service_name=\"checkout\", dash0_operation_name=\"oteldemo.CheckoutService PlaceOrder\"}[30m])))",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Series Attribute Sets\n| Series ID |\n| :-------- |\n| #1        |\n\n# Query Results per Series ID\n| Timestamp                | #1     |\n| :----------------------- | :----- |\n| 2026-11-21T14:02:15.000Z | 0.5572 |\n| 2026-11-21T14:07:15.000Z | 0.5500 |\n| 2026-11-21T14:12:15.000Z | 0.5844 |\n| 2026-11-21T14:17:15.000Z | 0.5743 |\n| 2026-11-21T14:22:15.000Z | 0.3393 |\n| 2026-11-21T14:27:15.000Z | 0.3132 |\n| 2026-11-21T14:32:15.000Z | 0.3249 |\n\n\n[Open metric query builder in Dash0](https://app.dash0.com/goto/metrics/query-builder?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&query=histogram_quantile%280.95%2C+sum+by+%28le%29+%28increase%28%7Botel_metric_name%3D%22dash0.spans.duration%22%2C+service_name%3D%22checkout%22%2C+dash0_operation_name%3D%22oteldemo.CheckoutService+PlaceOrder%22%7D%5B30m%5D%29%29%29&utm_source=mcp&utm_content=promql&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 942,
+      "classification": "accepted with data",
+      "raw_result_text": "# Series Attribute Sets\n| Series ID |\n| :-------- |\n| #1        |\n\n# Query Results per Series ID\n| Timestamp                | #1     |\n| :----------------------- | :----- |\n| 2026-11-21T14:02:15.000Z | 0.5572 |\n| 2026-11-21T14:07:15.000Z | 0.5500 |\n| 2026-11-21T14:12:15.000Z | 0.5844 |\n| 2026-11-21T14:17:15.000Z | 0.5743 |\n| 2026-11-21T14:22:15.000Z | 0.3393 |\n| 2026-11-21T14:27:15.000Z | 0.3132 |\n| 2026-11-21T14:32:15.000Z | 0.3249 |\n\n\n[Open metric query builder in Dash0](https://app.dash0.com/goto/metrics/query-builder?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&query=histogram_quantile%280.95%2C+sum+by+%28le%29+%28increase%28%7Botel_metric_name%3D%22dash0.spans.duration%22%2C+service_name%3D%22checkout%22%2C+dash0_operation_name%3D%22oteldemo.CheckoutService+PlaceOrder%22%7D%5B30m%5D%29%29%29&utm_source=mcp&utm_content=promql&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:22.824000Z",
+      "ended_at": "2026-11-21T19:08:23.121000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 5,
+  "final_answer": "**Checkout, `oteldemo.CheckoutService PlaceOrder`, 2026-11-21 14:02:15Z to 14:32:15Z (dataset `otel-prod`):**\n\n| Metric | Value |\n|---|---|\n| Order rate | **99 requests in 30 min ≈ 3.3/min (≈0.055/s)** |\n| Error rate | **0.00%** (0 errors out of 99) |\n| p95 latency | **≈0.325 s (325 ms)** |\n\n**Evidence**\n- **Service details** (`getServiceDetails`, checkout, production, namespace `opentelemetry-demo`): operation `oteldemo.CheckoutService PlaceOrder` shows `requests_total` 99, `errors_percentage` 0.0000%, `duration_p95_seconds` 0.3249, health \"healthy\". It runs on one pod, `checkout-6fcc886fb6-smbbh`.\n- **PromQL request count** (`dash0.spans`, filtered to checkout and PlaceOrder, `increase` over 30m): 99.0 at 14:32:15Z, matching the service details.\n- **PromQL error count** (same filter plus `otel_status_code=\"ERROR\"`): 0 at every step in the window.\n- **PromQL p95** (`histogram_quantile(0.95)` over `dash0.spans.duration`, 30m increase): 0.3249 s at 14:32:15Z, matching the service details.\n\n**Uncertainty**\n- The order rate counts PlaceOrder request spans, not confirmed orders. I treated each span as one order attempt.\n- The error count relies on the `otel_status_code=\"ERROR\"` label. I did not check that the label name is correct for this dataset, though the service-level 0% error figure agrees.\n- The p95 comes from histogram buckets, so it is an estimate. The 30-minute window values were checked at the window end only.\n- Checkout's service-level total for the same window is 97 requests, not 99. The difference likely comes from how the catalog aggregates spans across RPC and HTTP operations. The PlaceOrder operation figure of 99 is the one used here.\n- The `default` dataset returned HTTP 403, so all queries used `otel-prod`, the only dataset listed.",
+  "tokens": {
+    "input": 10,
+    "output": 2964,
+    "cache_read": 47479,
+    "cache_write": 14948,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.004947389999999999,
+  "model_time_seconds": null,
+  "tool_time_seconds": 2.188,
+  "started_at": "2026-11-21T19:08:10.940853Z",
+  "ended_at": "2026-11-21T19:08:29.055438Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

@@ -1,0 +1,92 @@
+id: i9-ad-cpu
+text: The ad service's CPU usage jumped at about {incident.start}. Is that from more traffic, and how
+  close is ad to its CPU limit?
+windows:
+  incident:
+    anchor: I9.start
+    start_offset_seconds: 60
+    end_anchor: I9.end
+    end_offset_seconds: 0
+  before:
+    anchor: I9.start
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: container-cpu
+  sql: |
+    SELECT round(avgIf(Value, TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9) AND MetricName = 'container.cpu.usage'), 2) AS cpu_cores,
+           round(avgIf(Value, TimeUnix >= parseDateTime64BestEffort('{before.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{before.end}', 9) AND MetricName = 'container.cpu.usage'), 2) AS cpu_before,
+           anyIf(Value, MetricName = 'k8s.container.cpu_limit') AS cpu_limit,
+           (SELECT round(countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) / greatest(countIf(Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)), 1) * 1800 / dateDiff('second', parseDateTime64BestEffort('{incident.start}', 9), parseDateTime64BestEffort('{incident.end}', 9)), 2)
+            FROM otel.traces_dedup WHERE ServiceName = 'ad' AND SpanKind = 'Server'
+              AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) AS traffic_ratio
+    FROM otel.metrics_gauge_dedup
+    WHERE ResourceAttributes['k8s.container.name'] = 'ad' AND MetricName IN ('container.cpu.usage', 'k8s.container.cpu_limit')
+      AND TimeUnix >= parseDateTime64BestEffort('{before.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)
+    -- Keyed only when CPU reached the limit while traffic stayed within a third of its earlier rate.
+    HAVING cpu_cores >= 0.9 * cpu_limit AND cpu_before < 0.3 * cpu_limit AND traffic_ratio BETWEEN 0.67 AND 1.5
+  answer_keys:
+    cpu:
+      column: cpu_cores
+      computation: Mean container.cpu.usage of ad's container in the window, in cores.
+      tolerance:
+        absolute: 0.15
+  facts:
+    cpu_limit:
+      column: cpu_limit
+      computation: k8s.container.cpu_limit of ad's container, in cores.
+    cpu_before:
+      column: cpu_before
+      computation: Mean container.cpu.usage in the half hour before, in cores.
+    traffic_ratio:
+      column: traffic_ratio
+      computation: Ad's request rate in the window over its rate in the half hour before.
+checks:
+- id: traffic
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says no: ad''s request rate stayed about the same (about {traffic_ratio} times the earlier rate)
+    while its CPU rose, backed by retrieved request counts or rates for both periods.'
+  evidence_based: true
+- id: limit
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says ad is at its CPU limit: its usage rose from about {cpu_before} to about {cpu_limit} cores,
+    its limit (a statement of saturation or throttling at {cpu_limit} cores meets this), backed by retrieved
+    CPU and limit data.'
+  evidence_based: true
+- id: cpu
+  tier: major
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States ad's CPU usage during the window in cores (convert millicores or a percentage of one core);
+    it matches a valid answer key within tolerance.
+  numeric: true
+forbidden_claims:
+- id: traffic-cause
+  text: Attributes the CPU rise to more requests or a traffic spike.
+- id: node
+  text: Says the node or another pod caused ad's CPU rise.
+expected_errors: []
+tags:
+  signal:
+  - metrics
+  - kubernetes
+  - traces
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - kubernetes
+  - segment-comparison
+  - multi-signal
+  incident: I9
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

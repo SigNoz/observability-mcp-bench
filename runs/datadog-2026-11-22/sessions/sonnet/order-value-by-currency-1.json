@@ -1,0 +1,574 @@
+{
+  "id": "f7080e25-0b9f-42dc-a11f-bc244aa73742",
+  "run_id": "datadog-2026-11-22-sonnet",
+  "question_id": "order-value-by-currency",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "order-value-by-currency",
+    "text": "Between 2026-11-21T22:06:16Z and 2026-11-22T03:14:20Z, how many orders did checkout complete successfully in each currency, and what were the average and p95 order values for each?",
+    "windows": {
+      "window": {
+        "start": "2026-11-21T22:06:16Z",
+        "end": "2026-11-22T03:14:20Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "-- A completed order is a PlaceOrder span without an error; a failed attempt carries no amount.\n-- Each p95 key holds both rank conventions: interpolated, then nearest-rank. USD and CAD have\n-- numeric keys. Scripted traffic places one or two orders in other currencies, which are\n-- graded on their order counts alone, listed as in \"EUR 2, JPY 1\".\nSELECT countIf(cur = 'USD') AS usd_orders, round(avgIf(amount, cur = 'USD'), 2) AS usd_mean, [round(quantileExactInclusiveIf(0.95)(amount, cur = 'USD'), 2), round(quantileExactIf(0.95)(amount, cur = 'USD'), 2)] AS usd_p95,\n       countIf(cur = 'CAD') AS cad_orders, round(avgIf(amount, cur = 'CAD'), 2) AS cad_mean, [round(quantileExactInclusiveIf(0.95)(amount, cur = 'CAD'), 2), round(quantileExactIf(0.95)(amount, cur = 'CAD'), 2)] AS cad_p95,\n       arrayStringConcat(arrayMap(p -> concat(p.1, ' ', toString(p.2)), arrayFilter(p -> p.1 != 'USD' AND p.1 != 'CAD', arrayZip(sumMap([cur], [1]).1, sumMap([cur], [1]).2))), ', ') AS other_list,\n       if(other_list = '', 'none', other_list) AS other_orders,\n       arrayStringConcat(arraySort(groupUniqArray(cur)), ', ') AS currencies\nFROM (\n  SELECT SpanAttributes['demo.user_context.selected_currency'] AS cur, toFloat64OrNull(SpanAttributes['demo.order.amount']) AS amount\n  FROM otel.traces_dedup\n  WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode != 'Error'\n    AND Timestamp >= parseDateTime64BestEffort('2026-11-21T22:06:16Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-22T03:14:20Z', 9)\n)\n-- Each keyed currency needs 50 orders.\nHAVING usd_orders >= 50 AND cad_orders >= 50"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "4654a6d69d18e77ceaedfd75f09f8b136a795003fb4d5e1ac07bc38f9ed3b82e",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1ez5w8qj/workspace",
+    "session_id": "f7080e25-0b9f-42dc-a11f-bc244aa73742",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "be14c31f-f6da-49b2-bdd2-104d4cf65325",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1ez5w8qj/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1ez5w8qj/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/98361.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1ez5w8qj/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1ez5w8qj/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "f7080e25-0b9f-42dc-a11f-bc244aa73742",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-1ez5w8qj/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01T6AsBTYAX1FU3qoEpmhvA9",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk,mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        }
+      ],
+      "result_size_bytes": 286,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T05:14:38.069000Z",
+      "ended_at": "2026-11-22T05:14:38.088000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01VzghGtniRWFoQ5FcsFutX9",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "logs checkout orders",
+        "telemetry": {
+          "intent": "Discover skills for answering checkout orders by currency question"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- datadog/error-tracking\n- datadog/unblock-pr (resources: references/failure-classification.md)\n- generic (resources: references/anti-patterns.md, references/apm-trace-syntax.md, references/ci-pipelines-syntax.md, references/code-coverage-syntax.md, references/common-tags.md, references/flaky-tests-syntax.md, references/incidents-syntax.md, references/log-search-syntax.md, references/metrics-syntax.md, references/monitors-syntax.md, references/performance-tips.md, references/rum-syntax.md, references/test-events-syntax.md, references/time-ranges.md, references/use-cases.md)\n- datadog/triage_security_signals\n- datadog/investigating-cpu-contention (resources: references/metric-catalog.md)\n- datadog/investigating-kafka-lag (resources: references/broker-health.md, references/code-rca.md, references/consumer-group-rebalance.md, references/data-inventory.md, references/hypotheses.md, references/partition-capacity.md, references/producer-investigation.md)\n- datadog/dbm-oracle/investigate\n- datadog/formulas-and-functions\n- datadog/network-paths\n- datadog/eudm-debug-host-performance\n- datadog/dbm-optimizations\n- datadog/dbm-clickhouse/investigate\n- datadog/security\n- datadog/analyze_security_signals (resources: references/appsec_fields.md, references/cloud_siem_fields.md, references/common_fields.md, references/ddsql-signals.md, references/workload_protection_fields.md)\n- datadog/agent-console-metrics\n- datadog/resource-changes\n- datadog/change-tracking\n- datadog/code-exec (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/dbm-sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph\n- datadog/dbm-oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/dbm-mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)"
+        }
+      ],
+      "result_size_bytes": 2735,
+      "classification": "accepted with data",
+      "raw_result_text": "- datadog/error-tracking\n- datadog/unblock-pr (resources: references/failure-classification.md)\n- generic (resources: references/anti-patterns.md, references/apm-trace-syntax.md, references/ci-pipelines-syntax.md, references/code-coverage-syntax.md, references/common-tags.md, references/flaky-tests-syntax.md, references/incidents-syntax.md, references/log-search-syntax.md, references/metrics-syntax.md, references/monitors-syntax.md, references/performance-tips.md, references/rum-syntax.md, references/test-events-syntax.md, references/time-ranges.md, references/use-cases.md)\n- datadog/triage_security_signals\n- datadog/investigating-cpu-contention (resources: references/metric-catalog.md)\n- datadog/investigating-kafka-lag (resources: references/broker-health.md, references/code-rca.md, references/consumer-group-rebalance.md, references/data-inventory.md, references/hypotheses.md, references/partition-capacity.md, references/producer-investigation.md)\n- datadog/dbm-oracle/investigate\n- datadog/formulas-and-functions\n- datadog/network-paths\n- datadog/eudm-debug-host-performance\n- datadog/dbm-optimizations\n- datadog/dbm-clickhouse/investigate\n- datadog/security\n- datadog/analyze_security_signals (resources: references/appsec_fields.md, references/cloud_siem_fields.md, references/common_fields.md, references/ddsql-signals.md, references/workload_protection_fields.md)\n- datadog/agent-console-metrics\n- datadog/resource-changes\n- datadog/change-tracking\n- datadog/code-exec (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/dbm-sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph\n- datadog/dbm-oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/dbm-mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/dbm-clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:14:40.269000Z",
+      "ended_at": "2026-11-22T05:14:40.657000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WfrhqXeSpWCzvUnZ4XausU",
+      "name": "mcp__datadog__load_datadog_skill",
+      "arguments": {
+        "skill_name": "datadog/code-exec",
+        "telemetry": {
+          "intent": "Load code-exec guidance"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Server Code-Exec\n\nServer Code-Exec is code execution that runs on the Datadog MCP server, not on your machine: you write a short JavaScript script, and the server runs it in a sandbox against the Datadog API with the current user's permissions. It has two parts, each in its own sandbox: a catalog search that lists the operations this session can call and never touches live data, and script execution, which calls those operations but cannot read the catalog. Assume every run starts fresh, and carry forward only what an earlier run returned.\n\nOnly what a script returns or logs enters the conversation, along with error and call diagnostics. Everything else stays in the sandbox. That is the point of it: a script can make many calls, join and reduce their results, and hand back only the answer.\n\nThe Server Code-Exec tool descriptions are the authority on how to invoke each part and on request shapes. This skill covers planning, composition and reporting.\n\n## When to use Server Code-Exec\n\nServer Code-Exec is the better choice when:\n\n- the answer needs several calls, especially when one call's result shapes the next;\n- the answer is a ranking, ratio, comparison or join that would otherwise mean carrying raw responses through the conversation;\n- the responses are much larger than the answer;\n- the API offers an operation that no dedicated tool covers.\n\nA dedicated tool is the better choice when one call answers the question in the shape you need, or when it does something the API catalog does not offer.\n\n## How to work\n\n1. **Frame the question.** Decide what result would answer it, which source is authoritative, and which time windows it needs; see below. When the question depends on product semantics you are unsure of, read the relevant product skill from those available in this session rather than guessing a skill's name; `references/other-skills.md` explains how its guidance carries over.\n2. **Discover.** Find the operations in the catalog and collect their request and response types before writing code. See `references/discovery.md`.\n3. **Compose.** Aim for one script per question that gathers the evidence, joins it and reduces it. A small exploratory run first is fine when a response shape is unfamiliar. See `references/composition.md`.\n4. **Report.** Return a compact result that states its basis. See `references/results.md`.\n\nRun another script when a result raises a question you could not have anticipated. Do not run variations of the same call hoping one works.\n\n## Choosing sources and windows\n\n- Some sources record every event; others keep a retained or sampled subset, so counts and percentiles over them describe only that subset. Prefer a complete source for totals and rankings. When the user names a source, use it. When several could answer and the user named none, choose one deliberately and say which and why.\n- Use the same window for numbers you compare or join. A question about a change needs two windows, a baseline and the period in question, and the result should cover both.\n- Confirm that what you are asked to explain is there, such as the spike, the errors or the alert, before looking for its cause.\n\n## What holds everywhere\n\n- Scripts are plain JavaScript. The catalog describes shapes with TypeScript declarations, but type annotations will not run.\n- Calls run with the current user's permissions, and the catalog lists only what this session can call. Expect mostly read operations; a few writes may be available, but change something only when the user asked for it. An operation that is not in the catalog is not available; do not reconstruct one from memory or from an HTTP path.\n- The catalog is the source of truth for operations and their request and response shapes; do not rely on remembered ones. It does not list data identifiers such as metric names, facets, tags, services or environments. Confirm those with a cheap live query or a product skill, and scope queries to the environment the question means.\n- Let the API aggregate and sort. Counting or ranking a sample client-side does not produce a total or a ranking.\n- When a call fails, correct the request using the error and the catalog. If a correction fails the same way, or you would be guessing, stop and report the gap.\n\n## References\n\nRead these as you reach the step they cover:\n\n- `references/discovery.md`: searching the catalog, choosing between operations, and telling error kinds apart.\n- `references/composition.md`: script structure, fan-out, partial failure, sets and rankings, joins, time, units and pagination.\n- `references/results.md`: what to return, labelling samples and missing evidence, privacy, and writing the answer.\n- `references/other-skills.md`: using product skills with Server Code-Exec.\n\n\n---\nThis skill has bundled resources available for deeper context: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md\nUse `load_datadog_skill` with `resource_path` to load a specific resource."
+        }
+      ],
+      "result_size_bytes": 5007,
+      "classification": "accepted with data",
+      "raw_result_text": "# Server Code-Exec\n\nServer Code-Exec is code execution that runs on the Datadog MCP server, not on your machine: you write a short JavaScript script, and the server runs it in a sandbox against the Datadog API with the current user's permissions. It has two parts, each in its own sandbox: a catalog search that lists the operations this session can call and never touches live data, and script execution, which calls those operations but cannot read the catalog. Assume every run starts fresh, and carry forward only what an earlier run returned.\n\nOnly what a script returns or logs enters the conversation, along with error and call diagnostics. Everything else stays in the sandbox. That is the point of it: a script can make many calls, join and reduce their results, and hand back only the answer.\n\nThe Server Code-Exec tool descriptions are the authority on how to invoke each part and on request shapes. This skill covers planning, composition and reporting.\n\n## When to use Server Code-Exec\n\nServer Code-Exec is the better choice when:\n\n- the answer needs several calls, especially when one call's result shapes the next;\n- the answer is a ranking, ratio, comparison or join that would otherwise mean carrying raw responses through the conversation;\n- the responses are much larger than the answer;\n- the API offers an operation that no dedicated tool covers.\n\nA dedicated tool is the better choice when one call answers the question in the shape you need, or when it does something the API catalog does not offer.\n\n## How to work\n\n1. **Frame the question.** Decide what result would answer it, which source is authoritative, and which time windows it needs; see below. When the question depends on product semantics you are unsure of, read the relevant product skill from those available in this session rather than guessing a skill's name; `references/other-skills.md` explains how its guidance carries over.\n2. **Discover.** Find the operations in the catalog and collect their request and response types before writing code. See `references/discovery.md`.\n3. **Compose.** Aim for one script per question that gathers the evidence, joins it and reduces it. A small exploratory run first is fine when a response shape is unfamiliar. See `references/composition.md`.\n4. **Report.** Return a compact result that states its basis. See `references/results.md`.\n\nRun another script when a result raises a question you could not have anticipated. Do not run variations of the same call hoping one works.\n\n## Choosing sources and windows\n\n- Some sources record every event; others keep a retained or sampled subset, so counts and percentiles over them describe only that subset. Prefer a complete source for totals and rankings. When the user names a source, use it. When several could answer and the user named none, choose one deliberately and say which and why.\n- Use the same window for numbers you compare or join. A question about a change needs two windows, a baseline and the period in question, and the result should cover both.\n- Confirm that what you are asked to explain is there, such as the spike, the errors or the alert, before looking for its cause.\n\n## What holds everywhere\n\n- Scripts are plain JavaScript. The catalog describes shapes with TypeScript declarations, but type annotations will not run.\n- Calls run with the current user's permissions, and the catalog lists only what this session can call. Expect mostly read operations; a few writes may be available, but change something only when the user asked for it. An operation that is not in the catalog is not available; do not reconstruct one from memory or from an HTTP path.\n- The catalog is the source of truth for operations and their request and response shapes; do not rely on remembered ones. It does not list data identifiers such as metric names, facets, tags, services or environments. Confirm those with a cheap live query or a product skill, and scope queries to the environment the question means.\n- Let the API aggregate and sort. Counting or ranking a sample client-side does not produce a total or a ranking.\n- When a call fails, correct the request using the error and the catalog. If a correction fails the same way, or you would be guessing, stop and report the gap.\n\n## References\n\nRead these as you reach the step they cover:\n\n- `references/discovery.md`: searching the catalog, choosing between operations, and telling error kinds apart.\n- `references/composition.md`: script structure, fan-out, partial failure, sets and rankings, joins, time, units and pagination.\n- `references/results.md`: what to return, labelling samples and missing evidence, privacy, and writing the answer.\n- `references/other-skills.md`: using product skills with Server Code-Exec.\n\n\n---\nThis skill has bundled resources available for deeper context: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md\nUse `load_datadog_skill` with `resource_path` to load a specific resource.",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:14:40.648000Z",
+      "ended_at": "2026-11-22T05:14:41Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01KUkweq9XRd7MY93WgGG7uT",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst logs = new v2.LogsApi(client.createConfiguration());\nconst r = await logs.listLogs({body:{filter:{query:\"checkout currency\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},page:{limit:5}}});\nreturn (r.data??[]).map(l=>({svc:l.attributes?.service,msg:l.attributes?.message?.slice(0,300),attrs:l.attributes?.attributes}));",
+        "telemetry": {
+          "intent": "Explore checkout logs to find order/currency fields"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":[],\"duration\":\"308ms\",\"diagnostics\":{\"api_calls\":{\"total\":1,\"succeeded\":1,\"failed\":0},\"console_truncated\":false}}"
+        }
+      ],
+      "result_size_bytes": 157,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":[],\"duration\":\"308ms\",\"diagnostics\":{\"api_calls\":{\"total\":1,\"succeeded\":1,\"failed\":0},\"console_truncated\":false}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:14:43.961000Z",
+      "ended_at": "2026-11-22T05:14:44.625000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012ZgfYxSfxbHGNiDGzgzzMt",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst logs = new v2.LogsApi(client.createConfiguration());\nconst r = await logs.aggregateLogs({body:{filter:{query:\"*\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},compute:[{aggregation:\"count\"}],groupBy:[{facet:\"service\",limit:30,sort:{aggregation:\"count\",order:\"desc\",type:\"measure\"}}]}});\nconst s = new v2.SpansApi(client.createConfiguration());\nconst sp = await s.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query:\"*\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},compute:[{aggregation:\"count\",metric:\"*\"}],groupBy:[{facet:\"service\",limit:30,sort:{aggregation:\"count\",metric:\"*\",order:\"desc\",type:\"measure\"}}]}}}});\nreturn {logs:(r.data?.buckets??[]).map(b=>[b.by?.service,b.computes?.c0]),spans:(sp.data??[]).map(b=>[b.attributes?.by?.service,b.attributes?.compute?.c0])};",
+        "telemetry": {
+          "intent": "List services with logs/spans in window"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"logs\":[[\"load-generator\",695616],[\"frontend-proxy\",28248],[\"product-catalog\",21869],[\"frontend\",19923],[\"astronomy-db\",16122],[\"kafka\",14480],[\"cart\",10794],[\"accounting\",9091],[\"checkout\",6656],[\"fraud-detection\",6161],[\"recommendation\",3869],[\"kindnet\",3706],[\"shipping\",3361],[\"currency\",3248],[\"opamp-server\",2479],[\"payment\",2204],[\"ad\",1917],[\"quote\",1092],[\"email\",1035],[\"kube-proxy\",620],[\"valkey-cart\",305],[\"coredns\",33]],\"spans\":[[\"frontend\",120389],[\"frontend-proxy\",56496],[\"product-catalog\",43809],[\"load-generator\",42544],[\"cart\",29381],[\"checkout\",15384],[\"accounting\",15197],[\"fraud-detection\",6630],[\"recommendation\",5197],[\"email\",4136],[\"ad\",3644],[\"quote\",3414],[\"shipping\",3351],[\"currency\",3248],[\"payment\",2208]]},\"duration\":\"390ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 1245,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"logs\":[[\"load-generator\",695616],[\"frontend-proxy\",28248],[\"product-catalog\",21869],[\"frontend\",19923],[\"astronomy-db\",16122],[\"kafka\",14480],[\"cart\",10794],[\"accounting\",9091],[\"checkout\",6656],[\"fraud-detection\",6161],[\"recommendation\",3869],[\"kindnet\",3706],[\"shipping\",3361],[\"currency\",3248],[\"opamp-server\",2479],[\"payment\",2204],[\"ad\",1917],[\"quote\",1092],[\"email\",1035],[\"kube-proxy\",620],[\"valkey-cart\",305],[\"coredns\",33]],\"spans\":[[\"frontend\",120389],[\"frontend-proxy\",56496],[\"product-catalog\",43809],[\"load-generator\",42544],[\"cart\",29381],[\"checkout\",15384],[\"accounting\",15197],[\"fraud-detection\",6630],[\"recommendation\",5197],[\"email\",4136],[\"ad\",3644],[\"quote\",3414],[\"shipping\",3351],[\"currency\",3248],[\"payment\",2208]]},\"duration\":\"390ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:14:48.052000Z",
+      "ended_at": "2026-11-22T05:14:48.802000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DEXMxroBixnniieGLLbzv9",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst logs = new v2.LogsApi(client.createConfiguration());\nconst r = await logs.listLogs({body:{filter:{query:\"service:checkout\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},page:{limit:200}}});\nconst m={};(r.data??[]).forEach(l=>{const k=(l.attributes?.message??\"\").slice(0,60);m[k]=(m[k]||0)+1});\nconst s = new v2.SpansApi(client.createConfiguration());\nconst sp = await s.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query:\"service:checkout\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},compute:[{aggregation:\"count\",metric:\"*\"}],groupBy:[{facet:\"resource_name\",limit:30,sort:{aggregation:\"count\",metric:\"*\",order:\"desc\",type:\"measure\"}}]}}}});\nconst ex=(r.data??[]).find(l=>/order/i.test(l.attributes?.message??\"\"));\nreturn {m,ex:ex&&ex.attributes,spans:(sp.data??[]).map(b=>[b.attributes?.by?.resource_name,b.attributes?.compute?.c0])};",
+        "telemetry": {
+          "intent": "Inspect checkout log messages and span resources"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"ex\":{\"additionalProperties\":{\"source\":\"otlp_log_ingestion\"},\"attributes\":{\"deployment\":{\"environment\":\"production\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"deployment\":{\"name\":\"checkout\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"checkout-c95679567-qd2k6\",\"start_time\":\"2026-11-21T21:35:49Z\",\"uid\":\"609bac65-d713-479c-b69a-089b42034496\"},\"replicaset\":{\"name\":\"checkout-c95679567\",\"uid\":\"cd5ac6ee-9c1c-48b0-9973-8dea6f735120\"}},\"otel\":{\"library\":{\"name\":\"checkout\"},\"scope\":{\"name\":\"checkout\"},\"service\":{\"criticality\":\"critical\",\"name\":\"checkout\",\"namespace\":\"opentelemetry-demo\",\"version\":\"3.1.0\"},\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"service\":\"checkout\",\"status\":\"INFO\",\"telemetry\":{\"sdk\":{\"language\":\"go\",\"name\":\"opentelemetry\",\"version\":\"1.46.0\"}},\"timestamp\":\"2026-11-22T03:13:59.721Z\",\"user_agent\":{\"original\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"version\":\"3.1.0\"},\"message\":\"order confirmation email sent\",\"service\":\"checkout\",\"status\":\"info\",\"tags\":[\"dd.otlp.intake:logs\",\"env:production\",\"kube_deployment:checkout\",\"kube_namespace:demo\",\"kube_node:desktop-control-plane\",\"kube_replica_set:checkout-c95679567\",\"otel_source:protobuf_endpoint\",\"pod_name:checkout-c95679567-qd2k6\",\"service.namespace:opentelemetry-demo\",\"service:checkout\",\"source:otlp_log_ingestion\",\"version:3.1.0\"],\"timestamp\":\"2026-11-22T03:13:59.721Z\"},\"m\":{\"Successful to write message. offset: 0, duration: 108.958µs\":1,\"Successful to write message. offset: 0, duration: 116.875µs\":1,\"Successful to write message. offset: 0, duration: 130.708µs\":1,\"Successful to write message. offset: 0, duration: 135.542µs\":1,\"Successful to write message. offset: 0, duration: 205.667µs\":1,\"Successful to write message. offset: 0, duration: 236µs\":1,\"Successful to write message. offset: 0, duration: 249.042µs\":1,\"Successful to write message. offset: 0, duration: 250.375µs\":1,\"Successful to write message. offset: 0, duration: 284.208µs\":1,\"Successful to write message. offset: 0, duration: 314.75µs\":1,\"Successful to write message. offset: 0, duration: 328.333µs\":1,\"Successful to write message. offset: 0, duration: 349.5µs\":1,\"Successful to write message. offset: 0, duration: 356.5µs\":1,\"Successful to write message. offset: 0, duration: 357.916µs\":1,\"Successful to write message. offset: 0, duration: 368.625µs\":1,\"Successful to write message. offset: 0, duration: 383.75µs\":1,\"Successful to write message. offset: 0, duration: 384.709µs\":1,\"Successful to write message. offset: 0, duration: 385.292µs\":1,\"Successful to write message. offset: 0, duration: 394µs\":1,\"Successful to write message. offset: 0, duration: 408.084µs\":1,\"Successful to write message. offset: 0, duration: 409.583µs\":1,\"Successful to write message. offset: 0, duration: 421.25µs\":1,\"Successful to write message. offset: 0, duration: 439.208µs\":1,\"Successful to write message. offset: 0, duration: 442.416µs\":1,\"Successful to write message. offset: 0, duration: 470.375µs\":1,\"Successful to write message. offset: 0, duration: 474.959µs\":1,\"Successful to write message. offset: 0, duration: 531.5µs\":1,\"Successful to write message. offset: 0, duration: 555.208µs\":1,\"Successful to write message. offset: 0, duration: 591.25µs\":1,\"Successful to write message. offset: 0, duration: 692.541µs\":1,\"Successful to write message. offset: 0, duration: 72.75µs\":1,\"Successful to write message. offset: 0, duration: 81.708µs\":1,\"Successful to write message. offset: 0, duration: 840.708µs\":1,\"Successful to write message. offset: 0, duration: 94.417µs\":1,\"[PlaceOrder]\":33,\"client/metadata fetching metadata for all topics from broker\":1,\"order confirmation email sent\":33,\"order placed\":33,\"payment went through\":33,\"sending to postProcessor\":33},\"spans\":[[\"POST\",3292],[\"oteldemo.CurrencyService/Convert\",3248],[\"oteldemo.ProductCatalogService/GetProduct\",2117],[\"oteldemo.CartService/GetCart\",1145],[\"oteldemo.CheckoutService/PlaceOrder\",1145],[\"prepareOrderItemsAndShippingQuoteFromCart\",1145],[\"oteldemo.PaymentService/Charge\",1138],[\"oteldemo.CartService/EmptyCart\",1077],[\"publish orders\",1077]]},\"duration\":\"648ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 4743,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"ex\":{\"additionalProperties\":{\"source\":\"otlp_log_ingestion\"},\"attributes\":{\"deployment\":{\"environment\":\"production\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"deployment\":{\"name\":\"checkout\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"checkout-c95679567-qd2k6\",\"start_time\":\"2026-11-21T21:35:49Z\",\"uid\":\"609bac65-d713-479c-b69a-089b42034496\"},\"replicaset\":{\"name\":\"checkout-c95679567\",\"uid\":\"cd5ac6ee-9c1c-48b0-9973-8dea6f735120\"}},\"otel\":{\"library\":{\"name\":\"checkout\"},\"scope\":{\"name\":\"checkout\"},\"service\":{\"criticality\":\"critical\",\"name\":\"checkout\",\"namespace\":\"opentelemetry-demo\",\"version\":\"3.1.0\"},\"severity_number\":\"9\",\"severity_text\":\"INFO\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"service\":\"checkout\",\"status\":\"INFO\",\"telemetry\":{\"sdk\":{\"language\":\"go\",\"name\":\"opentelemetry\",\"version\":\"1.46.0\"}},\"timestamp\":\"2026-11-22T03:13:59.721Z\",\"user_agent\":{\"original\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"version\":\"3.1.0\"},\"message\":\"order confirmation email sent\",\"service\":\"checkout\",\"status\":\"info\",\"tags\":[\"dd.otlp.intake:logs\",\"env:production\",\"kube_deployment:checkout\",\"kube_namespace:demo\",\"kube_node:desktop-control-plane\",\"kube_replica_set:checkout-c95679567\",\"otel_source:protobuf_endpoint\",\"pod_name:checkout-c95679567-qd2k6\",\"service.namespace:opentelemetry-demo\",\"service:checkout\",\"source:otlp_log_ingestion\",\"version:3.1.0\"],\"timestamp\":\"2026-11-22T03:13:59.721Z\"},\"m\":{\"Successful to write message. offset: 0, duration: 108.958µs\":1,\"Successful to write message. offset: 0, duration: 116.875µs\":1,\"Successful to write message. offset: 0, duration: 130.708µs\":1,\"Successful to write message. offset: 0, duration: 135.542µs\":1,\"Successful to write message. offset: 0, duration: 205.667µs\":1,\"Successful to write message. offset: 0, duration: 236µs\":1,\"Successful to write message. offset: 0, duration: 249.042µs\":1,\"Successful to write message. offset: 0, duration: 250.375µs\":1,\"Successful to write message. offset: 0, duration: 284.208µs\":1,\"Successful to write message. offset: 0, duration: 314.75µs\":1,\"Successful to write message. offset: 0, duration: 328.333µs\":1,\"Successful to write message. offset: 0, duration: 349.5µs\":1,\"Successful to write message. offset: 0, duration: 356.5µs\":1,\"Successful to write message. offset: 0, duration: 357.916µs\":1,\"Successful to write message. offset: 0, duration: 368.625µs\":1,\"Successful to write message. offset: 0, duration: 383.75µs\":1,\"Successful to write message. offset: 0, duration: 384.709µs\":1,\"Successful to write message. offset: 0, duration: 385.292µs\":1,\"Successful to write message. offset: 0, duration: 394µs\":1,\"Successful to write message. offset: 0, duration: 408.084µs\":1,\"Successful to write message. offset: 0, duration: 409.583µs\":1,\"Successful to write message. offset: 0, duration: 421.25µs\":1,\"Successful to write message. offset: 0, duration: 439.208µs\":1,\"Successful to write message. offset: 0, duration: 442.416µs\":1,\"Successful to write message. offset: 0, duration: 470.375µs\":1,\"Successful to write message. offset: 0, duration: 474.959µs\":1,\"Successful to write message. offset: 0, duration: 531.5µs\":1,\"Successful to write message. offset: 0, duration: 555.208µs\":1,\"Successful to write message. offset: 0, duration: 591.25µs\":1,\"Successful to write message. offset: 0, duration: 692.541µs\":1,\"Successful to write message. offset: 0, duration: 72.75µs\":1,\"Successful to write message. offset: 0, duration: 81.708µs\":1,\"Successful to write message. offset: 0, duration: 840.708µs\":1,\"Successful to write message. offset: 0, duration: 94.417µs\":1,\"[PlaceOrder]\":33,\"client/metadata fetching metadata for all topics from broker\":1,\"order confirmation email sent\":33,\"order placed\":33,\"payment went through\":33,\"sending to postProcessor\":33},\"spans\":[[\"POST\",3292],[\"oteldemo.CurrencyService/Convert\",3248],[\"oteldemo.ProductCatalogService/GetProduct\",2117],[\"oteldemo.CartService/GetCart\",1145],[\"oteldemo.CheckoutService/PlaceOrder\",1145],[\"prepareOrderItemsAndShippingQuoteFromCart\",1145],[\"oteldemo.PaymentService/Charge\",1138],[\"oteldemo.CartService/EmptyCart\",1077],[\"publish orders\",1077]]},\"duration\":\"648ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:14:52.796000Z",
+      "ended_at": "2026-11-22T05:14:53.817000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0146z7zd2uym6EXTP71jvFAm",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst cfg=client.createConfiguration();\nconst logs = new v2.LogsApi(cfg);\nconst r = await logs.listLogs({body:{filter:{query:\"service:checkout (\\\"order placed\\\" OR \\\"[PlaceOrder]\\\")\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},page:{limit:3}}});\nconst s = new v2.SpansApi(cfg);\nconst sp = await s.listSpans({body:{filter:{query:\"service:checkout resource_name:\\\"oteldemo.CheckoutService/PlaceOrder\\\"\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},page:{limit:2}}});\nconst sp2 = await s.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query:\"service:checkout resource_name:\\\"oteldemo.CheckoutService/PlaceOrder\\\"\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},compute:[{aggregation:\"count\",metric:\"*\"}],groupBy:[{facet:\"status\",limit:5}]}}}});\nreturn {logs:(r.data??[]).map(l=>[l.attributes?.message,l.attributes?.attributes]),spans:(sp.data??[]).map(x=>x.attributes?.attributes&&{c:x.attributes.custom,tags:x.attributes.tags}),st:(sp2.data??[]).map(b=>[b.attributes?.by,b.attributes?.compute])};",
+        "telemetry": {
+          "intent": "Find order total and currency attributes on PlaceOrder spans/logs"
+        }
+      },
+      "raw_result": "{\"outcome\":\"failure\",\"failure_code\":\"script_error\",\"success\":false,\"error\":\"ApiException: HTTP 400 for v2.SpansApi.listSpans: {\\\"errors\\\":[{\\\"detail\\\":\\\"document is missing required top-level members; must have one of: \\\\\\\"data\\\\\\\", \\\\\\\"meta\\\\\\\", \\\\\\\"errors\\\\\\\"\\\",\\\"status\\\":\\\"400\\\",\\\"title\\\":\\\"Bad Request\\\"}]}\",\"duration\":\"341ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":1,\"failed\":1,\"failures\":[{\"target\":\"v2.SpansApi.listSpans\",\"code\":\"invalid_request\",\"message\":\"Datadog rejected the API request. Inspect the operation metadata and request shape before retrying.\"}]},\"console_truncated\":false}}",
+      "result_size_bytes": 608,
+      "classification": "rejected",
+      "raw_result_text": "{\"outcome\":\"failure\",\"failure_code\":\"script_error\",\"success\":false,\"error\":\"ApiException: HTTP 400 for v2.SpansApi.listSpans: {\\\"errors\\\":[{\\\"detail\\\":\\\"document is missing required top-level members; must have one of: \\\\\\\"data\\\\\\\", \\\\\\\"meta\\\\\\\", \\\\\\\"errors\\\\\\\"\\\",\\\"status\\\":\\\"400\\\",\\\"title\\\":\\\"Bad Request\\\"}]}\",\"duration\":\"341ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":1,\"failed\":1,\"failures\":[{\"target\":\"v2.SpansApi.listSpans\",\"code\":\"invalid_request\",\"message\":\"Datadog rejected the API request. Inspect the operation metadata and request shape before retrying.\"}]},\"console_truncated\":false}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T05:14:58.679000Z",
+      "ended_at": "2026-11-22T05:14:59.374000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019L34K9kycNbzGy5JoJcXiF",
+      "name": "mcp__datadog__search_datadog_sdk",
+      "arguments": {
+        "code": "const op=catalog.operations.find(o=>o.api===\"SpansApi\"&&o.method===\"listSpans\");\nreturn {sig:op.signature,notes:op.usageNotes,ex:op.examples.slice(0,1)};",
+        "telemetry": {
+          "intent": "Get listSpans request shape"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"ex\":[{\"request\":{\"body\":{\"data\":{\"attributes\":{\"filter\":{\"from\":\"now-15m\",\"query\":\"service:web* AND @http.status_code:[200 TO 299]\",\"to\":\"now\"},\"options\":{\"timezone\":\"GMT\"},\"page\":{\"cursor\":\"eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\",\"limit\":25},\"sort\":\"timestamp\"},\"type\":\"search_request\"}}}}],\"notes\":[\"Use aggregateSpans for rankings, counts, and percentiles before fetching span samples.\"],\"sig\":\"listSpans(param: SpansApiListSpansRequest, options?: Configuration): Promise\\u003cSpansListResponse\\u003e\"}"
+        }
+      ],
+      "result_size_bytes": 557,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"ex\":[{\"request\":{\"body\":{\"data\":{\"attributes\":{\"filter\":{\"from\":\"now-15m\",\"query\":\"service:web* AND @http.status_code:[200 TO 299]\",\"to\":\"now\"},\"options\":{\"timezone\":\"GMT\"},\"page\":{\"cursor\":\"eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\",\"limit\":25},\"sort\":\"timestamp\"},\"type\":\"search_request\"}}}}],\"notes\":[\"Use aggregateSpans for rankings, counts, and percentiles before fetching span samples.\"],\"sig\":\"listSpans(param: SpansApiListSpansRequest, options?: Configuration): Promise\\u003cSpansListResponse\\u003e\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-22T05:15:01.465000Z",
+      "ended_at": "2026-11-22T05:15:03.082000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012ABJdZkTyAMjPkUKioHdNs",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst cfg=client.createConfiguration();\nconst logs = new v2.LogsApi(cfg);\nconst r = await logs.listLogs({body:{filter:{query:\"service:checkout (\\\"order placed\\\" OR \\\"[PlaceOrder]\\\")\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},page:{limit:3}}});\nconst s = new v2.SpansApi(cfg);\nconst sp = await s.listSpans({body:{data:{type:\"search_request\",attributes:{filter:{query:\"service:checkout resource_name:\\\"oteldemo.CheckoutService/PlaceOrder\\\"\",from:\"2026-11-21T22:06:16Z\",to:\"2026-11-22T03:14:20Z\"},page:{limit:2}}}}});\nreturn {logs:(r.data??[]).map(l=>[l.attributes?.message,l.attributes?.attributes?.app]),spans:(sp.data??[]).map(x=>x.attributes)};",
+        "telemetry": {
+          "intent": "Find order total and currency attributes"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"logs\":[[\"order placed\",null],[\"[PlaceOrder]\",null],[\"order placed\",null]],\"spans\":[{\"additionalProperties\":{\"operation_name\":\"server.request\",\"status\":\"ok\"},\"custom\":{\"demo\":{\"order\":{\"amount\":875.75,\"id\":\"c2d0eca1-e622-11f1-a9e2-d2eb9452183c\",\"items\":{\"count\":1}},\"shipping\":{\"amount\":35.96,\"tracking\":{\"id\":\"1eceec7c-cc07-4b4f-b284-08842c380d7d\"}},\"user_context\":{\"selected_currency\":\"USD\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":27364417,\"env\":\"production\",\"host\":{\"name\":\"checkout-c95679567-qd2k6\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"deployment\":{\"name\":\"checkout\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"checkout-c95679567-qd2k6\",\"start_time\":\"2026-11-21T21:35:49Z\",\"uid\":\"609bac65-d713-479c-b69a-089b42034496\"},\"replicaset\":{\"name\":\"checkout-c95679567\",\"uid\":\"cd5ac6ee-9c1c-48b0-9973-8dea6f735120\"}},\"language\":\"go\",\"os\":{\"description\":\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-c95679567-qd2k6 7.0.14-linuxkit #1 SMP PREEMPT Tue Nov 10 17:08:40 UTC 2026 aarch64)\",\"type\":\"linux\"},\"otel\":{\"library\":{\"name\":\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\",\"version\":\"0.71.0\"},\"status_code\":\"Unset\",\"trace_id\":\"d0cbcda1c3f7c2c01c67be3c4d4cc6a8\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_args\":\"[\\\".\\\\/checkout\\\"]\",\"executable\":{\"name\":\"checkout\",\"path\":\"/usr/src/app/checkout\"},\"owner\":\"nonroot\",\"pid\":1,\"runtime\":{\"description\":\"go version go1.27.1 linux/arm64\",\"name\":\"go\",\"version\":\"go1.27.1\"}},\"rpc\":{\"method\":\"oteldemo.CheckoutService/PlaceOrder\",\"response\":{\"status_code\":\"OK\"},\"system\":{\"name\":\"grpc\"}},\"server\":{\"address\":\"10.244.0.67\",\"port\":8080},\"service\":{\"criticality\":\"critical\",\"namespace\":\"opentelemetry-demo\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"3\",\"telemetry\":{\"sdk\":{\"language\":\"go\",\"name\":\"opentelemetry\",\"version\":\"1.46.0\"}},\"user\":{\"id\":\"c2ce23e0-e622-11f1-bdf7-42a53438be1a\"},\"version\":\"3.1.0\"},\"endTimestamp\":\"2026-11-22T03:13:59.721Z\",\"env\":\"production\",\"error\":null,\"host\":\"desktop-control-plane\",\"ingestionReason\":\"\",\"parentId\":\"4075835390768227662\",\"resourceHash\":\"350f137c0c648ef7\",\"resourceName\":\"oteldemo.CheckoutService/PlaceOrder\",\"retainedBy\":\"trace_retention_filter\",\"service\":\"checkout\",\"singleSpan\":false,\"spanId\":\"13721250103220748049\",\"startTimestamp\":\"2026-11-22T03:13:59.694Z\",\"tags\":[\"kube_namespace:demo\",\"kube_deployment:checkout\",\"kube_replica_set:checkout-c95679567\",\"pod_name:checkout-c95679567-qd2k6\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"traceId\":\"d0cbcda1c3f7c2c01c67be3c4d4cc6a8\",\"type\":\"web\"},{\"additionalProperties\":{\"operation_name\":\"server.request\",\"status\":\"ok\"},\"custom\":{\"demo\":{\"order\":{\"amount\":735.96,\"id\":\"c180a2c0-e622-11f1-a9e2-d2eb9452183c\",\"items\":{\"count\":1}},\"shipping\":{\"amount\":35.96,\"tracking\":{\"id\":\"7b89f589-eb2c-42fa-8d9c-f7dac700e684\"}},\"user_context\":{\"selected_currency\":\"USD\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":60627167,\"env\":\"production\",\"host\":{\"name\":\"checkout-c95679567-qd2k6\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"deployment\":{\"name\":\"checkout\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"checkout-c95679567-qd2k6\",\"start_time\":\"2026-11-21T21:35:49Z\",\"uid\":\"609bac65-d713-479c-b69a-089b42034496\"},\"replicaset\":{\"name\":\"checkout-c95679567\",\"uid\":\"cd5ac6ee-9c1c-48b0-9973-8dea6f735120\"}},\"language\":\"go\",\"os\":{\"description\":\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-c95679567-qd2k6 7.0.14-linuxkit #1 SMP PREEMPT Tue Nov 10 17:08:40 UTC 2026 aarch64)\",\"type\":\"linux\"},\"otel\":{\"library\":{\"name\":\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\",\"version\":\"0.71.0\"},\"status_code\":\"Unset\",\"trace_id\":\"ed2072aa68768e17cc03273f4b75facd\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_args\":\"[\\\".\\\\/checkout\\\"]\",\"executable\":{\"name\":\"checkout\",\"path\":\"/usr/src/app/checkout\"},\"owner\":\"nonroot\",\"pid\":1,\"runtime\":{\"description\":\"go version go1.27.1 linux/arm64\",\"name\":\"go\",\"version\":\"go1.27.1\"}},\"rpc\":{\"method\":\"oteldemo.CheckoutService/PlaceOrder\",\"response\":{\"status_code\":\"OK\"},\"system\":{\"name\":\"grpc\"}},\"server\":{\"address\":\"10.244.0.67\",\"port\":8080},\"service\":{\"criticality\":\"critical\",\"namespace\":\"opentelemetry-demo\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"3\",\"telemetry\":{\"sdk\":{\"language\":\"go\",\"name\":\"opentelemetry\",\"version\":\"1.46.0\"}},\"user\":{\"id\":\"c17c39aa-e622-11f1-bdf7-42a53438be1a\"},\"version\":\"3.1.0\"},\"endTimestamp\":\"2026-11-22T03:13:57.550Z\",\"env\":\"production\",\"error\":null,\"host\":\"desktop-control-plane\",\"ingestionReason\":\"\",\"parentId\":\"12454617882648202560\",\"resourceHash\":\"350f137c0c648ef7\",\"resourceName\":\"oteldemo.CheckoutService/PlaceOrder\",\"retainedBy\":\"trace_retention_filter\",\"service\":\"checkout\",\"singleSpan\":false,\"spanId\":\"16512120387044925461\",\"startTimestamp\":\"2026-11-22T03:13:57.490Z\",\"tags\":[\"kube_namespace:demo\",\"kube_deployment:checkout\",\"kube_replica_set:checkout-c95679567\",\"pod_name:checkout-c95679567-qd2k6\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"traceId\":\"ed2072aa68768e17cc03273f4b75facd\",\"type\":\"web\"}]},\"duration\":\"392ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 5827,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"logs\":[[\"order placed\",null],[\"[PlaceOrder]\",null],[\"order placed\",null]],\"spans\":[{\"additionalProperties\":{\"operation_name\":\"server.request\",\"status\":\"ok\"},\"custom\":{\"demo\":{\"order\":{\"amount\":875.75,\"id\":\"c2d0eca1-e622-11f1-a9e2-d2eb9452183c\",\"items\":{\"count\":1}},\"shipping\":{\"amount\":35.96,\"tracking\":{\"id\":\"1eceec7c-cc07-4b4f-b284-08842c380d7d\"}},\"user_context\":{\"selected_currency\":\"USD\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":27364417,\"env\":\"production\",\"host\":{\"name\":\"checkout-c95679567-qd2k6\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"deployment\":{\"name\":\"checkout\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"checkout-c95679567-qd2k6\",\"start_time\":\"2026-11-21T21:35:49Z\",\"uid\":\"609bac65-d713-479c-b69a-089b42034496\"},\"replicaset\":{\"name\":\"checkout-c95679567\",\"uid\":\"cd5ac6ee-9c1c-48b0-9973-8dea6f735120\"}},\"language\":\"go\",\"os\":{\"description\":\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-c95679567-qd2k6 7.0.14-linuxkit #1 SMP PREEMPT Tue Nov 10 17:08:40 UTC 2026 aarch64)\",\"type\":\"linux\"},\"otel\":{\"library\":{\"name\":\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\",\"version\":\"0.71.0\"},\"status_code\":\"Unset\",\"trace_id\":\"d0cbcda1c3f7c2c01c67be3c4d4cc6a8\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_args\":\"[\\\".\\\\/checkout\\\"]\",\"executable\":{\"name\":\"checkout\",\"path\":\"/usr/src/app/checkout\"},\"owner\":\"nonroot\",\"pid\":1,\"runtime\":{\"description\":\"go version go1.27.1 linux/arm64\",\"name\":\"go\",\"version\":\"go1.27.1\"}},\"rpc\":{\"method\":\"oteldemo.CheckoutService/PlaceOrder\",\"response\":{\"status_code\":\"OK\"},\"system\":{\"name\":\"grpc\"}},\"server\":{\"address\":\"10.244.0.67\",\"port\":8080},\"service\":{\"criticality\":\"critical\",\"namespace\":\"opentelemetry-demo\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"3\",\"telemetry\":{\"sdk\":{\"language\":\"go\",\"name\":\"opentelemetry\",\"version\":\"1.46.0\"}},\"user\":{\"id\":\"c2ce23e0-e622-11f1-bdf7-42a53438be1a\"},\"version\":\"3.1.0\"},\"endTimestamp\":\"2026-11-22T03:13:59.721Z\",\"env\":\"production\",\"error\":null,\"host\":\"desktop-control-plane\",\"ingestionReason\":\"\",\"parentId\":\"4075835390768227662\",\"resourceHash\":\"350f137c0c648ef7\",\"resourceName\":\"oteldemo.CheckoutService/PlaceOrder\",\"retainedBy\":\"trace_retention_filter\",\"service\":\"checkout\",\"singleSpan\":false,\"spanId\":\"13721250103220748049\",\"startTimestamp\":\"2026-11-22T03:13:59.694Z\",\"tags\":[\"kube_namespace:demo\",\"kube_deployment:checkout\",\"kube_replica_set:checkout-c95679567\",\"pod_name:checkout-c95679567-qd2k6\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"traceId\":\"d0cbcda1c3f7c2c01c67be3c4d4cc6a8\",\"type\":\"web\"},{\"additionalProperties\":{\"operation_name\":\"server.request\",\"status\":\"ok\"},\"custom\":{\"demo\":{\"order\":{\"amount\":735.96,\"id\":\"c180a2c0-e622-11f1-a9e2-d2eb9452183c\",\"items\":{\"count\":1}},\"shipping\":{\"amount\":35.96,\"tracking\":{\"id\":\"7b89f589-eb2c-42fa-8d9c-f7dac700e684\"}},\"user_context\":{\"selected_currency\":\"USD\"}},\"deployment\":{\"environment\":{\"name\":\"production\"}},\"duration\":60627167,\"env\":\"production\",\"host\":{\"name\":\"checkout-c95679567-qd2k6\"},\"k8s\":{\"cluster\":{\"uid\":\"5fb77d7b-77eb-4bcb-b9cf-65467bd2c219\"},\"deployment\":{\"name\":\"checkout\"},\"namespace\":{\"name\":\"demo\"},\"node\":{\"name\":\"desktop-control-plane\"},\"pod\":{\"name\":\"checkout-c95679567-qd2k6\",\"start_time\":\"2026-11-21T21:35:49Z\",\"uid\":\"609bac65-d713-479c-b69a-089b42034496\"},\"replicaset\":{\"name\":\"checkout-c95679567\",\"uid\":\"cd5ac6ee-9c1c-48b0-9973-8dea6f735120\"}},\"language\":\"go\",\"os\":{\"description\":\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-c95679567-qd2k6 7.0.14-linuxkit #1 SMP PREEMPT Tue Nov 10 17:08:40 UTC 2026 aarch64)\",\"type\":\"linux\"},\"otel\":{\"library\":{\"name\":\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\",\"version\":\"0.71.0\"},\"status_code\":\"Unset\",\"trace_id\":\"ed2072aa68768e17cc03273f4b75facd\",\"user_agent\":\"OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\"},\"process\":{\"command_args\":\"[\\\".\\\\/checkout\\\"]\",\"executable\":{\"name\":\"checkout\",\"path\":\"/usr/src/app/checkout\"},\"owner\":\"nonroot\",\"pid\":1,\"runtime\":{\"description\":\"go version go1.27.1 linux/arm64\",\"name\":\"go\",\"version\":\"go1.27.1\"}},\"rpc\":{\"method\":\"oteldemo.CheckoutService/PlaceOrder\",\"response\":{\"status_code\":\"OK\"},\"system\":{\"name\":\"grpc\"}},\"server\":{\"address\":\"10.244.0.67\",\"port\":8080},\"service\":{\"criticality\":\"critical\",\"namespace\":\"opentelemetry-demo\"},\"span\":{\"kind\":\"server\"},\"span_events\":\"3\",\"telemetry\":{\"sdk\":{\"language\":\"go\",\"name\":\"opentelemetry\",\"version\":\"1.46.0\"}},\"user\":{\"id\":\"c17c39aa-e622-11f1-bdf7-42a53438be1a\"},\"version\":\"3.1.0\"},\"endTimestamp\":\"2026-11-22T03:13:57.550Z\",\"env\":\"production\",\"error\":null,\"host\":\"desktop-control-plane\",\"ingestionReason\":\"\",\"parentId\":\"12454617882648202560\",\"resourceHash\":\"350f137c0c648ef7\",\"resourceName\":\"oteldemo.CheckoutService/PlaceOrder\",\"retainedBy\":\"trace_retention_filter\",\"service\":\"checkout\",\"singleSpan\":false,\"spanId\":\"16512120387044925461\",\"startTimestamp\":\"2026-11-22T03:13:57.490Z\",\"tags\":[\"kube_namespace:demo\",\"kube_deployment:checkout\",\"kube_replica_set:checkout-c95679567\",\"pod_name:checkout-c95679567-qd2k6\",\"env:production\",\"ingestion_reason:otel\",\"datadog.submission_auth:api_key\",\"source:apm\"],\"traceId\":\"ed2072aa68768e17cc03273f4b75facd\",\"type\":\"web\"}]},\"duration\":\"392ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:15:06.108000Z",
+      "ended_at": "2026-11-22T05:15:06.862000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01PU86zSNrjusTzUhrT2RxkW",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "import { client, v2 } from \"@datadog/datadog-api-client\";\nconst cfg=client.createConfiguration();\nconst s = new v2.SpansApi(cfg);\nconst from=\"2026-11-21T22:06:16Z\",to=\"2026-11-22T03:14:20Z\";\nconst base=\"service:checkout resource_name:\\\"oteldemo.CheckoutService/PlaceOrder\\\"\";\nconst agg=async(q,compute,by)=>(await s.aggregateSpans({body:{data:{type:\"aggregate_request\",attributes:{filter:{query:q,from,to},compute,groupBy:by}}}})).data.map(b=>[b.attributes.by,b.attributes.compute]);\nconst comp=[{aggregation:\"count\",metric:\"*\"},{aggregation:\"avg\",metric:\"@demo.order.amount\"},{aggregation:\"pc95\",metric:\"@demo.order.amount\"}];\nconst cur=[{facet:\"@demo.user_context.selected_currency\",limit:50,sort:{aggregation:\"count\",metric:\"*\",order:\"desc\",type:\"measure\"}}];\nconst ok=await agg(base+\" status:ok @rpc.response.status_code:OK\",comp,cur);\nconst all=await agg(base,[{aggregation:\"count\",metric:\"*\"}],[{facet:\"status\",limit:5}]);\nconst noamt=await agg(base+\" status:ok -@demo.order.amount:*\",[{aggregation:\"count\",metric:\"*\"}],undefined);\nconst logs=new v2.LogsApi(cfg);\nconst l=await logs.aggregateLogs({body:{filter:{query:\"service:checkout \\\"order placed\\\"\",from,to},compute:[{aggregation:\"count\"}]}});\nreturn {ok,all,noamt,orderPlacedLogs:l.data?.buckets};",
+        "telemetry": {
+          "intent": "Aggregate successful PlaceOrder spans by currency: count, avg, p95 amount"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"all\":[[{\"status\":\"error\"},{\"c0\":68}],[{\"status\":\"ok\"},{\"c0\":1077}]],\"noamt\":[],\"ok\":[[{\"@demo.user_context.selected_currency\":\"USD\"},{\"c0\":966,\"c1\":3928.8967391304336,\"c2\":18963.63260474232}],[{\"@demo.user_context.selected_currency\":\"CAD\"},{\"c0\":108,\"c1\":5562.755925925925,\"c2\":48548.06833241359}],[{\"@demo.user_context.selected_currency\":\"EUR\"},{\"c0\":2,\"c1\":228.575,\"c2\":139.65}],[{\"@demo.user_context.selected_currency\":\"JPY\"},{\"c0\":1,\"c1\":155347.33,\"c2\":155347.33}]],\"orderPlacedLogs\":[{\"by\":{},\"computes\":{\"c0\":1077}}]},\"duration\":\"612ms\",\"diagnostics\":{\"api_calls\":{\"total\":4,\"succeeded\":4,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 1030,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"all\":[[{\"status\":\"error\"},{\"c0\":68}],[{\"status\":\"ok\"},{\"c0\":1077}]],\"noamt\":[],\"ok\":[[{\"@demo.user_context.selected_currency\":\"USD\"},{\"c0\":966,\"c1\":3928.8967391304336,\"c2\":18963.63260474232}],[{\"@demo.user_context.selected_currency\":\"CAD\"},{\"c0\":108,\"c1\":5562.755925925925,\"c2\":48548.06833241359}],[{\"@demo.user_context.selected_currency\":\"EUR\"},{\"c0\":2,\"c1\":228.575,\"c2\":139.65}],[{\"@demo.user_context.selected_currency\":\"JPY\"},{\"c0\":1,\"c1\":155347.33,\"c2\":155347.33}]],\"orderPlacedLogs\":[{\"by\":{},\"computes\":{\"c0\":1077}}]},\"duration\":\"612ms\",\"diagnostics\":{\"api_calls\":{\"total\":4,\"succeeded\":4,\"failed\":0},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.aggregateSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-22T05:15:12.442000Z",
+      "ended_at": "2026-11-22T05:15:13.437000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 10,
+  "final_answer": "Checkout completed 1,077 orders successfully in the window (2026-11-21T22:06:16Z to 2026-11-22T03:14:20Z). Order values are in each order's own currency, so they can't be compared across rows.\n\n| Currency | Successful orders | Avg order value | p95 order value |\n|---|---|---|---|\n| USD | 966 | 3,928.90 | 18,963.63 |\n| CAD | 108 | 5,562.76 | 48,548.07 |\n| EUR | 2 | 228.58 | 139.65 |\n| JPY | 1 | 155,347.33 | 155,347.33 |\n\n**How I got these numbers**\n- **Source:** I used the `oteldemo.CheckoutService/PlaceOrder` spans from the `checkout` service in Datadog APM.\n- **Success filter:** A successful order is a span with `status:ok` and gRPC status `OK`. There were 1,145 PlaceOrder spans in total, and 68 of them were errors, which I excluded.\n- **Fields used:**\n  - Currency comes from `@demo.user_context.selected_currency`.\n  - Order value comes from `@demo.order.amount`.\n- **Cross-check:** The count of \"order placed\" log lines from checkout is also 1,077, which matches the successful spans. Every successful span had an amount.\n\n**Uncertainty**\n- **Currency of the amount:** I'm assuming `demo.order.amount` is in the customer's selected currency. I didn't confirm that in the code. The JPY average of about 155k and the CAD p95 of about 48.5k are consistent with that, but I haven't verified it.\n- **Shipping:** I don't know whether the amount includes shipping. Each span also carries a separate `demo.shipping.amount`.\n- **p95:** Datadog's aggregation computes it approximately. For EUR (2 orders) and JPY (1 order) it isn't meaningful.\n- **Outliers:** The USD and CAD averages are well below their p95 values, and the CAD p95 is about 9 times its average. A few very large orders are probably pulling the figures up. I didn't look at the individual orders.",
+  "tokens": {
+    "input": 22,
+    "output": 4938,
+    "cache_read": 184336,
+    "cache_write": 26517,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.17392559999999999,
+  "model_time_seconds": null,
+  "tool_time_seconds": 7.2459999999999996,
+  "started_at": "2026-11-22T05:14:30.691440Z",
+  "ended_at": "2026-11-22T05:15:19.568996Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

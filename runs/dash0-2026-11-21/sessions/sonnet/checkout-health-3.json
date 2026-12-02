@@ -1,0 +1,359 @@
+{
+  "id": "5111df43-3c7b-46cb-bb83-a033f163387a",
+  "run_id": "dash0-2026-11-21-sonnet",
+  "question_id": "checkout-health",
+  "variant_id": "sonnet",
+  "rendered_question": {
+    "question_id": "checkout-health",
+    "text": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-11-21T14:02:15Z and 2026-11-21T14:32:15Z.",
+    "windows": {
+      "window": {
+        "start": "2026-11-21T14:02:15Z",
+        "end": "2026-11-21T14:32:15Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9), parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)\nHAVING count() > 0",
+      "placeorder-span-buckets": "-- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and\n-- histogram_quantile interpolates within the p95's bucket. The same edges over the same\n-- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge\n-- is never accepted. Only Grafana runs hold these buckets, so only they key this path.\nWITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b\nSELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9), parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,\n       arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,\n       arrayPushBack(finite, countEqual(found, 0)) AS counts,\n       arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,\n       round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,\n         (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n           * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-11-21T14:02:15Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-21T14:32:15Z', 9)\nHAVING count() > 0"
+    }
+  },
+  "served_model": "claude-sonnet-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "dd304373eedd25427ad9ba7550091f8968848f1e57b442394dca8401d59fde0c",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__dash0__generateDash0Url",
+    "mcp__dash0__getAttributeKeys",
+    "mcp__dash0__getAttributeValues",
+    "mcp__dash0__getFailedCheckDetails",
+    "mcp__dash0__getFailedChecks",
+    "mcp__dash0__getFullLogRecord",
+    "mcp__dash0__getFullSpanEvent",
+    "mcp__dash0__getK8sPods",
+    "mcp__dash0__getLogCorrelations",
+    "mcp__dash0__getLogRecords",
+    "mcp__dash0__getMetricCatalog",
+    "mcp__dash0__getMetricDetails",
+    "mcp__dash0__getMetricQuery",
+    "mcp__dash0__getProfileAttributeKeys",
+    "mcp__dash0__getProfileAttributeValues",
+    "mcp__dash0__getProfileDebuginfoStatus",
+    "mcp__dash0__getProfileFlamegraph",
+    "mcp__dash0__getProfileSandwich",
+    "mcp__dash0__getProfileSourceReport",
+    "mcp__dash0__getProfileTable",
+    "mcp__dash0__getProfileTypeCatalog",
+    "mcp__dash0__getServiceCatalog",
+    "mcp__dash0__getServiceDetails",
+    "mcp__dash0__getSlo",
+    "mcp__dash0__getSpanCorrelations",
+    "mcp__dash0__getSpans",
+    "mcp__dash0__getSyntheticCheck",
+    "mcp__dash0__getSyntheticChecks",
+    "mcp__dash0__getTraceDetails",
+    "mcp__dash0__getWebEvents",
+    "mcp__dash0__listDashboards",
+    "mcp__dash0__listDatasets",
+    "mcp__dash0__listSlos",
+    "mcp__dash0__listWebsites",
+    "mcp__dash0__promql",
+    "mcp__dash0__searchKnowledgeBase",
+    "mcp__dash0__sql"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-aun0auff/workspace",
+    "session_id": "5111df43-3c7b-46cb-bb83-a033f163387a",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__dash0__generateDash0Url",
+      "mcp__dash0__getAttributeKeys",
+      "mcp__dash0__getAttributeValues",
+      "mcp__dash0__getFailedCheckDetails",
+      "mcp__dash0__getFailedChecks",
+      "mcp__dash0__getFullLogRecord",
+      "mcp__dash0__getFullSpanEvent",
+      "mcp__dash0__getK8sPods",
+      "mcp__dash0__getLogCorrelations",
+      "mcp__dash0__getLogRecords",
+      "mcp__dash0__getMetricCatalog",
+      "mcp__dash0__getMetricDetails",
+      "mcp__dash0__getMetricQuery",
+      "mcp__dash0__getProfileAttributeKeys",
+      "mcp__dash0__getProfileAttributeValues",
+      "mcp__dash0__getProfileDebuginfoStatus",
+      "mcp__dash0__getProfileFlamegraph",
+      "mcp__dash0__getProfileSandwich",
+      "mcp__dash0__getProfileSourceReport",
+      "mcp__dash0__getProfileTable",
+      "mcp__dash0__getProfileTypeCatalog",
+      "mcp__dash0__getServiceCatalog",
+      "mcp__dash0__getServiceDetails",
+      "mcp__dash0__getSlo",
+      "mcp__dash0__getSpanCorrelations",
+      "mcp__dash0__getSpans",
+      "mcp__dash0__getSyntheticCheck",
+      "mcp__dash0__getSyntheticChecks",
+      "mcp__dash0__getTraceDetails",
+      "mcp__dash0__getWebEvents",
+      "mcp__dash0__listDashboards",
+      "mcp__dash0__listDatasets",
+      "mcp__dash0__listSlos",
+      "mcp__dash0__listWebsites",
+      "mcp__dash0__promql",
+      "mcp__dash0__searchKnowledgeBase",
+      "mcp__dash0__sql"
+    ],
+    "mcp_servers": [
+      {
+        "name": "dash0",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-sonnet-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "9075d1c9-e902-458b-b49e-9583f13d5c97",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-aun0auff/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-aun0auff/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/78433.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-aun0auff/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__dash0__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-sonnet-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-aun0auff/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "5111df43-3c7b-46cb-bb83-a033f163387a",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-aun0auff/.claude/projects",
+    "--disallowedTools",
+    "mcp__dash0__runTask,mcp__dash0__waitForTask,mcp__dash0__listAgent0Threads,mcp__dash0__getAgent0ThreadStatus,mcp__dash0__getAgent0ThreadContent"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01DBVia1pY12uvPszN4LtDjs",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__dash0__getServiceCatalog,mcp__dash0__getServiceDetails,mcp__dash0__promql,mcp__dash0__getMetricCatalog,mcp__dash0__sql,mcp__dash0__getSpans",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getServiceCatalog"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getServiceDetails"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__promql"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getMetricCatalog"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__sql"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__dash0__getSpans"
+        }
+      ],
+      "result_size_bytes": 384,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getServiceCatalog\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getServiceDetails\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__promql\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getMetricCatalog\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__sql\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__dash0__getSpans\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:38.643000Z",
+      "ended_at": "2026-11-21T19:08:38.658000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01FY2S1neYSQw3GDYmnR6GrT",
+      "name": "mcp__dash0__listDatasets",
+      "arguments": {},
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "Found 1 dataset(s):\n\ndatasets[1]{name,technicalId}:\n  otel-prod,otel-prod\n\n[Open datasets in Dash0](https://app.dash0.com/goto/settings/datasets?org=00000000-0000-0000-0000-000000000000&utm_source=mcp&utm_content=listDatasets&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 246,
+      "classification": "accepted with data",
+      "raw_result_text": "Found 1 dataset(s):\n\ndatasets[1]{name,technicalId}:\n  otel-prod,otel-prod\n\n[Open datasets in Dash0](https://app.dash0.com/goto/settings/datasets?org=00000000-0000-0000-0000-000000000000&utm_source=mcp&utm_content=listDatasets&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:39.643000Z",
+      "ended_at": "2026-11-21T19:08:39.966000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011wvrH1CnQRgsqdtZGypucg",
+      "name": "mcp__dash0__getServiceDetails",
+      "arguments": {
+        "dataset": "otel-prod",
+        "serviceName": "checkout",
+        "timeRange": {
+          "from": "2026-11-21T14:02:15Z",
+          "to": "2026-11-21T14:32:15Z"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "# Service\n| service.name | service.namespace  | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :----------- | :----------------- | -------------------: | ----------------: | -------------: | :------ |\n| checkout     |                    |                      |                   |                | healthy |\n| checkout     | opentelemetry-demo |               0.3263 |          0.0000 % |        97.0000 | healthy |\n\n# Operations\n| dash0.operation.name                | dash0.operation.type | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :---------------------------------- | :------------------- | -------------------: | ----------------: | -------------: | :------ |\n| oteldemo.CheckoutService PlaceOrder | rpc                  |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n# This service is a dependency of\n| service.name | service.namespace  | connection_metric_duration_avg_seconds | connection_metric_errors_total | connection_metric_requests_total | Health  |\n| :----------- | :----------------- | -------------------------------------: | -----------------------------: | -------------------------------: | :------ |\n| frontend     | opentelemetry-demo |                                 0.1646 |                         0.0000 |                          93.0000 | healthy |\n\n# This service depends on\n| service.name    | service.namespace  | connection_metric_duration_avg_seconds | connection_metric_errors_total | connection_metric_requests_total | Health  |\n| :-------------- | :----------------- | -------------------------------------: | -----------------------------: | -------------------------------: | :------ |\n| kafka           |                    |                                 0.0004 |                         0.0000 |                         101.0000 | healthy |\n| email           |                    |                                 0.0081 |                         0.0000 |                           1.0000 | healthy |\n| currency        | opentelemetry-demo |                                 0.0001 |                         0.0000 |                         291.0000 | healthy |\n| shipping        | opentelemetry-demo |                                 0.0017 |                         0.0000 |                         192.0000 | healthy |\n| cart            | opentelemetry-demo |                                 0.0016 |                         0.0000 |                         197.0000 | healthy |\n| 10.0.0.0/8      |                    |                                 0.0103 |                         0.0000 |                           2.0000 | healthy |\n| payment         | opentelemetry-demo |                                 0.0030 |                         0.0000 |                          93.0000 | healthy |\n| product-catalog | opentelemetry-demo |                                 0.0484 |                         0.0000 |                         195.0000 | healthy |\n| email           | opentelemetry-demo |                                 0.0097 |                         0.0000 |                          94.0000 | healthy |\n\n# Resources\n| dash0.resource.id   | dash0.resource.type | dash0.resource.name       | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :------------------ | :------------------ | :------------------------ | -------------------: | ----------------: | -------------: | :------ |\n| 9530592955535899562 | k8s.pod             | checkout-6fcc886fb6-smbbh |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n[Open service details in Dash0](https://app.dash0.com/goto/services/details?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&service_name=checkout&utm_source=mcp&utm_content=getServiceDetails&utm_medium=deeplink)"
+        }
+      ],
+      "result_size_bytes": 3882,
+      "classification": "accepted with data",
+      "raw_result_text": "# Service\n| service.name | service.namespace  | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :----------- | :----------------- | -------------------: | ----------------: | -------------: | :------ |\n| checkout     |                    |                      |                   |                | healthy |\n| checkout     | opentelemetry-demo |               0.3263 |          0.0000 % |        97.0000 | healthy |\n\n# Operations\n| dash0.operation.name                | dash0.operation.type | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :---------------------------------- | :------------------- | -------------------: | ----------------: | -------------: | :------ |\n| oteldemo.CheckoutService PlaceOrder | rpc                  |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n# This service is a dependency of\n| service.name | service.namespace  | connection_metric_duration_avg_seconds | connection_metric_errors_total | connection_metric_requests_total | Health  |\n| :----------- | :----------------- | -------------------------------------: | -----------------------------: | -------------------------------: | :------ |\n| frontend     | opentelemetry-demo |                                 0.1646 |                         0.0000 |                          93.0000 | healthy |\n\n# This service depends on\n| service.name    | service.namespace  | connection_metric_duration_avg_seconds | connection_metric_errors_total | connection_metric_requests_total | Health  |\n| :-------------- | :----------------- | -------------------------------------: | -----------------------------: | -------------------------------: | :------ |\n| kafka           |                    |                                 0.0004 |                         0.0000 |                         101.0000 | healthy |\n| email           |                    |                                 0.0081 |                         0.0000 |                           1.0000 | healthy |\n| currency        | opentelemetry-demo |                                 0.0001 |                         0.0000 |                         291.0000 | healthy |\n| shipping        | opentelemetry-demo |                                 0.0017 |                         0.0000 |                         192.0000 | healthy |\n| cart            | opentelemetry-demo |                                 0.0016 |                         0.0000 |                         197.0000 | healthy |\n| 10.0.0.0/8      |                    |                                 0.0103 |                         0.0000 |                           2.0000 | healthy |\n| payment         | opentelemetry-demo |                                 0.0030 |                         0.0000 |                          93.0000 | healthy |\n| product-catalog | opentelemetry-demo |                                 0.0484 |                         0.0000 |                         195.0000 | healthy |\n| email           | opentelemetry-demo |                                 0.0097 |                         0.0000 |                          94.0000 | healthy |\n\n# Resources\n| dash0.resource.id   | dash0.resource.type | dash0.resource.name       | duration_p95_seconds | errors_percentage | requests_total | Health  |\n| :------------------ | :------------------ | :------------------------ | -------------------: | ----------------: | -------------: | :------ |\n| 9530592955535899562 | k8s.pod             | checkout-6fcc886fb6-smbbh |               0.3249 |          0.0000 % |        99.0000 | healthy |\n\n[Open service details in Dash0](https://app.dash0.com/goto/services/details?org=00000000-0000-0000-0000-000000000000&dataset=otel-prod&from=2026-11-21T14%3A02%3A15.000Z&to=2026-11-21T14%3A32%3A15.000Z&service_name=checkout&utm_source=mcp&utm_content=getServiceDetails&utm_medium=deeplink)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-21T19:08:41.857000Z",
+      "ended_at": "2026-11-21T19:08:42.225000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 4,
+  "final_answer": "For the PlaceOrder operation, the figures are 99 orders (about 3.3 per minute), a 0% error rate and a p95 latency of about 0.325 s. The checkout service (`opentelemetry-demo` namespace, dataset `otel-prod`) was healthy for the whole window from 2026-11-21T14:02:15Z to 14:32:15Z.\n\n| Metric | Value | Source |\n|---|---|---|\n| Order rate | 99 PlaceOrder requests in 30 min, about 3.3 per minute or 0.055 per second | `oteldemo.CheckoutService PlaceOrder` (rpc) |\n| Error rate | 0.00% | same operation |\n| p95 latency | 0.3249 s (about 325 ms) | same operation |\n\n**Supporting evidence**\n- The service-level totals for checkout were similar: 97 requests, 0% errors and p95 of 0.3263 s.\n- The frontend, which calls checkout, made 93 requests to it. It recorded 0 errors, and its average call duration was 0.165 s.\n- All of checkout's dependencies showed 0 errors. These were payment, shipping, cart, currency, product-catalog, email and kafka.\n- Checkout ran on a single pod, `checkout-6fcc886fb6-smbbh`, which reported the same 99 requests and 0.3249 s p95.\n\n**Uncertainty**\n- The counts differ slightly: 99 for the operation, 97 for the service and 93 on the frontend's calls. The likely cause is that each figure was aggregated and attributed a little differently. I didn't verify that. I used the operation-level figures because they match \"placing orders\" most directly.\n- The p95 comes from Dash0's pre-aggregated service details. I didn't recompute it from raw spans. With only about 99 samples, it rests on roughly the slowest 5 requests, so it's a coarse estimate.\n- The service-details tool reports 0.0000% as its error figure. I didn't check span status codes myself, so errors that weren't recorded in span status wouldn't show up here.\n- The rate is a window average. I didn't look at how it varied within the 30 minutes.",
+  "tokens": {
+    "input": 10,
+    "output": 1094,
+    "cache_read": 27610,
+    "cache_write": 8618,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.048193,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.706,
+  "started_at": "2026-11-21T19:08:33.688037Z",
+  "ended_at": "2026-11-21T19:08:48.464293Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

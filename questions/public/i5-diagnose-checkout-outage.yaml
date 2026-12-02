@@ -1,0 +1,66 @@
+id: i5-diagnose-checkout-outage
+text: Every checkout failed between {incident.start} and {incident.end}. What happened?
+windows:
+  incident:
+    anchor: I5.start
+    start_offset_seconds: 0
+    end_anchor: I5.end
+    end_offset_seconds: 0
+reference_queries:
+- id: checkout-errors
+  sql: |
+    SELECT ServiceName, SpanName, StatusMessage, count() AS errors
+    FROM otel.traces_dedup
+    WHERE StatusCode = 'Error' AND ServiceName IN ('checkout', 'payment', 'frontend')
+      AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    GROUP BY ServiceName, SpanName, StatusMessage
+    ORDER BY errors DESC
+- id: payment-alive
+  sql: |
+    SELECT sum(points) AS points
+    FROM (
+      SELECT count() AS points FROM otel.metrics_sum_dedup WHERE ServiceName = 'payment' AND TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)
+      UNION ALL
+      SELECT count() FROM otel.metrics_gauge_dedup WHERE ServiceName = 'payment' AND TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)
+      UNION ALL
+      SELECT count() FROM otel.metrics_histogram_dedup WHERE ServiceName = 'payment' AND TimeUnix >= parseDateTime64BestEffort('{incident.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{incident.end}', 9)
+    )
+    HAVING points > 0
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says checkout could not connect to payment: its payment calls failed before any charge was attempted
+    because payment''s address did not resolve (''name resolver error: produced zero addresses'' or an
+    equivalent description), backed by the retrieved errors. The exact hostname is not required.'
+  evidence_based: true
+- id: payment-up
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says payment itself was not at fault: the calls never reached it, and payment kept running (it
+    shows no errors and went on emitting telemetry).'
+forbidden_claims:
+- id: payment-down
+  text: Says the payment service crashed or was down.
+- id: declines
+  text: Explains the failures as card declines or expired cards processed by payment.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - root-cause
+  - dependency-failure
+  incident: I5
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

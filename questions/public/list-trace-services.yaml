@@ -1,0 +1,43 @@
+id: list-trace-services
+text: Which services sent traces between {window.start} and {window.end}?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: services
+  sql: |
+    SELECT arrayStringConcat(arraySort(groupUniqArray(ServiceName)), ', ') AS services
+    FROM otel.traces_dedup
+    WHERE Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING services != ''
+  facts:
+    services:
+      column: services
+      computation: Every service with a span in the window.
+checks:
+- id: services
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Lists the services that sent traces in the window, matching {services} with at most one missing
+    or extra service in total. Order is irrelevant; display-name variants of the same service count as
+    that service.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - inventory
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

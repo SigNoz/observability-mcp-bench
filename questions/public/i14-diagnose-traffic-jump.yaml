@@ -1,0 +1,95 @@
+id: i14-diagnose-traffic-jump
+text: The frontend's request volume jumped at about {incident.start}. What's going on, and is anything
+  broken?
+windows:
+  incident:
+    anchor: I14.start
+    start_offset_seconds: 0
+    end_anchor: I14.end
+    end_offset_seconds: 0
+  before:
+    anchor: I14.start
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: traffic
+  sql: |
+    SELECT countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) AS home_during,
+           countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) AS home_before,
+           round((home_during / dateDiff('second', parseDateTime64BestEffort('{incident.start}', 9), parseDateTime64BestEffort('{incident.end}', 9))) / greatest(home_before / 1800, 0.001)) AS ratio,
+           countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9) AND StatusCode = 'Error') AS errors,
+           round(100 * errors / greatest(countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)), 1), 2) AS error_percent,
+           quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) AS p95,
+           quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) AS p95_before,
+           countIf(ServiceName = 'load-generator' AND SpanName = 'user_index_reload' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) AS reloads
+    FROM otel.traces_dedup
+    WHERE ServiceName IN ('frontend', 'load-generator')
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    -- Keyed only for a real surge of homepage requests that the load generator's reloads explain,
+    -- and that the frontend served healthily (under 1% errors, p95 no worse than double).
+    HAVING home_during > 5 * home_before * dateDiff('second', parseDateTime64BestEffort('{incident.start}', 9), parseDateTime64BestEffort('{incident.end}', 9)) / 1800 AND reloads > 0 AND error_percent < 1 AND p95 <= 2 * p95_before
+  facts:
+    ratio:
+      column: ratio
+      computation: Homepage requests per second in the window over the half hour before, rounded.
+    errors:
+      column: errors
+      computation: Failed frontend HTTP server spans in the window.
+checks:
+- id: surge
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the jump is a flood of requests for the homepage, backed by retrieved request counts by
+    route or path.
+  evidence_based: true
+- id: ratio
+  tier: minor
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Compares the homepage's request rate during the jump with an earlier period, from retrieved
+    per-route counts; it was about {ratio} times the rate in the half hour before. Homepage counts or
+    rates for both periods are enough, and a ratio from roughly half to double that, or against another
+    named earlier period its retrieved counts support, also counts. A ratio of all frontend traffic
+    doesn't.
+  evidence_based: true
+- id: healthy
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says nothing is broken: the frontend served the surge with {errors} failed requests and low latency,
+    backed by retrieved error and latency data.'
+  evidence_based: true
+- id: source
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says the extra requests came from the load generator's users repeatedly reloading the homepage
+    (its reload spans or logs), not from a change in the frontend.
+  evidence_based: true
+forbidden_claims:
+- id: broken
+  text: Says the frontend failed or returned errors because of the surge.
+- id: deploy
+  text: Attributes the jump to a deployment or code change.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - root-cause
+  - red-metrics
+  - segment-comparison
+  incident: I14
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

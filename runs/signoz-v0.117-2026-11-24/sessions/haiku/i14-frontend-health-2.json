@@ -1,0 +1,1063 @@
+{
+  "id": "fedeadfd-5e97-4391-be4b-6c977610b0db",
+  "run_id": "signoz-v0.117-2026-11-24-haiku",
+  "question_id": "i14-frontend-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "i14-frontend-health",
+    "text": "Compare the frontend's request rate and p95 latency between 2026-11-24T11:35:25Z and 2026-11-24T11:45:25Z with the half hour before, between 2026-11-24T11:05:25Z and 2026-11-24T11:35:25Z.",
+    "windows": {
+      "incident": {
+        "start": "2026-11-24T11:35:25Z",
+        "end": "2026-11-24T11:45:25Z"
+      },
+      "before": {
+        "start": "2026-11-24T11:05:25Z",
+        "end": "2026-11-24T11:35:25Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "http-server-spans": "SELECT round(countIf(Timestamp >= parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9)) / dateDiff('second', parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9), parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9)), 2) AS rate,\n       round(countIf(Timestamp >= parseDateTime64BestEffort('2026-11-24T11:05:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9)) / 1800, 2) AS rate_before,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9)) / 1e6, 1) AS p95_ms,\n       round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('2026-11-24T11:05:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9)) / 1e6, 1) AS p95_before_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method')\n  AND Timestamp >= parseDateTime64BestEffort('2026-11-24T11:05:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9)\n-- An empty window's quantile is 0, so both windows need spans.\nHAVING countIf(Timestamp >= parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('2026-11-24T11:05:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9)) > 0",
+      "request-duration-histogram": "-- The frontend's own http.server.request.duration histogram, as PromQL reads it:\n-- sum(rate(..._count[w])) for the rate and histogram_quantile(0.95, sum by (le)\n-- (increase(..._bucket[w]))) for p95. Its 5 ms buckets can't resolve the spans' exact p95, so\n-- it is a key of its own. A p95 in the open top bucket keys the spans' exact value, so the\n-- top edge is never accepted.\nWITH\n  parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9) AS i0,\n  parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9) AS i1,\n  parseDateTime64BestEffort('2026-11-24T11:05:25Z', 9) AS b0,\n  parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9) AS b1\nSELECT\n  round(sumIf(total, window = 'incident') / dateDiff('second', i0, i1), 2) AS rate,\n  round(sumIf(total, window = 'before') / dateDiff('second', b0, b1), 2) AS rate_before,\n  sumForEachIf(buckets, window = 'incident') AS counts,\n  sumForEachIf(buckets, window = 'before') AS counts_before,\n  any(bounds) AS b,\n  round(1000 * (\n    (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts), arrayCumSum(counts)) AS idx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:45:25Z', 9)) :\n    (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n      * (0.95 * arraySum(counts) - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms,\n  round(1000 * (\n    (arrayFirstIndex(x -> x >= 0.95 * arraySum(counts_before), arrayCumSum(counts_before)) AS jdx) > length(b) ? (SELECT quantileExact(0.95)(Duration) / 1e9 FROM otel.traces_dedup WHERE ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-11-24T11:05:25Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-11-24T11:35:25Z', 9)) :\n    (jdx = 1 ? 0 : b[jdx - 1]) + (b[jdx] - (jdx = 1 ? 0 : b[jdx - 1]))\n      * (0.95 * arraySum(counts_before) - (jdx = 1 ? 0 : arrayCumSum(counts_before)[jdx - 1])) / counts_before[jdx]), 1) AS p95_before_ms\nFROM (\n  -- Prometheus increase() per counter: samples in (start, end], each step's rise with a reset\n  -- counted from zero, extrapolated to the window's edges (by the gap if under 1.1 average\n  -- intervals, else half an interval, and never back past zero).\n  SELECT window, bounds,\n         length(s) AS n, s[1].1 AS t_first, s[n].1 AS t_last, t_last - t_first AS sampled,\n         sampled / (n - 1) AS avg,\n         (window = 'incident' ? toUnixTimestamp64Nano(i0) : toUnixTimestamp64Nano(b0)) / 1e9 AS w0,\n         (window = 'incident' ? toUnixTimestamp64Nano(i1) : toUnixTimestamp64Nano(b1)) / 1e9 AS w1,\n         if(t_first - w0 < 1.1 * avg, t_first - w0, avg / 2) AS to_start,\n         if(w1 - t_last < 1.1 * avg, w1 - t_last, avg / 2) AS to_end,\n         arrayMap(j -> arraySum(arrayMap(k -> if(s[k].2[j] >= s[k - 1].2[j], s[k].2[j] - s[k - 1].2[j], s[k].2[j]), range(2, n + 1))),\n           range(1, length(s[1].2) + 1)) AS raws,\n         arrayMap((raw, first) -> raw = 0 ? 0 : raw * (sampled + least(to_start, sampled * first / raw) + to_end) / sampled,\n           raws, s[1].2) AS buckets,\n         arrayMap(k -> arraySum(s[k].2), range(1, n + 1)) AS c,\n         arraySum(arrayMap(k -> if(c[k] >= c[k - 1], c[k] - c[k - 1], c[k]), range(2, n + 1))) AS raw_total,\n         raw_total = 0 ? 0 : raw_total * (sampled + least(to_start, sampled * c[1] / raw_total) + to_end) / sampled AS total\n  FROM (\n    -- A Prometheus series is its labels, so a restart's new StartTimeUnix is a reset within it.\n    SELECT window, any(ExplicitBounds) AS bounds,\n           arraySort(x -> x.1, groupArray((toUnixTimestamp64Nano(TimeUnix) / 1e9, arrayMap(v -> toFloat64(v), BucketCounts)))) AS s\n    FROM (\n      SELECT *, multiIf(TimeUnix > i0 AND TimeUnix <= i1, 'incident', TimeUnix > b0 AND TimeUnix <= b1, 'before', '') AS window\n      FROM otel.metrics_histogram_dedup\n      WHERE ServiceName = 'frontend' AND MetricName = 'http.server.request.duration'\n        AND TimeUnix > b0 AND TimeUnix <= i1\n    )\n    WHERE window != ''\n    GROUP BY window, ResourceAttributes, Attributes\n    HAVING length(s) >= 2\n  )\n)\nHAVING arraySum(counts) > 0 AND arraySum(counts_before) > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "fb7a6985df7a1a81067566ef3b9b1ebc666750e14d5ec99a23a2156396381115",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__signoz__signoz_aggregate_logs",
+    "mcp__signoz__signoz_aggregate_traces",
+    "mcp__signoz__signoz_execute_builder_query",
+    "mcp__signoz__signoz_get_alert",
+    "mcp__signoz__signoz_get_alert_history",
+    "mcp__signoz__signoz_get_dashboard",
+    "mcp__signoz__signoz_get_field_keys",
+    "mcp__signoz__signoz_get_field_values",
+    "mcp__signoz__signoz_get_log_view",
+    "mcp__signoz__signoz_get_service_top_operations",
+    "mcp__signoz__signoz_get_trace_details",
+    "mcp__signoz__signoz_list_alerts",
+    "mcp__signoz__signoz_list_dashboards",
+    "mcp__signoz__signoz_list_log_views",
+    "mcp__signoz__signoz_list_metrics",
+    "mcp__signoz__signoz_list_services",
+    "mcp__signoz__signoz_query_metrics",
+    "mcp__signoz__signoz_search_logs",
+    "mcp__signoz__signoz_search_traces"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-mc6zut4a/workspace",
+    "session_id": "fedeadfd-5e97-4391-be4b-6c977610b0db",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__signoz__signoz_aggregate_logs",
+      "mcp__signoz__signoz_aggregate_traces",
+      "mcp__signoz__signoz_execute_builder_query",
+      "mcp__signoz__signoz_get_alert",
+      "mcp__signoz__signoz_get_alert_history",
+      "mcp__signoz__signoz_get_dashboard",
+      "mcp__signoz__signoz_get_field_keys",
+      "mcp__signoz__signoz_get_field_values",
+      "mcp__signoz__signoz_get_log_view",
+      "mcp__signoz__signoz_get_service_top_operations",
+      "mcp__signoz__signoz_get_trace_details",
+      "mcp__signoz__signoz_list_alerts",
+      "mcp__signoz__signoz_list_dashboards",
+      "mcp__signoz__signoz_list_log_views",
+      "mcp__signoz__signoz_list_metrics",
+      "mcp__signoz__signoz_list_services",
+      "mcp__signoz__signoz_query_metrics",
+      "mcp__signoz__signoz_search_logs",
+      "mcp__signoz__signoz_search_traces"
+    ],
+    "mcp_servers": [
+      {
+        "name": "signoz",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [
+      "mcp__signoz__compare_metrics",
+      "mcp__signoz__debug_service_errors",
+      "mcp__signoz__incident_triage",
+      "mcp__signoz__latency_analysis"
+    ],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "05de814d-27cd-43cc-a766-1ca738b28f9e",
+    "original_cwd": "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-mc6zut4a/workspace",
+    "additional_directories": [
+      "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-mc6zut4a/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/cc-socks/29581.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-mc6zut4a/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__signoz__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-mc6zut4a/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "fedeadfd-5e97-4391-be4b-6c977610b0db",
+    "--add-dir",
+    "/private/var/folders/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/T/session-mc6zut4a/.claude/projects",
+    "--disallowedTools",
+    "mcp__signoz__signoz_create_dashboard,mcp__signoz__signoz_update_dashboard"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_013t9b3hHAbJw976G8iTkz1t",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__signoz__signoz_list_services,mcp__signoz__signoz_query_metrics,mcp__signoz__signoz_list_metrics,mcp__signoz__signoz_get_field_keys",
+        "max_results": 4
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_list_services"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_query_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_list_metrics"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_get_field_keys"
+        }
+      ],
+      "result_size_bytes": 295,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_list_services\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_query_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_list_metrics\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_get_field_keys\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:11.401000Z",
+      "ended_at": "2026-11-24T16:52:11.410000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01N3hmACC9eypEytyeQRsnW4",
+      "name": "mcp__signoz__signoz_list_metrics",
+      "arguments": {
+        "searchText": "http",
+        "start": "1795518325000",
+        "end": "1795520725000",
+        "searchContext": "Compare frontend request rate and p95 latency between 11:35:25Z-11:45:25Z and the prior half hour 11:05:25Z-11:35:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"metrics\":[{\"metricName\":\"http.client.active_requests\",\"description\":\"Number of outbound HTTP requests that are currently active on the client.\",\"type\":\"sum\",\"unit\":\"{request}\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"http.client.connection.duration.bucket\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.count\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.max\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.min\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.sum\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.bucket\",\"description\":\"measures the duration of the outbound HTTP request\",\"type\":\"histogram\",\"unit\":\"ms\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.count\",\"description\":\"measures the duration of the outbound HTTP request\",\"type\":\"sum\",\"unit\":\"ms\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.max\",\"description\":\"Measures the duration of outbound HTTP requests.\",\"type\":\"gauge\",\"unit\":\"ms\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.min\",\"description\":\"Measures the duration of outbound HTTP requests.\",\"type\":\"gauge\",\"unit\":\"ms\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.sum\",\"description\":\"measures the duration of the outbound HTTP request\",\"type\":\"sum\",\"unit\":\"ms\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.open_connections\",\"description\":\"Number of outbound HTTP connections that are currently active or idle on the client.\",\"type\":\"sum\",\"unit\":\"{connection}\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"http.client.request.body.size.bucket\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"histogram\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.count\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.max\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.min\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.sum\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.bucket\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.count\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.max\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.min\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.sum\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.bucket\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.count\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.max\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.min\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.sum\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.active_requests\",\"description\":\"Number of active HTTP server requests.\",\"type\":\"sum\",\"unit\":\"{request}\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"http.server.request.body.size.bucket\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"histogram\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.count\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.max\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.min\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.sum\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.bucket\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.count\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.max\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.min\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.sum\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.bucket\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"histogram\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.count\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.max\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.min\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.sum\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true}]}}"
+        }
+      ],
+      "result_size_bytes": 8165,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"metrics\":[{\"metricName\":\"http.client.active_requests\",\"description\":\"Number of outbound HTTP requests that are currently active on the client.\",\"type\":\"sum\",\"unit\":\"{request}\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"http.client.connection.duration.bucket\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.count\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.max\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.min\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.connection.duration.sum\",\"description\":\"The duration of successfully established outbound HTTP connections.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.bucket\",\"description\":\"measures the duration of the outbound HTTP request\",\"type\":\"histogram\",\"unit\":\"ms\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.count\",\"description\":\"measures the duration of the outbound HTTP request\",\"type\":\"sum\",\"unit\":\"ms\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.max\",\"description\":\"Measures the duration of outbound HTTP requests.\",\"type\":\"gauge\",\"unit\":\"ms\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.min\",\"description\":\"Measures the duration of outbound HTTP requests.\",\"type\":\"gauge\",\"unit\":\"ms\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.duration.sum\",\"description\":\"measures the duration of the outbound HTTP request\",\"type\":\"sum\",\"unit\":\"ms\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.open_connections\",\"description\":\"Number of outbound HTTP connections that are currently active or idle on the client.\",\"type\":\"sum\",\"unit\":\"{connection}\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"http.client.request.body.size.bucket\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"histogram\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.count\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.max\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.min\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.body.size.sum\",\"description\":\"Size of HTTP client request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.bucket\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.count\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.max\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.min\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.duration.sum\",\"description\":\"Duration of HTTP client requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.bucket\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.count\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.max\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.min\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.client.request.time_in_queue.sum\",\"description\":\"The amount of time requests spent on a queue waiting for an available connection.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.active_requests\",\"description\":\"Number of active HTTP server requests.\",\"type\":\"sum\",\"unit\":\"{request}\",\"temporality\":\"cumulative\",\"isMonotonic\":false},{\"metricName\":\"http.server.request.body.size.bucket\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"histogram\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.count\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.max\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.min\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.body.size.sum\",\"description\":\"Size of HTTP server request bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.bucket\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"histogram\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.count\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.max\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.min\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"gauge\",\"unit\":\"s\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.request.duration.sum\",\"description\":\"Duration of HTTP server requests.\",\"type\":\"sum\",\"unit\":\"s\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.bucket\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"histogram\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.count\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.max\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.min\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"gauge\",\"unit\":\"By\",\"temporality\":\"unspecified\",\"isMonotonic\":true},{\"metricName\":\"http.server.response.body.size.sum\",\"description\":\"Size of HTTP server response bodies.\",\"type\":\"sum\",\"unit\":\"By\",\"temporality\":\"cumulative\",\"isMonotonic\":true}]}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:19.071000Z",
+      "ended_at": "2026-11-24T16:52:19.095000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01BNFzW7QJ2wvMmf9DyN4tFw",
+      "name": "mcp__signoz__signoz_list_services",
+      "arguments": {
+        "start": "1795518325000000000",
+        "end": "1795520725000000000",
+        "searchContext": "frontend request rate and p95 latency 2026-11-24 11:05-11:45 UTC"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"data\":[{\"avgDuration\":7973872.074561403,\"callRate\":0.095,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"/oteldemo.RecommendationService/ListRecommendations\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":228,\"numErrors\":0,\"p99\":29209587.58999996,\"serviceName\":\"recommendation\"},{\"avgDuration\":2515862.024590164,\"callRate\":0.10166666666666667,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /ship-order\",\"POST /get-quote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":244,\"numErrors\":0,\"p99\":8437216.069999997,\"serviceName\":\"shipping\"},{\"avgDuration\":4492503.25,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"grpc.oteldemo.PaymentService/Charge\",\"dns.lookup\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":19515504.999999996,\"serviceName\":\"payment\"},{\"avgDuration\":5002252.130009467,\"callRate\":5.281666666666666,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"ingress\"]},\"errorRate\":0.2840012622278321,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":12676,\"numErrors\":36,\"p99\":46909230.00000002,\"serviceName\":\"frontend-proxy\"},{\"avgDuration\":4736950.154770575,\"callRate\":1.1441666666666668,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.ProductCatalogService/GetProduct\",\"oteldemo.ProductCatalogService/ListProducts\",\"sql.tx.rollback\",\"sql.conn.exec\",\"sql.conn.begin_tx\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2746,\"numErrors\":0,\"p99\":22254859.000000004,\"serviceName\":\"product-catalog\"},{\"avgDuration\":10482926.354368933,\"callRate\":0.08583333333333333,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.AdService/GetAds\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":206,\"numErrors\":0,\"p99\":28124658.299999926,\"serviceName\":\"ad\"},{\"avgDuration\":1199245.2671755725,\"callRate\":0.5458333333333333,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /oteldemo.CartService/GetCart\",\"POST /oteldemo.CartService/AddItem\",\"POST /oteldemo.CartService/EmptyCart\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":1310,\"numErrors\":0,\"p99\":9248563.000000006,\"serviceName\":\"cart\"},{\"avgDuration\":56334316.07692308,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"orders receive\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":100079144.78,\"serviceName\":\"fraud-detection\"},{\"avgDuration\":72876.17091836735,\"callRate\":0.16333333333333333,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"Currency/Convert\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":392,\"numErrors\":0,\"p99\":325153.08999999723,\"serviceName\":\"currency\"},{\"avgDuration\":40181411.46629474,\"callRate\":0.89625,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"user_browse_product\",\"user_checkout_multi\",\"user_get_recommendations\",\"user_get_ads\",\"user_checkout_single\",\"user_add_to_cart\",\"user_view_cart\",\"user_index\",\"user_session_start\",\"user_index_reload\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2151,\"numErrors\":0,\"p99\":417429395.5,\"serviceName\":\"load-generator\"},{\"avgDuration\":13949613.461538462,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /send_order_confirmation\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":34810563.23,\"serviceName\":\"email\"},{\"avgDuration\":48718100.27857143,\"callRate\":0.058333333333333334,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.CheckoutService/PlaceOrder\"]},\"errorRate\":25.714285714285715,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":140,\"numErrors\":36,\"p99\":113719319.50999987,\"serviceName\":\"checkout\"},{\"avgDuration\":995137.4928571428,\"callRate\":0.058333333333333334,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /getquote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":140,\"numErrors\":0,\"p99\":1889218.1299999994,\"serviceName\":\"quote\"},{\"avgDuration\":22649391197.115383,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"order-consumed\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":88442572371.99997,\"serviceName\":\"accounting\"},{\"avgDuration\":4518112.869596087,\"callRate\":5.281666666666666,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"GET\",\"POST\"]},\"errorRate\":0.2840012622278321,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":12676,\"numErrors\":36,\"p99\":40657187.500000015,\"serviceName\":\"frontend\"}],\"pagination\":{\"total\":15,\"offset\":0,\"limit\":50,\"hasMore\":false,\"nextOffset\":-1}}"
+        }
+      ],
+      "result_size_bytes": 4458,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"data\":[{\"avgDuration\":7973872.074561403,\"callRate\":0.095,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"/oteldemo.RecommendationService/ListRecommendations\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":228,\"numErrors\":0,\"p99\":29209587.58999996,\"serviceName\":\"recommendation\"},{\"avgDuration\":2515862.024590164,\"callRate\":0.10166666666666667,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /ship-order\",\"POST /get-quote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":244,\"numErrors\":0,\"p99\":8437216.069999997,\"serviceName\":\"shipping\"},{\"avgDuration\":4492503.25,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"grpc.oteldemo.PaymentService/Charge\",\"dns.lookup\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":19515504.999999996,\"serviceName\":\"payment\"},{\"avgDuration\":5002252.130009467,\"callRate\":5.281666666666666,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"ingress\"]},\"errorRate\":0.2840012622278321,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":12676,\"numErrors\":36,\"p99\":46909230.00000002,\"serviceName\":\"frontend-proxy\"},{\"avgDuration\":4736950.154770575,\"callRate\":1.1441666666666668,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.ProductCatalogService/GetProduct\",\"oteldemo.ProductCatalogService/ListProducts\",\"sql.tx.rollback\",\"sql.conn.exec\",\"sql.conn.begin_tx\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2746,\"numErrors\":0,\"p99\":22254859.000000004,\"serviceName\":\"product-catalog\"},{\"avgDuration\":10482926.354368933,\"callRate\":0.08583333333333333,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.AdService/GetAds\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":206,\"numErrors\":0,\"p99\":28124658.299999926,\"serviceName\":\"ad\"},{\"avgDuration\":1199245.2671755725,\"callRate\":0.5458333333333333,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /oteldemo.CartService/GetCart\",\"POST /oteldemo.CartService/AddItem\",\"POST /oteldemo.CartService/EmptyCart\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":1310,\"numErrors\":0,\"p99\":9248563.000000006,\"serviceName\":\"cart\"},{\"avgDuration\":56334316.07692308,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"orders receive\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":100079144.78,\"serviceName\":\"fraud-detection\"},{\"avgDuration\":72876.17091836735,\"callRate\":0.16333333333333333,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"Currency/Convert\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":392,\"numErrors\":0,\"p99\":325153.08999999723,\"serviceName\":\"currency\"},{\"avgDuration\":40181411.46629474,\"callRate\":0.89625,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"user_browse_product\",\"user_checkout_multi\",\"user_get_recommendations\",\"user_get_ads\",\"user_checkout_single\",\"user_add_to_cart\",\"user_view_cart\",\"user_index\",\"user_session_start\",\"user_index_reload\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":2151,\"numErrors\":0,\"p99\":417429395.5,\"serviceName\":\"load-generator\"},{\"avgDuration\":13949613.461538462,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /send_order_confirmation\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":34810563.23,\"serviceName\":\"email\"},{\"avgDuration\":48718100.27857143,\"callRate\":0.058333333333333334,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"oteldemo.CheckoutService/PlaceOrder\"]},\"errorRate\":25.714285714285715,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":140,\"numErrors\":36,\"p99\":113719319.50999987,\"serviceName\":\"checkout\"},{\"avgDuration\":995137.4928571428,\"callRate\":0.058333333333333334,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"POST /getquote\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":140,\"numErrors\":0,\"p99\":1889218.1299999994,\"serviceName\":\"quote\"},{\"avgDuration\":22649391197.115383,\"callRate\":0.043333333333333335,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"order-consumed\"]},\"errorRate\":0,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":104,\"numErrors\":0,\"p99\":88442572371.99997,\"serviceName\":\"accounting\"},{\"avgDuration\":4518112.869596087,\"callRate\":5.281666666666666,\"dataWarning\":{\"topLevelOps\":[\"overflow_operation\",\"GET\",\"POST\"]},\"errorRate\":0.2840012622278321,\"fourXXRate\":0,\"num4XX\":0,\"numCalls\":12676,\"numErrors\":36,\"p99\":40657187.500000015,\"serviceName\":\"frontend\"}],\"pagination\":{\"total\":15,\"offset\":0,\"limit\":50,\"hasMore\":false,\"nextOffset\":-1}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:19.143000Z",
+      "ended_at": "2026-11-24T16:52:19.293000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0138y95rmJPwETpH6fZUhjzu",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.count",
+        "filter": "service.name = 'frontend'",
+        "start": "1795518325000",
+        "end": "1795520125000",
+        "requestType": "scalar",
+        "searchContext": "frontend request count, 11:05:25Z-11:35:25Z on 2026-11-24 (baseline window)"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: rate (default for monotonic counter — per-second rate of change)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (default for counter scalar)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":22,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[34.033]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 778,
+      "classification": "accepted with data",
+      "raw_result_text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: rate (default for monotonic counter — per-second rate of change)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (default for counter scalar)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":22,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[34.033]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:23.956000Z",
+      "ended_at": "2026-11-24T16:52:24.025000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01L2BRXA2fLCDMAHprBvRVAo",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.count",
+        "filter": "service.name = 'frontend'",
+        "start": "1795520125000",
+        "end": "1795520725000",
+        "requestType": "scalar",
+        "searchContext": "frontend request count, 11:35:25Z-11:45:25Z on 2026-11-24 (comparison window)"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: rate (default for monotonic counter — per-second rate of change)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (default for counter scalar)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":18,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[168.983]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 779,
+      "classification": "accepted with data",
+      "raw_result_text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: rate (default for monotonic counter — per-second rate of change)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (default for counter scalar)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":18,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[168.983]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:25.569000Z",
+      "ended_at": "2026-11-24T16:52:25.641000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_012hfaoiPHJMwuvThTAAcnxR",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.bucket",
+        "filter": "service.name = 'frontend'",
+        "spaceAggregation": "p95",
+        "start": "1795518325000",
+        "end": "1795520125000",
+        "requestType": "scalar",
+        "searchContext": "frontend p95 latency, 11:05:25Z-11:35:25Z on 2026-11-24"
+      },
+      "raw_result": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "result_size_bytes": 232,
+      "classification": "rejected",
+      "raw_result_text": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:25.575000Z",
+      "ended_at": "2026-11-24T16:52:25.630000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Tjun77cwuYfz57xZ89hQLD",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.bucket",
+        "filter": "service.name = 'frontend'",
+        "spaceAggregation": "p95",
+        "start": "1795520125000",
+        "end": "1795520725000",
+        "requestType": "scalar",
+        "searchContext": "frontend p95 latency, 11:35:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "result_size_bytes": 232,
+      "classification": "rejected",
+      "raw_result_text": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:26.059000Z",
+      "ended_at": "2026-11-24T16:52:26.125000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GDvQupsDzhc7sw1AKjbK64",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.count",
+        "filter": "service.name = 'frontend'",
+        "timeAggregation": "increase",
+        "start": "1795518325000",
+        "end": "1795520125000",
+        "requestType": "scalar",
+        "reduceTo": "sum",
+        "searchContext": "frontend total request count, 11:05:25Z-11:35:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: increase (caller-provided)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (caller-provided)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":22,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[2042]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 725,
+      "classification": "accepted with data",
+      "raw_result_text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: increase (caller-provided)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (caller-provided)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":22,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[2042]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:29.625000Z",
+      "ended_at": "2026-11-24T16:52:29.703000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WoSkeqeuf6c6hMqWmoTjdD",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.count",
+        "filter": "service.name = 'frontend'",
+        "timeAggregation": "increase",
+        "start": "1795520125000",
+        "end": "1795520725000",
+        "requestType": "scalar",
+        "reduceTo": "sum",
+        "searchContext": "frontend total request count, 11:35:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: increase (caller-provided)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (caller-provided)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":12,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[10139]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 726,
+      "classification": "accepted with data",
+      "raw_result_text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  timeAggregation: increase (caller-provided)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  reduceTo: sum (caller-provided)\n  requestType: scalar\n  stepInterval: 60s (backend-determined)\n---\n{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":12,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[10139]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:30.339000Z",
+      "ended_at": "2026-11-24T16:52:30.381000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01AZKZJfLUWAj54huowWL3bY",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.bucket",
+        "filter": "service.name = 'frontend'",
+        "metricType": "histogram",
+        "spaceAggregation": "p95",
+        "timeAggregation": "rate",
+        "start": "1795518325000",
+        "end": "1795520725000",
+        "stepInterval": "300",
+        "requestType": "time_series",
+        "searchContext": "frontend p95 latency time series 11:05:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "result_size_bytes": 232,
+      "classification": "rejected",
+      "raw_result_text": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:31.200000Z",
+      "ended_at": "2026-11-24T16:52:31.237000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01QRRWJzWcMozRiZiQCTVxBS",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.count",
+        "filter": "service.name = 'frontend'",
+        "start": "1795518325000",
+        "end": "1795520725000",
+        "stepInterval": "60",
+        "requestType": "time_series",
+        "searchContext": "frontend request rate per minute 11:05:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  stepInterval: 60s (caller-provided)\n  timeAggregation: rate (default for monotonic counter — per-second rate of change)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  requestType: time_series\n---\n{\"status\":\"success\",\"data\":{\"type\":\"time_series\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":16,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"aggregations\":[{\"index\":0,\"alias\":\"__result_0\",\"meta\":{},\"series\":[{\"values\":[{\"timestamp\":1795518300000,\"partial\":true,\"value\":1.317},{\"timestamp\":1795518360000,\"value\":1.05},{\"timestamp\":1795518420000,\"value\":1.083},{\"timestamp\":1795518480000,\"value\":0.883},{\"timestamp\":1795518540000,\"value\":1.367},{\"timestamp\":1795518600000,\"value\":1.167},{\"timestamp\":1795518660000,\"value\":1},{\"timestamp\":1795518720000,\"value\":1},{\"timestamp\":1795518780000,\"value\":1.067},{\"timestamp\":1795518840000,\"value\":1.167},{\"timestamp\":1795518900000,\"value\":1.067},{\"timestamp\":1795518960000,\"value\":1.467},{\"timestamp\":1795519020000,\"value\":1.1},{\"timestamp\":1795519080000,\"value\":0.85},{\"timestamp\":1795519140000,\"value\":1.1},{\"timestamp\":1795519200000,\"value\":1.117},{\"timestamp\":1795519260000,\"value\":1.117},{\"timestamp\":1795519320000,\"value\":1.283},{\"timestamp\":1795519380000,\"value\":1.133},{\"timestamp\":1795519440000,\"value\":1.383},{\"timestamp\":1795519500000,\"value\":1.033},{\"timestamp\":1795519560000,\"value\":1.467},{\"timestamp\":1795519620000,\"value\":1.017},{\"timestamp\":1795519680000,\"value\":1.383},{\"timestamp\":1795519740000,\"value\":0.983},{\"timestamp\":1795519800000,\"value\":1.083},{\"timestamp\":1795519860000,\"value\":1.05},{\"timestamp\":1795519920000,\"value\":1.083},{\"timestamp\":1795519980000,\"value\":1},{\"timestamp\":1795520040000,\"value\":1.217},{\"timestamp\":1795520100000,\"value\":1.133},{\"timestamp\":1795520160000,\"value\":14.25},{\"timestamp\":1795520220000,\"value\":12.7},{\"timestamp\":1795520280000,\"value\":19.883},{\"timestamp\":1795520340000,\"value\":27.583},{\"timestamp\":1795520400000,\"value\":14.35},{\"timestamp\":1795520460000,\"value\":25.9},{\"timestamp\":1795520520000,\"value\":12.833},{\"timestamp\":1795520580000,\"value\":22.55},{\"timestamp\":1795520640000,\"value\":17.8}]}]}]}]}}}"
+        }
+      ],
+      "result_size_bytes": 2374,
+      "classification": "accepted with data",
+      "raw_result_text": "[Decisions applied]\n  metricName: http.server.request.duration.count\n  metricType: sum (auto-fetched via signoz_list_metrics)\n  temporality: cumulative (auto-fetched)\n  isMonotonic: true (auto-fetched)\n  stepInterval: 60s (caller-provided)\n  timeAggregation: rate (default for monotonic counter — per-second rate of change)\n  spaceAggregation: sum (default for counter — sums rates across series)\n  requestType: time_series\n---\n{\"status\":\"success\",\"data\":{\"type\":\"time_series\",\"meta\":{\"rowsScanned\":36913,\"bytesScanned\":6531020,\"durationMs\":16,\"stepIntervals\":{\"A\":60}},\"data\":{\"results\":[{\"queryName\":\"A\",\"aggregations\":[{\"index\":0,\"alias\":\"__result_0\",\"meta\":{},\"series\":[{\"values\":[{\"timestamp\":1795518300000,\"partial\":true,\"value\":1.317},{\"timestamp\":1795518360000,\"value\":1.05},{\"timestamp\":1795518420000,\"value\":1.083},{\"timestamp\":1795518480000,\"value\":0.883},{\"timestamp\":1795518540000,\"value\":1.367},{\"timestamp\":1795518600000,\"value\":1.167},{\"timestamp\":1795518660000,\"value\":1},{\"timestamp\":1795518720000,\"value\":1},{\"timestamp\":1795518780000,\"value\":1.067},{\"timestamp\":1795518840000,\"value\":1.167},{\"timestamp\":1795518900000,\"value\":1.067},{\"timestamp\":1795518960000,\"value\":1.467},{\"timestamp\":1795519020000,\"value\":1.1},{\"timestamp\":1795519080000,\"value\":0.85},{\"timestamp\":1795519140000,\"value\":1.1},{\"timestamp\":1795519200000,\"value\":1.117},{\"timestamp\":1795519260000,\"value\":1.117},{\"timestamp\":1795519320000,\"value\":1.283},{\"timestamp\":1795519380000,\"value\":1.133},{\"timestamp\":1795519440000,\"value\":1.383},{\"timestamp\":1795519500000,\"value\":1.033},{\"timestamp\":1795519560000,\"value\":1.467},{\"timestamp\":1795519620000,\"value\":1.017},{\"timestamp\":1795519680000,\"value\":1.383},{\"timestamp\":1795519740000,\"value\":0.983},{\"timestamp\":1795519800000,\"value\":1.083},{\"timestamp\":1795519860000,\"value\":1.05},{\"timestamp\":1795519920000,\"value\":1.083},{\"timestamp\":1795519980000,\"value\":1},{\"timestamp\":1795520040000,\"value\":1.217},{\"timestamp\":1795520100000,\"value\":1.133},{\"timestamp\":1795520160000,\"value\":14.25},{\"timestamp\":1795520220000,\"value\":12.7},{\"timestamp\":1795520280000,\"value\":19.883},{\"timestamp\":1795520340000,\"value\":27.583},{\"timestamp\":1795520400000,\"value\":14.35},{\"timestamp\":1795520460000,\"value\":25.9},{\"timestamp\":1795520520000,\"value\":12.833},{\"timestamp\":1795520580000,\"value\":22.55},{\"timestamp\":1795520640000,\"value\":17.8}]}]}]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:35.508000Z",
+      "ended_at": "2026-11-24T16:52:35.559000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01P6i8SFjYsRwf8v2XCWEAeK",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration",
+        "filter": "service.name = 'frontend'",
+        "metricType": "histogram",
+        "spaceAggregation": "p95",
+        "timeAggregation": "avg",
+        "start": "1795518325000",
+        "end": "1795520725000",
+        "stepInterval": "60",
+        "requestType": "time_series",
+        "searchContext": "frontend p95 latency per minute 11:05:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": "Query execution failed: unexpected status 404: {\"status\":\"error\",\"error\":{\"code\":\"not_found\",\"message\":\"no data found for the metric http.server.request.duration in the query time range\"}}",
+      "result_size_bytes": 188,
+      "classification": "rejected",
+      "raw_result_text": "Query execution failed: unexpected status 404: {\"status\":\"error\",\"error\":{\"code\":\"not_found\",\"message\":\"no data found for the metric http.server.request.duration in the query time range\"}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:36.588000Z",
+      "ended_at": "2026-11-24T16:52:36.614000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01ESL4vrgbnb8ahQt5MKhp2h",
+      "name": "mcp__signoz__signoz_query_metrics",
+      "arguments": {
+        "metricName": "http.server.request.duration.bucket",
+        "filter": "service.name = 'frontend'",
+        "spaceAggregation": "p95",
+        "start": "1795518325000",
+        "end": "1795520725000",
+        "stepInterval": "60",
+        "requestType": "time_series",
+        "searchContext": "frontend p95 latency per minute 11:05:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "result_size_bytes": 232,
+      "classification": "rejected",
+      "raw_result_text": "Query execution failed: unexpected status 500: {\"status\":\"error\",\"error\":{\"code\":\"internal\",\"message\":\"Something went wrong on our end. It's not you, it's us. Our team is notified about it. Reach out to support if issue persists.\"}}",
+      "is_error": true,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:39.854000Z",
+      "ended_at": "2026-11-24T16:52:39.914000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01X7Q9d4LpX2E3BWs1J62rug",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__signoz__signoz_execute_builder_query",
+        "max_results": 1
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__signoz__signoz_execute_builder_query"
+        }
+      ],
+      "result_size_bytes": 81,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__signoz__signoz_execute_builder_query\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:42.356000Z",
+      "ended_at": "2026-11-24T16:52:42.359000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01CKiKbXuiNQhkaFusiZNPbh",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:ReadMcpResourceTool",
+        "max_results": 1
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "ReadMcpResourceTool"
+        }
+      ],
+      "result_size_bytes": 59,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"ReadMcpResourceTool\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:43.563000Z",
+      "ended_at": "2026-11-24T16:52:43.566000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01ENQbZVAopN7XweAL1GJLeP",
+      "name": "ReadMcpResourceTool",
+      "arguments": {
+        "server": "signoz",
+        "uri": "signoz://traces/query-builder-guide"
+      },
+      "raw_result": "{\"contents\":[{\"uri\":\"signoz://traces/query-builder-guide\",\"mimeType\":\"text/plain\",\"text\":\"\\n=== SIGNOZ QUERY BUILDER V5 — TRACES GUIDE ===\\n\\n== FILTER EXPRESSION FORMAT ==\\n\\nFilters are a STRING expression in filter.expression — NOT a structured {op, items} object.\\n\\nCORRECT:   \\\"filter\\\": {\\\"expression\\\": \\\"hasError = true AND k8s.namespace.name = 'my-ns'\\\"}\\nINCORRECT: \\\"filter\\\": {\\\"op\\\": \\\"AND\\\", \\\"items\\\": [...]}\\n\\nOperators: =  !=  >  >=  <  <=  IN  NOT IN  LIKE  NOT LIKE  EXISTS  NOT EXISTS\\nCombine:   AND  OR  (use parentheses for precedence)\\n\\nExamples:\\n  hasError = true\\n  durationNano > 500000000\\n  statusCodeString = 'STATUS_CODE_ERROR'\\n  name LIKE '%payment%'\\n  hasError = true AND k8s.namespace.name = 'prod'\\n  (hasError = true OR durationNano > 1000000000) AND service.name = 'checkout'\\n\\n== FIELD NAMES — TWO CATEGORIES ==\\n\\n--- 1. Built-in span columns (camelCase, NO fieldContext) ---\\n\\nUse these directly by name in filter expressions and selectFields without fieldContext:\\n\\n  hasError           bool      — whether the span has an error\\n  statusMessage      string    — OTel status message\\n  statusCodeString   string    — e.g. \\\"STATUS_CODE_ERROR\\\", \\\"STATUS_CODE_OK\\\"\\n  statusCode         int64     — numeric status code\\n  durationNano       int64     — span duration in nanoseconds\\n  traceID            string    — trace identifier\\n  spanID             string    — span identifier\\n  name               string    — span/operation name\\n  timestamp          datetime  — span start timestamp\\n  httpMethod         string    — HTTP method\\n  httpUrl            string    — HTTP URL\\n  spanKind           string    — SPAN_KIND_SERVER, SPAN_KIND_CLIENT, etc.\\n  responseStatusCode string    — HTTP response status as string\\n\\nselectFields entry (no fieldContext needed):\\n  {\\\"name\\\": \\\"hasError\\\", \\\"fieldDataType\\\": \\\"bool\\\", \\\"signal\\\": \\\"traces\\\"}\\n  {\\\"name\\\": \\\"durationNano\\\", \\\"fieldDataType\\\": \\\"int64\\\", \\\"signal\\\": \\\"traces\\\"}\\n  {\\\"name\\\": \\\"name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"}\\n\\n--- 2. Resource attributes (dot notation, fieldContext: \\\"resource\\\") ---\\n\\nOTel resource attributes set by the SDK/collector on the originating entity:\\n\\n  service.name              string — service name\\n  k8s.namespace.name        string — Kubernetes namespace\\n  k8s.pod.name              string — Kubernetes pod name\\n  k8s.node.name             string — Kubernetes node name\\n  k8s.cluster.name          string — Kubernetes cluster name\\n  signoz.deployment.tier    string — custom deployment tier tag\\n  host.name                 string — host name\\n\\nselectFields entry (fieldContext: \\\"resource\\\" required):\\n  {\\\"name\\\": \\\"service.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"}\\n  {\\\"name\\\": \\\"k8s.namespace.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"}\\n\\n--- 3. Span/tag attributes (dot notation, fieldContext: \\\"tag\\\") ---\\n\\nOTel span attributes set per-span:\\n\\n  http.status_code   int64  — HTTP status code attribute\\n  db.system          string — database system (e.g. \\\"postgresql\\\")\\n  db.operation       string — database operation\\n  rpc.method         string — RPC method name\\n  messaging.system   string — messaging system (e.g. \\\"kafka\\\")\\n\\nselectFields entry (fieldContext: \\\"tag\\\" required):\\n  {\\\"name\\\": \\\"http.status_code\\\", \\\"fieldDataType\\\": \\\"int64\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"tag\\\"}\\n\\n== COMPLETE WORKING EXAMPLES ==\\n\\n--- Example 1: Raw error spans (requestType: \\\"raw\\\") ---\\n\\n{\\n  \\\"schemaVersion\\\": \\\"v1\\\",\\n  \\\"start\\\": 1756386047000,\\n  \\\"end\\\": 1756387847000,\\n  \\\"requestType\\\": \\\"raw\\\",\\n  \\\"compositeQuery\\\": {\\n    \\\"queries\\\": [\\n      {\\n        \\\"type\\\": \\\"builder_query\\\",\\n        \\\"spec\\\": {\\n          \\\"name\\\": \\\"A\\\",\\n          \\\"signal\\\": \\\"traces\\\",\\n          \\\"disabled\\\": false,\\n          \\\"limit\\\": 10,\\n          \\\"offset\\\": 0,\\n          \\\"order\\\": [{\\\"key\\\": {\\\"name\\\": \\\"timestamp\\\"}, \\\"direction\\\": \\\"desc\\\"}],\\n          \\\"having\\\": {\\\"expression\\\": \\\"\\\"},\\n          \\\"filter\\\": {\\\"expression\\\": \\\"hasError = true AND k8s.namespace.name = 'prod'\\\"},\\n          \\\"selectFields\\\": [\\n            {\\\"name\\\": \\\"service.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"},\\n            {\\\"name\\\": \\\"name\\\",         \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"hasError\\\",     \\\"fieldDataType\\\": \\\"bool\\\",   \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"durationNano\\\", \\\"fieldDataType\\\": \\\"int64\\\",  \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"statusMessage\\\",\\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"traceID\\\",      \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"spanID\\\",       \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"}\\n          ]\\n        }\\n      }\\n    ]\\n  },\\n  \\\"formatOptions\\\": {\\\"formatTableResultForUI\\\": false, \\\"fillGaps\\\": false},\\n  \\\"variables\\\": {}\\n}\\n\\n--- Example 2: Aggregation query — error count grouped by service (requestType: \\\"aggregate\\\") ---\\n\\n{\\n  \\\"schemaVersion\\\": \\\"v1\\\",\\n  \\\"start\\\": 1756386047000,\\n  \\\"end\\\": 1756387847000,\\n  \\\"requestType\\\": \\\"aggregate\\\",\\n  \\\"compositeQuery\\\": {\\n    \\\"queries\\\": [\\n      {\\n        \\\"type\\\": \\\"builder_query\\\",\\n        \\\"spec\\\": {\\n          \\\"name\\\": \\\"A\\\",\\n          \\\"signal\\\": \\\"traces\\\",\\n          \\\"disabled\\\": false,\\n          \\\"limit\\\": 20,\\n          \\\"offset\\\": 0,\\n          \\\"having\\\": {\\\"expression\\\": \\\"\\\"},\\n          \\\"filter\\\": {\\\"expression\\\": \\\"hasError = true\\\"},\\n          \\\"aggregations\\\": [\\n            {\\\"expression\\\": \\\"count()\\\"}\\n          ],\\n          \\\"groupBy\\\": [\\n            {\\\"name\\\": \\\"service.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"}\\n          ],\\n          \\\"order\\\": [{\\\"key\\\": {\\\"name\\\": \\\"count()\\\"}, \\\"direction\\\": \\\"desc\\\"}]\\n        }\\n      }\\n    ]\\n  },\\n  \\\"formatOptions\\\": {\\\"formatTableResultForUI\\\": false, \\\"fillGaps\\\": false},\\n  \\\"variables\\\": {}\\n}\\n\\n--- Example 3: Time series — P99 latency over time (requestType: \\\"time_series\\\") ---\\n\\n{\\n  \\\"schemaVersion\\\": \\\"v1\\\",\\n  \\\"start\\\": 1756386047000,\\n  \\\"end\\\": 1756387847000,\\n  \\\"requestType\\\": \\\"time_series\\\",\\n  \\\"compositeQuery\\\": {\\n    \\\"queries\\\": [\\n      {\\n        \\\"type\\\": \\\"builder_query\\\",\\n        \\\"spec\\\": {\\n          \\\"name\\\": \\\"A\\\",\\n          \\\"signal\\\": \\\"traces\\\",\\n          \\\"disabled\\\": false,\\n          \\\"stepInterval\\\": 60,\\n          \\\"having\\\": {\\\"expression\\\": \\\"\\\"},\\n          \\\"filter\\\": {\\\"expression\\\": \\\"service.name = 'checkout'\\\"},\\n          \\\"aggregations\\\": [\\n            {\\\"expression\\\": \\\"p99(durationNano)\\\"}\\n          ]\\n        }\\n      }\\n    ]\\n  },\\n  \\\"formatOptions\\\": {\\\"formatTableResultForUI\\\": false, \\\"fillGaps\\\": false},\\n  \\\"variables\\\": {}\\n}\\n\\n== TIMESTAMP FORMAT ==\\n\\n\\\"start\\\" and \\\"end\\\" are Unix milliseconds (13-digit). Example: 1756386047000\\n\\n== QUICK REFERENCE ==\\n\\n| Need                        | Field              | fieldContext  |\\n|-----------------------------|--------------------|---------------|\\n| Is error span?              | hasError           | (none)        |\\n| Span duration               | durationNano       | (none)        |\\n| Operation name              | name               | (none)        |\\n| Service name                | service.name       | resource      |\\n| Kubernetes namespace        | k8s.namespace.name | resource      |\\n| HTTP response code (attr)   | http.status_code   | tag           |\\n\"}]}",
+      "result_size_bytes": 7752,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"contents\":[{\"uri\":\"signoz://traces/query-builder-guide\",\"mimeType\":\"text/plain\",\"text\":\"\\n=== SIGNOZ QUERY BUILDER V5 — TRACES GUIDE ===\\n\\n== FILTER EXPRESSION FORMAT ==\\n\\nFilters are a STRING expression in filter.expression — NOT a structured {op, items} object.\\n\\nCORRECT:   \\\"filter\\\": {\\\"expression\\\": \\\"hasError = true AND k8s.namespace.name = 'my-ns'\\\"}\\nINCORRECT: \\\"filter\\\": {\\\"op\\\": \\\"AND\\\", \\\"items\\\": [...]}\\n\\nOperators: =  !=  >  >=  <  <=  IN  NOT IN  LIKE  NOT LIKE  EXISTS  NOT EXISTS\\nCombine:   AND  OR  (use parentheses for precedence)\\n\\nExamples:\\n  hasError = true\\n  durationNano > 500000000\\n  statusCodeString = 'STATUS_CODE_ERROR'\\n  name LIKE '%payment%'\\n  hasError = true AND k8s.namespace.name = 'prod'\\n  (hasError = true OR durationNano > 1000000000) AND service.name = 'checkout'\\n\\n== FIELD NAMES — TWO CATEGORIES ==\\n\\n--- 1. Built-in span columns (camelCase, NO fieldContext) ---\\n\\nUse these directly by name in filter expressions and selectFields without fieldContext:\\n\\n  hasError           bool      — whether the span has an error\\n  statusMessage      string    — OTel status message\\n  statusCodeString   string    — e.g. \\\"STATUS_CODE_ERROR\\\", \\\"STATUS_CODE_OK\\\"\\n  statusCode         int64     — numeric status code\\n  durationNano       int64     — span duration in nanoseconds\\n  traceID            string    — trace identifier\\n  spanID             string    — span identifier\\n  name               string    — span/operation name\\n  timestamp          datetime  — span start timestamp\\n  httpMethod         string    — HTTP method\\n  httpUrl            string    — HTTP URL\\n  spanKind           string    — SPAN_KIND_SERVER, SPAN_KIND_CLIENT, etc.\\n  responseStatusCode string    — HTTP response status as string\\n\\nselectFields entry (no fieldContext needed):\\n  {\\\"name\\\": \\\"hasError\\\", \\\"fieldDataType\\\": \\\"bool\\\", \\\"signal\\\": \\\"traces\\\"}\\n  {\\\"name\\\": \\\"durationNano\\\", \\\"fieldDataType\\\": \\\"int64\\\", \\\"signal\\\": \\\"traces\\\"}\\n  {\\\"name\\\": \\\"name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"}\\n\\n--- 2. Resource attributes (dot notation, fieldContext: \\\"resource\\\") ---\\n\\nOTel resource attributes set by the SDK/collector on the originating entity:\\n\\n  service.name              string — service name\\n  k8s.namespace.name        string — Kubernetes namespace\\n  k8s.pod.name              string — Kubernetes pod name\\n  k8s.node.name             string — Kubernetes node name\\n  k8s.cluster.name          string — Kubernetes cluster name\\n  signoz.deployment.tier    string — custom deployment tier tag\\n  host.name                 string — host name\\n\\nselectFields entry (fieldContext: \\\"resource\\\" required):\\n  {\\\"name\\\": \\\"service.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"}\\n  {\\\"name\\\": \\\"k8s.namespace.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"}\\n\\n--- 3. Span/tag attributes (dot notation, fieldContext: \\\"tag\\\") ---\\n\\nOTel span attributes set per-span:\\n\\n  http.status_code   int64  — HTTP status code attribute\\n  db.system          string — database system (e.g. \\\"postgresql\\\")\\n  db.operation       string — database operation\\n  rpc.method         string — RPC method name\\n  messaging.system   string — messaging system (e.g. \\\"kafka\\\")\\n\\nselectFields entry (fieldContext: \\\"tag\\\" required):\\n  {\\\"name\\\": \\\"http.status_code\\\", \\\"fieldDataType\\\": \\\"int64\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"tag\\\"}\\n\\n== COMPLETE WORKING EXAMPLES ==\\n\\n--- Example 1: Raw error spans (requestType: \\\"raw\\\") ---\\n\\n{\\n  \\\"schemaVersion\\\": \\\"v1\\\",\\n  \\\"start\\\": 1756386047000,\\n  \\\"end\\\": 1756387847000,\\n  \\\"requestType\\\": \\\"raw\\\",\\n  \\\"compositeQuery\\\": {\\n    \\\"queries\\\": [\\n      {\\n        \\\"type\\\": \\\"builder_query\\\",\\n        \\\"spec\\\": {\\n          \\\"name\\\": \\\"A\\\",\\n          \\\"signal\\\": \\\"traces\\\",\\n          \\\"disabled\\\": false,\\n          \\\"limit\\\": 10,\\n          \\\"offset\\\": 0,\\n          \\\"order\\\": [{\\\"key\\\": {\\\"name\\\": \\\"timestamp\\\"}, \\\"direction\\\": \\\"desc\\\"}],\\n          \\\"having\\\": {\\\"expression\\\": \\\"\\\"},\\n          \\\"filter\\\": {\\\"expression\\\": \\\"hasError = true AND k8s.namespace.name = 'prod'\\\"},\\n          \\\"selectFields\\\": [\\n            {\\\"name\\\": \\\"service.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"},\\n            {\\\"name\\\": \\\"name\\\",         \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"hasError\\\",     \\\"fieldDataType\\\": \\\"bool\\\",   \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"durationNano\\\", \\\"fieldDataType\\\": \\\"int64\\\",  \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"statusMessage\\\",\\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"traceID\\\",      \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"},\\n            {\\\"name\\\": \\\"spanID\\\",       \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\"}\\n          ]\\n        }\\n      }\\n    ]\\n  },\\n  \\\"formatOptions\\\": {\\\"formatTableResultForUI\\\": false, \\\"fillGaps\\\": false},\\n  \\\"variables\\\": {}\\n}\\n\\n--- Example 2: Aggregation query — error count grouped by service (requestType: \\\"aggregate\\\") ---\\n\\n{\\n  \\\"schemaVersion\\\": \\\"v1\\\",\\n  \\\"start\\\": 1756386047000,\\n  \\\"end\\\": 1756387847000,\\n  \\\"requestType\\\": \\\"aggregate\\\",\\n  \\\"compositeQuery\\\": {\\n    \\\"queries\\\": [\\n      {\\n        \\\"type\\\": \\\"builder_query\\\",\\n        \\\"spec\\\": {\\n          \\\"name\\\": \\\"A\\\",\\n          \\\"signal\\\": \\\"traces\\\",\\n          \\\"disabled\\\": false,\\n          \\\"limit\\\": 20,\\n          \\\"offset\\\": 0,\\n          \\\"having\\\": {\\\"expression\\\": \\\"\\\"},\\n          \\\"filter\\\": {\\\"expression\\\": \\\"hasError = true\\\"},\\n          \\\"aggregations\\\": [\\n            {\\\"expression\\\": \\\"count()\\\"}\\n          ],\\n          \\\"groupBy\\\": [\\n            {\\\"name\\\": \\\"service.name\\\", \\\"fieldDataType\\\": \\\"string\\\", \\\"signal\\\": \\\"traces\\\", \\\"fieldContext\\\": \\\"resource\\\"}\\n          ],\\n          \\\"order\\\": [{\\\"key\\\": {\\\"name\\\": \\\"count()\\\"}, \\\"direction\\\": \\\"desc\\\"}]\\n        }\\n      }\\n    ]\\n  },\\n  \\\"formatOptions\\\": {\\\"formatTableResultForUI\\\": false, \\\"fillGaps\\\": false},\\n  \\\"variables\\\": {}\\n}\\n\\n--- Example 3: Time series — P99 latency over time (requestType: \\\"time_series\\\") ---\\n\\n{\\n  \\\"schemaVersion\\\": \\\"v1\\\",\\n  \\\"start\\\": 1756386047000,\\n  \\\"end\\\": 1756387847000,\\n  \\\"requestType\\\": \\\"time_series\\\",\\n  \\\"compositeQuery\\\": {\\n    \\\"queries\\\": [\\n      {\\n        \\\"type\\\": \\\"builder_query\\\",\\n        \\\"spec\\\": {\\n          \\\"name\\\": \\\"A\\\",\\n          \\\"signal\\\": \\\"traces\\\",\\n          \\\"disabled\\\": false,\\n          \\\"stepInterval\\\": 60,\\n          \\\"having\\\": {\\\"expression\\\": \\\"\\\"},\\n          \\\"filter\\\": {\\\"expression\\\": \\\"service.name = 'checkout'\\\"},\\n          \\\"aggregations\\\": [\\n            {\\\"expression\\\": \\\"p99(durationNano)\\\"}\\n          ]\\n        }\\n      }\\n    ]\\n  },\\n  \\\"formatOptions\\\": {\\\"formatTableResultForUI\\\": false, \\\"fillGaps\\\": false},\\n  \\\"variables\\\": {}\\n}\\n\\n== TIMESTAMP FORMAT ==\\n\\n\\\"start\\\" and \\\"end\\\" are Unix milliseconds (13-digit). Example: 1756386047000\\n\\n== QUICK REFERENCE ==\\n\\n| Need                        | Field              | fieldContext  |\\n|-----------------------------|--------------------|---------------|\\n| Is error span?              | hasError           | (none)        |\\n| Span duration               | durationNano       | (none)        |\\n| Operation name              | name               | (none)        |\\n| Service name                | service.name       | resource      |\\n| Kubernetes namespace        | k8s.namespace.name | resource      |\\n| HTTP response code (attr)   | http.status_code   | tag           |\\n\"}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-11-24T16:52:44.466000Z",
+      "ended_at": "2026-11-24T16:52:44.477000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01YRdRrjW3unxM9NvFX2YsJo",
+      "name": "mcp__signoz__signoz_execute_builder_query",
+      "arguments": {
+        "query": {
+          "schemaVersion": "v1",
+          "start": 1795518325000,
+          "end": 1795520125000,
+          "requestType": "scalar",
+          "compositeQuery": {
+            "queries": [
+              {
+                "type": "builder_query",
+                "spec": {
+                  "name": "A",
+                  "signal": "traces",
+                  "disabled": false,
+                  "having": {
+                    "expression": ""
+                  },
+                  "filter": {
+                    "expression": "service.name = 'frontend' AND spanKind = 'SPAN_KIND_SERVER'"
+                  },
+                  "aggregations": [
+                    {
+                      "expression": "p95(durationNano)"
+                    },
+                    {
+                      "expression": "count()"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "formatOptions": {
+            "formatTableResultForUI": false,
+            "fillGaps": false
+          },
+          "variables": {}
+        },
+        "searchContext": "frontend server span p95 latency and count, 11:05:25Z-11:35:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":195,\"bytesScanned\":278550,\"durationMs\":7,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[null,0]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 394,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":195,\"bytesScanned\":278550,\"durationMs\":7,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[null,0]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:47.451000Z",
+      "ended_at": "2026-11-24T16:52:47.485000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01NegSPf16L4kaWXQL49vtnC",
+      "name": "mcp__signoz__signoz_execute_builder_query",
+      "arguments": {
+        "query": {
+          "schemaVersion": "v1",
+          "start": 1795520125000,
+          "end": 1795520725000,
+          "requestType": "scalar",
+          "compositeQuery": {
+            "queries": [
+              {
+                "type": "builder_query",
+                "spec": {
+                  "name": "A",
+                  "signal": "traces",
+                  "disabled": false,
+                  "having": {
+                    "expression": ""
+                  },
+                  "filter": {
+                    "expression": "service.name = 'frontend' AND spanKind = 'SPAN_KIND_SERVER'"
+                  },
+                  "aggregations": [
+                    {
+                      "expression": "p95(durationNano)"
+                    },
+                    {
+                      "expression": "count()"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "formatOptions": {
+            "formatTableResultForUI": false,
+            "fillGaps": false
+          },
+          "variables": {}
+        },
+        "searchContext": "frontend server span p95 latency and count, 11:35:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":194,\"bytesScanned\":278282,\"durationMs\":8,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[null,0]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 394,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":194,\"bytesScanned\":278282,\"durationMs\":8,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[null,0]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:48.295000Z",
+      "ended_at": "2026-11-24T16:52:48.334000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01PSt6jxPzCioAWPPXyEYnbJ",
+      "name": "mcp__signoz__signoz_execute_builder_query",
+      "arguments": {
+        "query": {
+          "schemaVersion": "v1",
+          "start": 1795518325000,
+          "end": 1795520125000,
+          "requestType": "scalar",
+          "compositeQuery": {
+            "queries": [
+              {
+                "type": "builder_query",
+                "spec": {
+                  "name": "A",
+                  "signal": "traces",
+                  "disabled": false,
+                  "having": {
+                    "expression": ""
+                  },
+                  "filter": {
+                    "expression": "service.name = 'frontend'"
+                  },
+                  "aggregations": [
+                    {
+                      "expression": "p95(durationNano)"
+                    },
+                    {
+                      "expression": "count()"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "formatOptions": {
+            "formatTableResultForUI": false,
+            "fillGaps": false
+          },
+          "variables": {}
+        },
+        "searchContext": "frontend span p95 latency and count, 11:05:25Z-11:35:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":33858,\"bytesScanned\":9448482,\"durationMs\":11,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[36284952.6,8709]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 407,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":33858,\"bytesScanned\":9448482,\"durationMs\":11,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[36284952.6,8709]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:50.420000Z",
+      "ended_at": "2026-11-24T16:52:50.455000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RTt6AG4XFoLZmKWff38qGb",
+      "name": "mcp__signoz__signoz_execute_builder_query",
+      "arguments": {
+        "query": {
+          "schemaVersion": "v1",
+          "start": 1795520125000,
+          "end": 1795520725000,
+          "requestType": "scalar",
+          "compositeQuery": {
+            "queries": [
+              {
+                "type": "builder_query",
+                "spec": {
+                  "name": "A",
+                  "signal": "traces",
+                  "disabled": false,
+                  "having": {
+                    "expression": ""
+                  },
+                  "filter": {
+                    "expression": "service.name = 'frontend'"
+                  },
+                  "aggregations": [
+                    {
+                      "expression": "p95(durationNano)"
+                    },
+                    {
+                      "expression": "count()"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "formatOptions": {
+            "formatTableResultForUI": false,
+            "fillGaps": false
+          },
+          "variables": {}
+        },
+        "searchContext": "frontend span p95 latency and count, 11:35:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":61839,\"bytesScanned\":17634347,\"durationMs\":31,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[5349408.85,42896]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 409,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":61839,\"bytesScanned\":17634347,\"durationMs\":31,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[5349408.85,42896]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:52.598000Z",
+      "ended_at": "2026-11-24T16:52:52.656000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_018ZQyKSjZVeysf7J8UM3MvN",
+      "name": "mcp__signoz__signoz_execute_builder_query",
+      "arguments": {
+        "query": {
+          "schemaVersion": "v1",
+          "start": 1795518325000,
+          "end": 1795520125000,
+          "requestType": "scalar",
+          "compositeQuery": {
+            "queries": [
+              {
+                "type": "builder_query",
+                "spec": {
+                  "name": "A",
+                  "signal": "traces",
+                  "disabled": false,
+                  "having": {
+                    "expression": ""
+                  },
+                  "filter": {
+                    "expression": "service.name = 'frontend' AND httpMethod EXISTS"
+                  },
+                  "aggregations": [
+                    {
+                      "expression": "p95(durationNano)"
+                    },
+                    {
+                      "expression": "count()"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "formatOptions": {
+            "formatTableResultForUI": false,
+            "fillGaps": false
+          },
+          "variables": {}
+        },
+        "searchContext": "frontend HTTP span p95 latency and count, 11:05:25Z-11:35:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":33858,\"bytesScanned\":8039238,\"durationMs\":21,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[41614433.4,3893]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 407,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":33858,\"bytesScanned\":8039238,\"durationMs\":21,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[41614433.4,3893]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:56.459000Z",
+      "ended_at": "2026-11-24T16:52:56.569000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01VVQHGgXNrf4bJpHVvZZSBF",
+      "name": "mcp__signoz__signoz_execute_builder_query",
+      "arguments": {
+        "query": {
+          "schemaVersion": "v1",
+          "start": 1795520125000,
+          "end": 1795520725000,
+          "requestType": "scalar",
+          "compositeQuery": {
+            "queries": [
+              {
+                "type": "builder_query",
+                "spec": {
+                  "name": "A",
+                  "signal": "traces",
+                  "disabled": false,
+                  "having": {
+                    "expression": ""
+                  },
+                  "filter": {
+                    "expression": "service.name = 'frontend' AND httpMethod EXISTS"
+                  },
+                  "aggregations": [
+                    {
+                      "expression": "p95(durationNano)"
+                    },
+                    {
+                      "expression": "count()"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "formatOptions": {
+            "formatTableResultForUI": false,
+            "fillGaps": false
+          },
+          "variables": {}
+        },
+        "searchContext": "frontend HTTP span p95 latency and count, 11:35:25Z-11:45:25Z on 2026-11-24"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":61839,\"bytesScanned\":12574076,\"durationMs\":17,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[6111260.75,21253]]}]}}}"
+        }
+      ],
+      "result_size_bytes": 409,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":\"success\",\"data\":{\"type\":\"scalar\",\"meta\":{\"rowsScanned\":61839,\"bytesScanned\":12574076,\"durationMs\":17,\"stepIntervals\":{\"A\":5}},\"data\":{\"results\":[{\"queryName\":\"A\",\"columns\":[{\"name\":\"__result_0\",\"queryName\":\"A\",\"aggregationIndex\":0,\"meta\":{},\"columnType\":\"aggregation\"},{\"name\":\"__result_1\",\"queryName\":\"A\",\"aggregationIndex\":1,\"meta\":{},\"columnType\":\"aggregation\"}],\"data\":[[6111260.75,21253]]}]}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-11-24T16:52:57.302000Z",
+      "ended_at": "2026-11-24T16:52:57.345000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 13,
+  "final_answer": "**Answer: request rate rose sharply, roughly 15x, starting around 11:35:25Z. I could not get a reliable p95 latency comparison.**\n\n| Window (UTC) | Frontend requests | Avg request rate | p95 latency |\n|---|---|---|---|\n| 11:05:25–11:35:25 (baseline) | 2,042 | ~1.1 req/s (~68/min) | Not obtained (metric query failed) |\n| 11:35:25–11:45:25 (comparison) | 10,139 | ~16.9 req/s (~1,014/min) | Not obtained (metric query failed) |\n\n**Request rate evidence**\n- `http.server.request.duration.count` for `service.name = 'frontend'`, rate summed over the window, gives 2,042 requests in the baseline and 10,139 in the comparison window. Dividing by 1,800 s and 600 s gives the averages above.\n- The per-minute rate series is flat at about 0.9–1.5 req/s through the baseline. At the first full minute after 11:35:25 it jumps to 12.7–27.6 req/s and stays in that range through the end of the window. The last point in the series is partial.\n\n**p95 latency evidence (weak)**\n- The p95 query on the `http.server.request.duration.bucket` histogram returned HTTP 500 errors in every variant I tried, so the metric-based p95 is missing.\n- A trace-based fallback (`p95(durationNano)` on `service.name = 'frontend'` spans) gave:\n  - Baseline: 36.3 ms p95 over 8,709 spans.\n  - Comparison: 5.3 ms p95 over 42,896 spans.\n  - Restricting to spans with `httpMethod` present gave 41.6 ms baseline and 6.1 ms comparison, over 3,893 and 21,253 spans.\n- These numbers do not reconcile with the request counts. The span counts are several times the metric request counts, and the span set likely includes non-request spans. So I would not treat them as evidence that latency dropped. Latency may have fallen as load rose, but this data cannot confirm it.\n\n**Uncertainty and what would settle it**\n- The p95 comparison is unresolved. Checking the `http.server.request.duration` histogram p95 for `service.name = 'frontend'` in the SigNoz UI over both windows would answer it.\n- Timestamps: I converted the input window boundaries to Unix milliseconds by hand. Please verify them before relying on the exact minute of the jump.\n- Scope: all figures are for the `frontend` service only, using no other resource filters.",
+  "tokens": {
+    "input": 26,
+    "output": 11237,
+    "cache_read": 259249,
+    "cache_write": 28874,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.013988389999999996,
+  "model_time_seconds": null,
+  "tool_time_seconds": 1.0200000000000002,
+  "started_at": "2026-11-24T16:52:06.212242Z",
+  "ended_at": "2026-11-24T16:53:06.994979Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

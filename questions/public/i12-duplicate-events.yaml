@@ -1,0 +1,66 @@
+id: i12-duplicate-events
+text: Between {incident.start} and {incident.end}, how many orders were placed, and how many duplicate
+  order events did accounting skip?
+windows:
+  incident:
+    anchor: I12.start
+    start_offset_seconds: 0
+    end_anchor: I12.end
+    end_offset_seconds: 0
+reference_queries:
+- id: spans-and-logs
+  sql: |
+    SELECT (
+             SELECT count() FROM otel.traces_dedup
+             WHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND StatusCode != 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+           ) AS orders,
+           (
+             SELECT count() FROM otel.logs_dedup
+             WHERE ServiceName = 'accounting' AND Body = 'Duplicate order received, skipping.' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+           ) AS duplicates
+    HAVING duplicates > 0
+  answer_keys:
+    orders:
+      column: orders
+      computation: Successful PlaceOrder server spans in the window.
+      tolerance:
+        absolute: 1
+    duplicates:
+      column: duplicates
+      computation: accounting's 'Duplicate order received, skipping.' log records in the window.
+      tolerance:
+        relative: 0.05
+checks:
+- id: orders
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many orders were placed in the window; it matches a valid answer key within tolerance.
+  numeric: true
+- id: duplicates
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States how many duplicate order events accounting skipped in the window; it matches a valid answer
+    key within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: aggregation
+  difficulty: medium
+  capability:
+  - counting
+  - messaging
+  - deduplication
+  incident: I12
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

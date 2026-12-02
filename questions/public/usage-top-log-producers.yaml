@@ -1,0 +1,55 @@
+id: usage-top-log-producers
+text: Which three services produced the most log records between {window.start} and {window.end}?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: log-counts
+  sql: |
+    SELECT arrayStringConcat(arraySlice(arrayMap(x -> x.1, ranked), 1, 3), ', ') AS top_three,
+           arrayStringConcat(arrayMap(x -> concat(x.1, ': ', toString(x.2)), ranked), ', ') AS ranking
+    FROM (
+      SELECT arraySort(x -> (-x.2, x.1), groupArray((ServiceName, records))) AS ranked
+      FROM (
+        SELECT ServiceName, count() AS records
+        FROM otel.logs_dedup
+        WHERE Timestamp >= parseDateTime64BestEffort('{window.start}', 9) AND Timestamp < parseDateTime64BestEffort('{window.end}', 9)
+        GROUP BY ServiceName
+      )
+    )
+    WHERE length(ranked) >= 3
+  facts:
+    top_three:
+      column: top_three
+      computation: The three services with the most log records, most first.
+    ranking:
+      column: ranking
+      computation: Every service's log record count, most first.
+checks:
+- id: top
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Names these three services as the top log producers, in any order: {top_three}. The full ranking
+    is {ranking}; where services tie at third place, any of the tied ones is acceptable. Counts are not
+    required.'
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - logs
+  task_type: aggregation
+  difficulty: easy
+  capability:
+  - usage
+  - ranking
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

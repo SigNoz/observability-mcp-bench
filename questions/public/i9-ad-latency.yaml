@@ -1,0 +1,69 @@
+id: i9-ad-latency
+text: What was the p95 latency of ad's GetAds requests between {incident.start} and {incident.end}, and
+  between {before.start} and {before.end}?
+windows:
+  incident:
+    anchor: I9.start
+    start_offset_seconds: 60
+    end_anchor: I9.end
+    end_offset_seconds: 0
+  before:
+    anchor: I9.start
+    start_offset_seconds: -1800
+    end_offset_seconds: 0
+reference_queries:
+- id: getads-spans
+  sql: |
+    SELECT round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) / 1e6, 1) AS p95_ms,
+           round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) / 1e6, 1) AS p95_before_ms
+    FROM otel.traces_dedup
+    -- GetAds only: ad's server spans also include the cluster collector's GET /metrics scrapes.
+    WHERE ServiceName = 'ad' AND SpanKind = 'Server' AND SpanName = 'oteldemo.AdService/GetAds'
+      AND Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+    -- An empty window's quantile is 0, so both windows need spans.
+    HAVING countIf(Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)) > 0 AND countIf(Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)) > 0
+  answer_keys:
+    during:
+      column: p95_ms
+      computation: Exact p95 of ad's GetAds server spans in the window, in ms.
+      tolerance:
+        relative: 0.2
+    before:
+      column: p95_before_ms
+      computation: Exact p95 of ad's GetAds server spans in the half hour before, in ms.
+      tolerance:
+        absolute: 3
+        relative: 0.2
+checks:
+- id: during
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States GetAds' p95 latency in the window, in milliseconds (convert seconds); it matches a valid
+    answer key within tolerance.
+  numeric: true
+- id: before
+  tier: critical
+  decider: code
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: States GetAds' p95 latency in the earlier window, in milliseconds; it matches a valid answer key
+    within tolerance.
+  numeric: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: aggregation
+  difficulty: easy
+  capability:
+  - percentiles
+  - latency-analysis
+  incident: I9
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

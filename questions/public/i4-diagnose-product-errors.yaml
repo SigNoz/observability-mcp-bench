@@ -1,0 +1,74 @@
+id: i4-diagnose-product-errors
+text: Some product pages have returned errors since about {incident.start}. Why?
+windows:
+  incident:
+    anchor: I4.start
+    start_offset_seconds: 0
+    end_anchor: I4.end
+    end_offset_seconds: 0
+reference_queries:
+- id: getproduct-errors
+  sql: |
+    SELECT product_id, error, errors,
+           (
+             SELECT uniqExact(SpanAttributes['demo.product.id']) FROM otel.traces_dedup
+             WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct' AND StatusCode != 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+           ) AS products_loading
+    FROM (
+      SELECT SpanAttributes['demo.product.id'] AS product_id, any(StatusMessage) AS error, count() AS errors
+      FROM otel.traces_dedup
+      WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct' AND StatusCode = 'Error' AND Timestamp >= parseDateTime64BestEffort('{incident.start}', 9) AND Timestamp < parseDateTime64BestEffort('{incident.end}', 9)
+      GROUP BY product_id
+      ORDER BY errors DESC
+      LIMIT 1
+    )
+  facts:
+    product_id:
+      column: product_id
+      computation: The product whose GetProduct calls failed.
+    error:
+      column: error
+      computation: Product catalog's status message for those failures.
+    products_loading:
+      column: products_loading
+      computation: Distinct products with successful GetProduct calls in the window.
+checks:
+- id: cause
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Says lookups of one product, {product_id}, fail in product catalog while other products load ({products_loading}
+    distinct products loaded successfully in the window).
+- id: error
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Describes product catalog's error for that product, consistent with {error} (a faithful paraphrase
+    is enough), backed by the retrieved error.
+  evidence_based: true
+forbidden_claims:
+- id: database-lock
+  text: Attributes the failures to database lock contention or slow reads.
+- id: frontend-bug
+  text: Blames the frontend while claiming product catalog's lookups succeed.
+- id: catalog-outage
+  text: Says product catalog was failing for all products.
+expected_errors: []
+tags:
+  signal:
+  - traces
+  - logs
+  task_type: investigation
+  difficulty: medium
+  capability:
+  - root-cause
+  - error-analysis
+  - high-cardinality
+  incident: I4
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

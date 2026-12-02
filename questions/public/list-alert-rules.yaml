@@ -1,0 +1,76 @@
+id: list-alert-rules
+text: List the alert rules for checkout, cart and product catalog, and say which of them fired between
+  {run.start} and {run.end}.
+windows:
+  run:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: run.end
+    end_offset_seconds: 0
+reference_queries:
+- id: rules-over-copy
+  sql: |
+    -- The conditions in environment/alerts.yaml, evaluated at each minute over the five minutes
+    -- before it: each span counts toward the five windows that end in the minutes after it.
+    SELECT arrayStringConcat(arraySort(groupUniqArrayIf(rule, fired)), ', ') AS fired,
+           count() AS windows
+    FROM (
+      SELECT multiIf(service = 'checkout', 'Checkout error rate high',
+                     service = 'cart', 'Cart error rate high',
+                     'Product catalog latency high') AS rule,
+             if(service = 'product-catalog', p95 > 1000e6, errors > 2) AS fired
+      FROM (
+        SELECT ServiceName AS service,
+               toStartOfMinute(Timestamp) + toIntervalMinute(k) AS window_end,
+               countIf(StatusCode = 'Error') AS errors,
+               quantileExact(0.95)(Duration) AS p95
+        FROM otel.traces_dedup
+        ARRAY JOIN [1, 2, 3, 4, 5] AS k
+        WHERE SpanKind = 'Server' AND ServiceName IN ('checkout', 'cart', 'product-catalog')
+          AND Timestamp >= parseDateTime64BestEffort('{run.start}', 9) - INTERVAL 5 MINUTE
+          AND Timestamp < parseDateTime64BestEffort('{run.end}', 9)
+        GROUP BY service, window_end
+      )
+      WHERE window_end >= parseDateTime64BestEffort('{run.start}', 9)
+        AND window_end < parseDateTime64BestEffort('{run.end}', 9)
+    )
+    -- No rule firing is a valid answer; no server spans at all is not.
+    HAVING windows > 0
+  facts:
+    fired:
+      column: fired
+      computation: Rules whose condition held for some minute, evaluated over our copy.
+checks:
+- id: rules
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Lists the three rules with their services: Checkout error rate high (checkout), Cart error rate
+    high (cart) and Product catalog latency high (product catalog). Naming variants are fine; no rules
+    invented for these services.'
+- id: fired
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says exactly these of the three rules fired at some point in the period, and the others did
+    not: {fired}. A rule that fired and later resolved still counts as fired. What the answer says
+    about rules for other services is not graded.'
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - alerts
+  task_type: lookup
+  difficulty: medium
+  capability:
+  - alert-inventory
+  - alert-history
+  incident: none
+set: public
+kind: read
+starting_state:
+  alert_rules: environment/alerts.yaml
+expected_saved_state: []
+per_trial_id: null

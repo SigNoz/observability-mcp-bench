@@ -1,0 +1,45 @@
+id: list-k8s-deployments
+text: Which Kubernetes deployments were running in the demo namespace between {window.start} and {window.end}?
+windows:
+  window:
+    anchor: baseline.start
+    start_offset_seconds: 0
+    end_anchor: baseline.end
+    end_offset_seconds: 0
+reference_queries:
+- id: cluster-metrics
+  sql: |
+    SELECT arrayStringConcat(arraySort(groupUniqArray(ResourceAttributes['k8s.deployment.name'])), ', ') AS deployments
+    FROM otel.metrics_gauge_dedup
+    WHERE MetricName = 'k8s.container.restarts' AND ResourceAttributes['k8s.namespace.name'] = 'demo'
+      AND ResourceAttributes['k8s.deployment.name'] != '' AND TimeUnix >= parseDateTime64BestEffort('{window.start}', 9) AND TimeUnix < parseDateTime64BestEffort('{window.end}', 9)
+    HAVING deployments != ''
+  facts:
+    deployments:
+      column: deployments
+      computation: Every deployment with a container in the demo namespace in the window.
+checks:
+- id: deployments
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Lists the deployments in the demo namespace, matching {deployments} with at most two missing or
+    extra in total. Order is irrelevant; pods or services named for their deployment count as it.
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - kubernetes
+  - metrics
+  task_type: lookup
+  difficulty: easy
+  capability:
+  - inventory
+  - kubernetes
+  incident: none
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null

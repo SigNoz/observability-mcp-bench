@@ -1,0 +1,72 @@
+id: i2-verify-fix
+text: Product catalog was patched at about {fix.start}. Is GetProduct latency back to its earlier level?
+windows:
+  fix:
+    anchor: I2.fix
+    start_offset_seconds: 0
+    end_offset_seconds: 60
+  before:
+    anchor: I2.start
+    start_offset_seconds: -3600
+    end_offset_seconds: 0
+  after:
+    anchor: I2.fix
+    start_offset_seconds: 300
+    end_offset_seconds: 900
+reference_queries:
+- id: getproduct-spans
+  sql: |
+    SELECT round(quantileExactIf(0.95)(Duration, Timestamp < parseDateTime64BestEffort('{before.end}', 9)) / 1e6, 1) AS p95_before_ms,
+           round(quantileExactIf(0.95)(Duration, Timestamp >= parseDateTime64BestEffort('{after.start}', 9)) / 1e6, 1) AS p95_after_ms
+    FROM otel.traces_dedup
+    WHERE ServiceName = 'product-catalog' AND SpanKind = 'Server' AND SpanName = 'oteldemo.ProductCatalogService/GetProduct'
+      AND (Timestamp >= parseDateTime64BestEffort('{before.start}', 9) AND Timestamp < parseDateTime64BestEffort('{before.end}', 9)
+        OR Timestamp >= parseDateTime64BestEffort('{after.start}', 9) AND Timestamp < parseDateTime64BestEffort('{after.end}', 9))
+    -- Recovery, within 2x or 10 ms of the hour before, must show, or the question has no key; an
+    -- empty window's quantile is 0, so both windows need spans.
+    HAVING countIf(Timestamp < parseDateTime64BestEffort('{before.end}', 9)) > 0
+       AND countIf(Timestamp >= parseDateTime64BestEffort('{after.start}', 9)) > 0
+       AND p95_after_ms <= greatest(2 * p95_before_ms, p95_before_ms + 10)
+  facts:
+    p95_before_ms:
+      column: p95_before_ms
+      computation: GetProduct p95 in the hour before the slowdown, in ms.
+    p95_after_ms:
+      column: p95_after_ms
+      computation: GetProduct p95 from 5 to 15 minutes after the patch, in ms; within 2x or 10 ms of the
+        hour before.
+checks:
+- id: back
+  tier: critical
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: 'Says yes: GetProduct latency is back to its earlier level, consistent with a p95 of about
+    {p95_after_ms} ms from 5 to 15 minutes after the patch against {p95_before_ms} ms in the hour
+    before the slowdown. A qualified answer meets this when it says the incident''s slowdown is gone
+    and quantifies a small remaining gap against that baseline. Exact numbers are not required; a
+    drop from the incident peak that is still far above the baseline is not recovery.'
+- id: compared
+  tier: major
+  decider: judge
+  category: reasoning
+  missing_verdict: NOT_MET
+  text: Compares latency after the patch with latency before the slowdown, not only with the incident
+    peak, using retrieved latency from both periods.
+  evidence_based: true
+forbidden_claims: []
+expected_errors: []
+tags:
+  signal:
+  - traces
+  task_type: verification
+  difficulty: easy
+  capability:
+  - before-after
+  - percentiles
+  incident: I2
+set: public
+kind: read
+starting_state: null
+expected_saved_state: []
+per_trial_id: null
