@@ -22,6 +22,8 @@ VARS = {
     "DATADOG_TRACES_ENDPOINT": "https://datadog.invalid/v1/traces",
     "DATADOG_LOGS_ENDPOINT": "https://datadog.invalid/v1/logs",
     "DATADOG_METRICS_ENDPOINT": "https://datadog.invalid/v1/metrics",
+    "CORALOGIX_SEND_KEY": "validation-only",
+    "CORALOGIX_OTLP_ENDPOINT": "coralogix.invalid:443",
     "DATADOG_API_KEY": "validation-only",
     "CLICKSTACK_OTLP_ENDPOINT": "clickstack.invalid:4317",
     "CLICKSTACK_INGESTION_API_KEY": "validation-only",

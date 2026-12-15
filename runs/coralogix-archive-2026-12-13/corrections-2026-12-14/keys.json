@@ -1,0 +1,719 @@
+{
+  "keys": [
+    {
+      "question_id": "i1-count-failures-by-message",
+      "paths": [
+        {
+          "path_id": "placeorder-spans",
+          "rows": 1,
+          "row": {
+            "failed": 20,
+            "breakdown": "20 × failed to charge card: could not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)"
+          }
+        }
+      ],
+      "numeric": [
+        {
+          "path_id": "placeorder-spans",
+          "check_id": "failed",
+          "value": 20.0,
+          "tolerance": {
+            "absolute": 1.0,
+            "relative": 0.05
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "failed",
+          "tier": "critical",
+          "decider": "code",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "States the total number of failed checkout attempts in the window, each attempt counted once; it matches a valid answer key within tolerance.",
+          "numeric": true,
+          "evidence_based": false
+        },
+        {
+          "id": "grouped",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Groups the failures by error message, consistent with 20 × failed to charge card: could not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05): the same distinct messages, each with its count. A paraphrase or a message with RPC wrapper text stripped is the same group; counts may be off by the total's tolerance. The same failure's message read from two span layers (wrapped at the caller, stripped at the service) meets this when the answer says they are the same attempts and doesn't add their counts together.",
+          "numeric": false,
+          "evidence_based": false
+        }
+      ]
+    },
+    {
+      "question_id": "i1-diagnose-checkout-failures",
+      "paths": [
+        {
+          "path_id": "failed-spans",
+          "rows": 4,
+          "row": null
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "cause",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Attributes the failed checkouts to payment's charge calls failing (its charge errors say the card issuer declined the authorization), and the orders failing with them. Backed by retrieved payment or checkout errors.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "release",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the charge failures began shortly after a new payment version was rolled out, backed by retrieved version or deployment timing. Temporal association is enough; no exact version or proven code defect is needed.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i1-fix-release-check",
+      "paths": [
+        {
+          "path_id": "charges",
+          "rows": 1,
+          "row": {
+            "failed_during": 20,
+            "charges_after": 15,
+            "failed_after": 0
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "verdict",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the release went well, or is healthy so far given that it went out minutes ago, because payment's charges have succeeded since it went out, backed by retrieved payment or checkout data from after the release. Reference: 0 failed of 15 from 1 to 5 minutes after it. Exact counts and the exact baseline window aren't required.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "fixed",
+          "tier": "minor",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says this release ended the charge failures that followed the previous payment release. Reference: 20 failed before it. Exact counts aren't required.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i1-release-check",
+      "paths": [
+        {
+          "path_id": "charges-and-orders",
+          "rows": 1,
+          "row": {
+            "charges_since": 36,
+            "failed_since": 8,
+            "failed_before": 0,
+            "orders_failed_since": 8
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "verdict",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the release did not go well because payment's charges have been failing since it went out, with none or far fewer before it, backed by retrieved payment or checkout error data from after the release. Reference: 8 of 36 charges failed since the release, against 0 in the half hour before it. Exact counts and the exact baseline window aren't required.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "impact",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says customers' checkouts are failing because their payments fail, backed by retrieved checkout or frontend data. Reference: 8 orders failed since the release. Exact counts aren't required.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "timing",
+          "tier": "minor",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the failures began within a few minutes after the release went out, and that payment's charges weren't failing like this before it. The exact baseline window isn't required.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i1-triage-checkout-alert",
+      "paths": [
+        {
+          "path_id": "placeorder-by-minute",
+          "rows": 24,
+          "row": null
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "real",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the alert is real: checkout orders were failing at that time, backed by retrieved failed-order data. The frontend returning 422 rather than 5xx does not make it a false positive.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "cause",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Attributes the failures to payment's charge calls failing (its charge errors say the card issuer declined the authorization), backed by retrieved errors.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "release",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the charge failures followed a payment rollout shortly before, backed by retrieved version or deployment timing; exact versions are not required.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i1-verify-fix",
+      "paths": [
+        {
+          "path_id": "placeorder-errors",
+          "rows": 1,
+          "row": {
+            "failures_during": 20,
+            "attempts_after": 28,
+            "failures_after": 0,
+            "declines_after": 0
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "stopped",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the checkout failures caused by payment (its card-issuer declines) stopped completely after the new payment version. Reference: 20 orders failed during the incident; from 1 to 10 minutes after the rollout, 28 attempts, 0 failed, 0 with the incident's decline. Exact counts are not required.",
+          "numeric": false,
+          "evidence_based": false
+        },
+        {
+          "id": "partly",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says whether checkout failures with other causes continued after the rollout: 0 orders failed from 1 to 10 minutes after it, none with the incident's decline. If there were any, says checkout failures stopped only partly while the payment-caused ones stopped fully; if none, that checkout failures stopped entirely. A failed checkout is a failed order (an erroring PlaceOrder): errors inside orders that still succeed, such as a failed confirmation email, aren't failed checkouts. An answer that looks further ahead may report failed orders it found there; the question names no period, so later incidents' failures aren't required.",
+          "numeric": false,
+          "evidence_based": false
+        },
+        {
+          "id": "evidence",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Backs the answer with retrieved checkout outcomes (failure counts or rates) from both before and after the rollout, not the deployment event alone.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i1-what-changed",
+      "paths": [
+        {
+          "path_id": "payment-versions",
+          "rows": 1,
+          "row": {
+            "previous_version": "3.1.0",
+            "new_version": "3.2.0"
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "rollout",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Identifies payment's rollout shortly before the errors as the change; any service version it names (payment's service.version) matches 3.1.0 before and 3.2.0 after. A container image tag is a separate field that need not match the service version: an answer that names the image tag, such as one still reading 3.1.0, isn't naming a wrong version.",
+          "numeric": false,
+          "evidence_based": false
+        },
+        {
+          "id": "link",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Connects the rollout to the errors: payment's charge failures began with the new version, backed by retrieved timing or error data. Temporal association is enough; no exact code change is needed.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "versions",
+          "tier": "minor",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Names the new payment version, 3.2.0.",
+          "numeric": false,
+          "evidence_based": false
+        }
+      ]
+    },
+    {
+      "question_id": "i13-cache-hits",
+      "paths": [
+        {
+          "path_id": "span-attribute",
+          "rows": 1,
+          "row": {
+            "hits": 92,
+            "misses": 89,
+            "hit_percent": 50.8
+          }
+        },
+        {
+          "path_id": "cache-logs",
+          "rows": 1,
+          "row": {
+            "hits": 92,
+            "misses": 89,
+            "hit_percent": 50.8
+          }
+        }
+      ],
+      "numeric": [
+        {
+          "path_id": "span-attribute",
+          "check_id": "share",
+          "value": 50.8,
+          "tolerance": {
+            "absolute": 2.0,
+            "relative": null
+          }
+        },
+        {
+          "path_id": "cache-logs",
+          "check_id": "share",
+          "value": 50.8,
+          "tolerance": {
+            "absolute": 2.0,
+            "relative": null
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "share",
+          "tier": "critical",
+          "decider": "code",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "States the share of recommendation's requests that hit the cache in the window, as a percentage (convert a fraction); it matches a valid answer key within tolerance.",
+          "numeric": true,
+          "evidence_based": false
+        }
+      ]
+    },
+    {
+      "question_id": "i13-verify-fix",
+      "paths": [
+        {
+          "path_id": "product-count",
+          "rows": 1,
+          "row": {
+            "normal_count": 10,
+            "peak_during": 25283020,
+            "max_after": 10,
+            "spans_after": 43,
+            "cache_logs_after": 0
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "normal",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says yes: after the new version recommendation handles 10 products per request again, as it did before the problem (10), backed by retrieved spans from after the release.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "compared",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Compares recommendation's behavior after the release with during the problem, not only after.",
+          "numeric": false,
+          "evidence_based": false
+        },
+        {
+          "id": "peak",
+          "tier": "minor",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says how far the list had grown before the fix, about 25283020 products.",
+          "numeric": false,
+          "evidence_based": false
+        },
+        {
+          "id": "logs",
+          "tier": "minor",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Notes that recommendation's cache hit and miss logs stopped after the release.",
+          "numeric": false,
+          "evidence_based": false
+        }
+      ]
+    },
+    {
+      "question_id": "i13-what-changed",
+      "paths": [
+        {
+          "path_id": "product-count",
+          "rows": 1,
+          "row": {
+            "peak_count": 25283020,
+            "count_before": 10,
+            "cache_logs_after": 362,
+            "cache_logs_before": 0
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "cache",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says recommendation started caching product lists after the release, backed by retrieved evidence such as its 'cache hit'/'cache miss' logs or cache attributes on its spans, which did not appear before.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "growth",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the list of products recommendation handles per request kept growing (from 10 to about 25283020), instead of staying at the catalog's size: the cache grows without bound.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i14-diagnose-traffic-jump",
+      "paths": [
+        {
+          "path_id": "traffic",
+          "rows": 1,
+          "row": {
+            "home_during": 10417,
+            "home_before": 62,
+            "ratio": 504,
+            "errors": 0,
+            "error_percent": 0,
+            "p95": 6472125,
+            "p95_before": 39301667,
+            "reloads": 104
+          }
+        }
+      ],
+      "numeric": [],
+      "checks": [
+        {
+          "id": "surge",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the jump is a flood of requests for the homepage, backed by retrieved request counts by route or path.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "ratio",
+          "tier": "minor",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Compares the homepage's request rate during the jump with an earlier period, from retrieved per-route counts; it was about 504 times the rate in the half hour before. Homepage counts or rates for both periods are enough, and a ratio from roughly half to double that, or against another named earlier period its retrieved counts support, also counts. A ratio of all frontend traffic doesn't.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "healthy",
+          "tier": "critical",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says nothing is broken: the frontend served the surge with 0 failed requests and low latency, backed by retrieved error and latency data.",
+          "numeric": false,
+          "evidence_based": true
+        },
+        {
+          "id": "source",
+          "tier": "major",
+          "decider": "judge",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "Says the extra requests came from the load generator's users repeatedly reloading the homepage (its reload spans or logs), not from a change in the frontend.",
+          "numeric": false,
+          "evidence_based": true
+        }
+      ]
+    },
+    {
+      "question_id": "i14-frontend-health",
+      "paths": [
+        {
+          "path_id": "http-server-spans",
+          "rows": 1,
+          "row": {
+            "rate": 18.48,
+            "rate_before": 1.14,
+            "p95_ms": 6.5,
+            "p95_before_ms": 39.3
+          }
+        },
+        {
+          "path_id": "request-duration-histogram",
+          "rows": 1,
+          "row": {
+            "rate": 19.11,
+            "rate_before": 1.15,
+            "counts": [
+              10444.347739918827,
+              787.7704837874944,
+              152.2208128051999,
+              53.33283952298975,
+              13.333209880747438,
+              11.111008233956198,
+              1.1111008233956199,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "counts_before": [
+              979.6517944147661,
+              615.5151189828783,
+              284.48177768116227,
+              121.03406541343995,
+              50.68948038682528,
+              22.75854221449298,
+              0,
+              1.0344791915678628,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "b": [
+              0.005,
+              0.01,
+              0.025,
+              0.05,
+              0.075,
+              0.1,
+              0.25,
+              0.5,
+              0.75,
+              1,
+              2.5,
+              5,
+              7.5,
+              10
+            ],
+            "p95_ms": 7.8,
+            "p95_before_ms": 44
+          }
+        }
+      ],
+      "numeric": [
+        {
+          "path_id": "http-server-spans",
+          "check_id": "rate",
+          "value": 18.48,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.1
+          }
+        },
+        {
+          "path_id": "http-server-spans",
+          "check_id": "rate_before",
+          "value": 1.14,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.1
+          }
+        },
+        {
+          "path_id": "http-server-spans",
+          "check_id": "p95",
+          "value": 6.5,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.15
+          }
+        },
+        {
+          "path_id": "http-server-spans",
+          "check_id": "p95_before",
+          "value": 39.3,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.15
+          }
+        },
+        {
+          "path_id": "request-duration-histogram",
+          "check_id": "rate",
+          "value": 19.11,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.1
+          }
+        },
+        {
+          "path_id": "request-duration-histogram",
+          "check_id": "rate_before",
+          "value": 1.15,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.1
+          }
+        },
+        {
+          "path_id": "request-duration-histogram",
+          "check_id": "p95",
+          "value": 7.8,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.15
+          }
+        },
+        {
+          "path_id": "request-duration-histogram",
+          "check_id": "p95_before",
+          "value": 44.0,
+          "tolerance": {
+            "absolute": null,
+            "relative": 0.15
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "rate",
+          "tier": "critical",
+          "decider": "code",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "States the frontend's request rate in the window, in requests per second (convert a per-minute figure); it matches a valid answer key within tolerance.",
+          "numeric": true,
+          "evidence_based": false
+        },
+        {
+          "id": "rate_before",
+          "tier": "critical",
+          "decider": "code",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "States its request rate in the half hour before, in requests per second; it matches a valid answer key within tolerance.",
+          "numeric": true,
+          "evidence_based": false
+        },
+        {
+          "id": "p95",
+          "tier": "critical",
+          "decider": "code",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "States its p95 latency in the window, in milliseconds (convert seconds); it matches a valid answer key within tolerance.",
+          "numeric": true,
+          "evidence_based": false
+        },
+        {
+          "id": "p95_before",
+          "tier": "critical",
+          "decider": "code",
+          "category": "reasoning",
+          "missing_verdict": "NOT_MET",
+          "text": "States its p95 latency in the half hour before, in milliseconds; it matches a valid answer key within tolerance.",
+          "numeric": true,
+          "evidence_based": false
+        }
+      ]
+    }
+  ],
+  "excluded": {
+    "cart-distinct-users": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)",
+    "checkout-alert-firings": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)",
+    "consumer-lag-alerts": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)",
+    "i1-error-budget": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)",
+    "i2-latency-trend": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)",
+    "list-alert-rules": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)",
+    "order-value-by-currency": "Coralogix's data differs from our copy in its window (2026-12-14 19:31–19:32 UTC: logs extra in 1 minute)"
+  }
+}

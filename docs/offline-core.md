@@ -88,6 +88,8 @@ explicit `--no-parity`, which isn't for scored runs:
 
 - ClickStack: `--clickstack-clickhouse-command`, a `clickhouse-client` command line for
   ClickStack's ClickHouse.
+- Coralogix uses `--coralogix <region>` with `CORALOGIX_READ_KEY` to query the DataPrime
+  archive for logs and spans and the regional metrics API for the working-set gauge.
 - Dash0: `--dash0-dataset` (with `DASH0_API_TOKEN`), through Dash0's D0QL and Prometheus APIs.
 - Datadog: `--datadog-site` (with `DATADOG_API_KEY` and `DATADOG_APP_KEY`), through its span
   and log analytics and metrics query APIs.

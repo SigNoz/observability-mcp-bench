@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
@@ -17,9 +17,10 @@ from typing import Any
 from .answer_keys import AnswerKeys, RunAnswerKeys
 from .contracts import CallClassification, Question, RenderedQuestion, SessionRecord, Trial
 from .judge import GradedSession
-from .report import trial, variant_summaries
+from .report import Attempt, load_attempts, variant_summaries
 from .statistics import tag_metrics
 from .vendors import MISSING_SIGNALS
+from .vendors.cx_cli import TOOL as CX_LAUNCHER
 
 TEMPLATE = Path(__file__).with_name("report.html")
 FAILED_CALLS = {CallClassification.REJECTED, CallClassification.SERVER_ERROR}
@@ -65,7 +66,8 @@ def _calls(record: SessionRecord, max_output_chars: int) -> list[dict[str, Any]]
         calls.append(
             {
                 "name": call.name,
-                "mcp": call.name.startswith("mcp__"),
+                "mcp": call.name.startswith("mcp__") and call.name != CX_LAUNCHER,
+                "cli": call.name == CX_LAUNCHER,
                 "classification": call.classification.value,
                 "failed": failed,
                 "start": start,
@@ -189,42 +191,66 @@ def report_data(
     the keys exclude are shown, marked not scored, and left out of every rate; questions reading a
     signal the vendor doesn't store are marked not applicable but scored. Without `details`,
     sessions carry only their results, for a page small enough to embed."""
-    keyed = {k.question_id: k for k in keys.keys} if keys else {}
-    excluded = keys.excluded if keys else {}
+    return from_attempts(
+        load_attempts(records, questions, keys),
+        keys.excluded if keys else {},
+        max_output_chars=max_output_chars,
+        max_answer_chars=max_answer_chars,
+        details=details,
+    )
+
+
+def from_attempts(
+    attempts: Iterable[Attempt],
+    excluded: Mapping[str, str],
+    *,
+    max_output_chars: int = 4000,
+    max_answer_chars: int = 20000,
+    details: bool = True,
+) -> dict[str, Any]:
+    """Build details from the same attempts used in the comparison."""
     trials, flagged = [], set()
     sessions: dict[str, list[dict[str, Any]]] = defaultdict(list)
     run_ids, vendors = set(), set()
     asked: dict[str, Question] = {}
-    rendered: dict[str, RenderedQuestion] = {}
-    for path in sorted(records.glob("*/*.grade.json")):
-        stem = path.name.removesuffix(".grade.json")
-        record = SessionRecord.model_validate_json(path.with_name(f"{stem}.json").read_text())
-        question = questions.get(record.question_id)
-        if question is None:
-            continue
-        graded = GradedSession.model_validate_json(path.read_text())
-        graded_trial = trial(record, graded, question)
+    contexts: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    for attempt in attempts:
+        record, graded, question = attempt.record, attempt.grade, attempt.question
+        graded_trial = attempt.trial
         asked[question.id] = question
-        rendered.setdefault(question.id, record.rendered_question)
+        key = attempt.key
+        if record.variant_id not in contexts[question.id]:
+            rendered = record.rendered_question
+            contexts[question.id][record.variant_id] = {
+                "asked": rendered.text,
+                "asked_at": rendered.asked_at.isoformat() if rendered.asked_at else None,
+                "rubric": _rubric(question, key, rendered) if details else None,
+            }
         run_ids.add(record.run_id)
         vendors.add(graded_trial.vendor)
         if question.id not in excluded:
             trials.append(graded_trial)
             if graded.ungrounded:
                 flagged.add((record.variant_id, question.id))
-        key = keyed.get(question.id)
         checks = {c.id: c for c in (key.checks if key else question.checks)}
         claims = {c.id: c.text for c in question.forbidden_claims}
-        # run-questions names each record `<question>-<pass>`.
-        run_pass = stem.removeprefix(f"{question.id}-")
         sessions[question.id].append(
             _session(
                 record,
-                int(run_pass) if run_pass.isdigit() else None,
+                attempt.number,
                 *(graded, graded_trial, checks, claims),
                 *(max_output_chars, max_answer_chars, details),
             )
         )
+
+    def context(question_id: str) -> dict[str, Any]:
+        by_model = contexts[question_id]
+        first = next(iter(by_model.values()))
+        if all(value == first for value in by_model.values()):
+            return first
+        # Live prompts and SQL keys can differ by model after an infrastructure rerun.
+        return {**first, "by_model": by_model}
+
     variants = sorted({t.variant_id for t in trials})
     by_variant = {v: tag_metrics([t for t in trials if t.variant_id == v]) for v in variants}
     tags = sorted({tag for t in trials for tag in t.tags if not tag.startswith("kind:")})
@@ -251,8 +277,7 @@ def report_data(
                 "id": question_id,
                 "incident": asked[question_id].tags.incident,
                 "text": asked[question_id].text,
-                "asked": rendered[question_id].text,
-                "asked_at": (at.isoformat() if (at := rendered[question_id].asked_at) else None),
+                **context(question_id),
                 "tags": sorted(
                     tag
                     for tag in asked[question_id].tag_values()
@@ -261,11 +286,6 @@ def report_data(
                 "scored": question_id not in excluded,
                 "excluded": excluded.get(question_id),
                 "not_applicable": not_applicable(asked[question_id], vendors),
-                "rubric": (
-                    _rubric(asked[question_id], keyed.get(question_id), rendered[question_id])
-                    if details
-                    else None
-                ),
                 "sessions": sorted(
                     sessions[question_id], key=lambda s: (s["variant"], s["pass"] or 0)
                 ),

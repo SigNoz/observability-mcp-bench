@@ -1,0 +1,60 @@
+# Regional OTLP/gRPC over TLS. Only the post-cleanup forward connectors feed this branch.
+# Keep span-derived RED metrics out of the canonical copy and other vendors' pipelines.
+processors:
+  resource/coralogix:
+    attributes:
+      - {key: cx.application.name, value: otel-prod, action: upsert}
+      - {key: cx.subsystem.name, from_attribute: service.name, action: upsert}
+      - {key: cx.subsystem.name, value: infrastructure, action: insert}
+  transform/coralogix_red:
+    metric_statements:
+      - context: metric
+        statements:
+          # OTLP ingress appends _total to monotonic sums such as calls.
+          - 'set(metric.name, "duration_ms") where metric.name == "duration"'
+connectors:
+  spanmetrics/coralogix:
+    namespace: ""
+    histogram:
+      unit: ms
+      explicit:
+        buckets: [1ms, 2ms, 4ms, 8ms, 16ms, 32ms, 64ms, 128ms, 256ms, 512ms, 1s, 2s, 4s, 8s, 16s, 32s]
+    dimensions:
+      - name: service.version
+    metrics_flush_interval: 15s
+    metrics_expiration: 5m
+    aggregation_temporality: AGGREGATION_TEMPORALITY_CUMULATIVE
+exporters:
+  otlp_grpc/coralogix:
+    endpoint: ${env:CORALOGIX_OTLP_ENDPOINT}
+    timeout: 30s
+    headers:
+      authorization: Bearer ${env:CORALOGIX_SEND_KEY}
+    retry_on_failure:
+      max_elapsed_time: 0s
+    sending_queue:
+      sizer: items
+      queue_size: 20000
+      num_consumers: 2
+      batch:
+        min_size: 512
+        max_size: 1024
+        flush_timeout: 1s
+service:
+  pipelines:
+    traces/coralogix:
+      receivers: [forward/traces]
+      processors: [resource/coralogix]
+      exporters: [otlp_grpc/coralogix, spanmetrics/coralogix]
+    logs/coralogix:
+      receivers: [forward/logs]
+      processors: [resource/coralogix]
+      exporters: [otlp_grpc/coralogix]
+    metrics/coralogix:
+      receivers: [forward/metrics]
+      processors: [resource/coralogix]
+      exporters: [otlp_grpc/coralogix]
+    metrics/coralogix_red:
+      receivers: [spanmetrics/coralogix]
+      processors: [transform/coralogix_red, resource/coralogix]
+      exporters: [otlp_grpc/coralogix]

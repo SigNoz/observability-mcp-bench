@@ -126,7 +126,7 @@ smoke data in the disposable volumes; it never starts or stops services itself.
 The profile has a combined CPU cap of **3 CPUs** and container memory caps of
 **3.75 GiB** (ClickHouse 3 GiB, Collector 768 MiB), leaving room in a roughly 6 GiB
 Docker allocation. A small smoke run used about 530 MiB combined. These are local
-checks, not capacity claims for the full demo or six vendors. The local collector
+checks, not capacity claims for the full demo or all vendors. The local collector
 runs as root solely to write its disposable named archive volume; production
 should provision a writable archive volume for the collector's normal UID.
 
@@ -261,6 +261,52 @@ uv run observability-mcp-bench answer-keys questions/public/*.yaml --schedule ..
 Run `observability-mcp-bench parity --start --end` with the same two commands every few minutes
 during a run, so damage is caught while it can still be repaired, not after sessions. SigNoz
 gives a retried log a new ID, so duplicated logs show only as more rows than the copy.
+
+## Coralogix
+
+Use a dedicated EU2 team with managed log and trace archives, metrics, no existing alerts
+and no notification routers. Check retention and available ingestion quota before deploying.
+The [run configuration](../runs/coralogix-archive-2026-12-13/config.yaml) names the regional
+MCP endpoint and public read-only header. Replace `/home/user` with your home directory in a
+working copy. Use different credentials for each role and keep their values out of the files.
+
+- `CORALOGIX_SEND_KEY` grants SendData only. The collector uses OTLP over TLS, sets the
+  application to `otel-prod` and derives the subsystem from the service.
+- `CORALOGIX_READ_KEY` goes to the client and the independent parity check. Grant read
+  access to logs and spans (including archives), metrics, infrastructure, catalog and
+  service map, dashboards and folders, alerts and events, cases, errors, SLOs and usage.
+  Verify discovery against the [tool list](../runs/coralogix-archive-2026-12-13/expected-tools.txt).
+- `CORALOGIX_SETUP_KEY` needs view and manage permissions for metric and trace alerts and
+  read access to notification routers. Keep it out of the client. Save the alert ID journal
+  in an ignored directory outside the run evidence.
+
+With the [Kubernetes profile](k8s_profile.py) prerequisites installed, a fresh project
+name and each key set for the command that needs it, prepare the demo and silent rules.
+
+```sh
+uv run python environment/k8s_profile.py prepare --demo-fork --project otel-coralogix --with-coralogix eu2
+uv run python environment/k8s_profile.py up
+mkdir -p reports
+uv run observability-mcp-bench alerts create --rules environment/alerts.yaml \
+  --coralogix eu2 --coralogix-ids reports/alert-ids.jsonl
+```
+
+Verify all three signals before starting the schedule. Follow the [Coralogix run
+instructions](../runs/coralogix-archive-2026-12-13/README.md#reproduce) for live questions
+and post-run steps. Wait for the archive to settle before computing keys.
+The parity adapter queries the DataPrime archive for logs and spans and the regional
+metrics API for the working-set gauge. The collector uses the December 14 workload's
+30-second OTLP export timeout. To reproduce the December 13 workload, set `timeout: 5s`
+on `otlp_grpc/coralogix` in a local copy of the collector configuration before preparation.
+
+Stop ingestion when the workload finishes. After the last queries, remove the five rules
+using the same journal and revoke the temporary keys.
+
+```sh
+uv run observability-mcp-bench alerts delete --rules environment/alerts.yaml \
+  --coralogix eu2 --coralogix-ids reports/alert-ids.jsonl
+uv run python environment/k8s_profile.py down
+```
 
 ## Dash0
 

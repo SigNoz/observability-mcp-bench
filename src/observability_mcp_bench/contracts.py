@@ -21,7 +21,7 @@ from pydantic import (
 NonEmpty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z][a-zA-Z0-9_-]*$")]
 # The vendors the bench can run against (environment/collector/vendors/), as runs name them.
-Vendor = Literal["clickstack", "dash0", "datadog", "grafana", "sentry", "signoz"]
+Vendor = Literal["clickstack", "coralogix", "dash0", "datadog", "grafana", "sentry", "signoz"]
 NonNegative = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 

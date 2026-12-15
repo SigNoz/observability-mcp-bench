@@ -5,9 +5,9 @@ Session records (`sessions/<model>/<question>-<n>.json`), the client's transcrip
 identifiers were replaced by fixed placeholders, and that the reference queries copied into
 each record carry the comments of the question files as published. The transcripts leave
 out the client's `rate_limit_event` lines, which report the usage state of the account the
-sessions ran on and nothing about a session. Nothing else was changed:
-answers, tool calls and their results, timestamps, token counts, costs, versions and grades
-are untouched. Every other file of a run, such as its index, answer keys and reports,
+sessions ran on and nothing about a session. Apart from these substitutions and
+omissions, answers, calls, tool results, timestamps, usage, model and tool versions,
+and grades are unchanged. Every other file of a run, such as its index, answer keys and reports,
 uses the same placeholders.
 
 Corrections made to a run's records or grades before publication, such as call labels derived
@@ -24,12 +24,23 @@ kept beside them.
 | Email addresses of the accounts used with hosted vendors | `user@example.com` |
 | Sentry: the organisation's slug, each project's numeric ID, and the account's user ID and name | `example-org`, `0000000000000000`, `0000000` and `User` |
 | Datadog: the organisation's name as the creator of monitors and events, its numeric ID, and the IDs in public snapshot links | `ExampleOrg`, `0000000` and zeroed UUIDs |
+| Coralogix session work directories and derived project paths | `/tmp/bench-session-NNNN` with a distinct number per session, and its dashed form |
+| Coralogix local client socket paths, including process numbers | `/tmp/agent/client.sock` |
+| Coralogix container guest kernel release and build string | `example-linuxkit` and `example-kernel-build` |
+| Coralogix team subdomains in links for the two workload executions | `example-team` and `example-retry` |
+| Coralogix numeric team and company IDs in CLI output, log index names, queries and repeated text | `0` on the first team and `1` on the second |
 | Dash0: the organisation's ID in links | `00000000-0000-0000-0000-000000000000` |
 
 The same identifier is the same placeholder everywhere, so a quote in a grade still matches the
 answer or the tool result it was taken from. No key, token or password was found in the
 records; the harness replaces credential values in what it captures, and the files were
 searched for the shapes of keys and tokens before publication.
+
+The [Coralogix CLI records](coralogix-cli-2026-12-14/README.md) include the argument
+lists, standard output, standard error and exit statuses, or a denial if the launcher
+refused the command. Each recorded result was checked against the native command journal
+after the same substitutions. The public configuration uses example paths to the signed
+binary and the credential file.
 
 ## What this means for a reader
 
@@ -43,4 +54,5 @@ searched for the shapes of keys and tokens before publication.
   generates for an account named `mcp-server`, paths inside vendors' own documentation and
   stack traces, dataset and project names such as `otel-prod`, resource IDs such as monitor
   and rule IDs, the names of the Docker Compose projects, and the URLs a vendor's server
-  returned about its own service.
+  returned about its own service. Coralogix run labels, including the `-mcp-` labels on
+  repeated sessions, and demo cluster node names identify the workload and are also retained.

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from ..config import Variant
+from ..config import CxConnection, Variant
 from ..contracts import (
     CallClassification,
     FailureLabel,
@@ -215,6 +215,10 @@ def normalize_transcript(
     tools = init.get("tools", [] if not init else None)
     if not isinstance(tools, list) or any(not isinstance(name, str) for name in tools):
         raise TranscriptError("init event has no tool list")
+    if context.variant.harness and isinstance(context.variant.harness.connection, CxConnection):
+        permitted = {"Read", "mcp__coralogix__cx"}
+        if set(tools) - permitted or any(c["name"] not in permitted for c in calls.values()):
+            raise TranscriptError("unexpected CLI session tool")
     server_prefix = f"mcp__{server_name_for(context.variant)}__"
     excluded = {server_prefix + name for name in context.variant.excluded_tools}
     if any(

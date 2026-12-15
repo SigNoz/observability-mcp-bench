@@ -2,21 +2,22 @@
 
 Each folder holds one run of the benchmark against one vendor: its configuration, fault
 schedule, answer keys, each graded session's record, transcript and grade, and its report. The
-[comparison report](../comparison.html) is built from these eight; rebuild it from the
+[comparison report](../comparison.html) is built from these ten; rebuild it from the
 repository root with `uv run observability-mcp-bench comparison`. The
 [reporting guide](../docs/reporting.md) defines its metrics and its eligibility rules.
 
-All eight ran the full incident schedule and asked the same 65 questions on Claude Haiku 5.5
+All ten ran the full incident schedule and asked the same 65 questions on Claude Haiku 5.5
 and on Claude Sonnet 5.5, three times each apart from the exclusions in each run's card, with
 Claude Code 2.1.330, graded by `gpt-6.2-sol` with a `gpt-6.2-astra` veto.
 
-Sentry has two runs, one for each of two MCP server setups, in one row: the comparison shows
-the hosted-server run by default. SigNoz has another run, on an older release, which the
-comparison holds outside its default view.
+Coralogix and Sentry each have two runs in one row. The comparison opens on the hosted
+MCP server for each. Select Coralogix to compare MCP with the CLI, Sentry to compare
+hosted and local servers, or SigNoz to compare releases.
 
-| Vendor | Product and MCP server | Run card | Report |
+| Vendor | Product and interface | Run card | Report |
 |---|---|---|---|
 | ClickStack | ClickStack 2.46.0, self-hosted, with its built-in MCP server | [clickstack-2026-11-22](clickstack-2026-11-22/README.md) | [HTML](clickstack-2026-11-22/report.html) · [Markdown](clickstack-2026-11-22/report.md) |
+| Coralogix | Coralogix EU2 with hosted ws-ai-mcp 2.0.0<br>Coralogix EU2 with cx CLI 0.1.38 | [coralogix-archive-2026-12-13](coralogix-archive-2026-12-13/README.md)<br>[coralogix-cli-2026-12-14](coralogix-cli-2026-12-14/README.md) | [HTML](coralogix-archive-2026-12-13/report.html) · [Markdown](coralogix-archive-2026-12-13/report.md)<br>[HTML](coralogix-cli-2026-12-14/report.html) · [Markdown](coralogix-cli-2026-12-14/report.md) |
 | Dash0 | Dash0, hosted, with its hosted MCP server | [dash0-2026-11-21](dash0-2026-11-21/README.md) | [HTML](dash0-2026-11-21/report.html) · [Markdown](dash0-2026-11-21/report.md) |
 | Datadog | Datadog, hosted, with its hosted MCP server | [datadog-2026-11-22](datadog-2026-11-22/README.md) | [HTML](datadog-2026-11-22/report.html) · [Markdown](datadog-2026-11-22/report.md) |
 | Grafana | Grafana 13.3.1 with Tempo, Loki and Mimir, self-hosted, with mcp-grafana 2.3.0 | [grafana-2026-11-21](grafana-2026-11-21/README.md) | [HTML](grafana-2026-11-21/report.html) · [Markdown](grafana-2026-11-21/report.md) |

@@ -23,7 +23,8 @@ from observability_mcp_bench.contracts import (
 )
 from observability_mcp_bench.judge import GradedSession
 from observability_mcp_bench.questions import load_question
-from observability_mcp_bench.report import report, trial
+from observability_mcp_bench.report import Attempt, report, trial
+from observability_mcp_bench.vendors import cx_cli
 
 ROOT = Path(__file__).parents[1]
 RECORD = SessionRecord.model_validate(
@@ -96,6 +97,15 @@ def test_a_report_named_with_title_carries_it_and_one_without_keeps_the_default(
         in (tmp_path / "named.html").read_text()
     )
     assert f"<title>{html_report.DEFAULT_TITLE}</title>" in (tmp_path / "plain.html").read_text()
+    note = "Trial data in Frequent Search only. Default sources returned zero rows."
+    monkeypatch.setattr(sys, "argv", [*base, "--configuration-note", note])
+    cli.main()
+    assert f"> **Configuration.** {note}\n\n| Variant |" in capsys.readouterr().out
+    path = tmp_path / "trial.html"
+    monkeypatch.setattr(sys, "argv", [*base, "--configuration-note", note, "--html", str(path)])
+    cli.main()
+    assert f'"configuration_note": "{note}"' in path.read_text()
+    assert '"configuration_note":' not in (tmp_path / "plain.html").read_text()
 
 
 def test_the_html_report_shows_unscored_questions_and_the_rubric_as_the_run_keyed_it(
@@ -300,6 +310,38 @@ def comparison_files(tmp_path: Path) -> tuple[Path, Path]:
     return config, tmp_path / "comparison.html"
 
 
+def test_cli_comparison_retains_missing_and_late_launchers(
+    comparison_files: tuple[Path, Path],
+) -> None:
+    config, output = comparison_files
+    settings = yaml.safe_load(config.read_text())
+    dataset = settings["datasets"][0]
+    dataset["interface"] = "cli"
+    config.write_text(yaml.safe_dump(settings))
+    launcher = "mcp__coralogix__cx"
+    records = config.parent / dataset["records"]
+    for path in records.glob("*/*-?.json"):
+        record = SessionRecord.model_validate_json(path.read_text())
+        record.tool_list = ["Read"]
+        record.init_event = {"mcp_servers": [{"name": "coralogix", "status": "pending"}]}
+        record.command_line = ["--allowedTools", launcher]
+        if record.question_id != "infrastructure":
+            # A late launcher is identifiable from calls even without saved arguments.
+            record.command_line = []
+            for call in record.tool_calls:
+                if call.name.startswith("mcp__"):
+                    call.name = launcher
+        assert cli.question_vendor(records, record) == "coralogix"
+        path.write_text(record.model_dump_json())
+    page = comparison.render_report(config, output)
+    payload = page.split('<script id="comparison-data" type="application/json">')[1]
+    data = json.loads(payload.split("</script>")[0])
+    row = data["rows"][0]
+    assert row["graded"] == 7 and row["eligible"] == 3 and row["call_error_rate"] is None
+    trials = data["interactive"]["datasets"][0]["variants"][RECORD.variant_id]
+    assert next(t for t in trials if t[0] == "infrastructure")[2] == 4
+
+
 def test_call_error_rate_counts_calls_to_the_vendors_tools_only() -> None:
     accepted, rejected = CallClassification.ACCEPTED_WITH_DATA, CallClassification.REJECTED
 
@@ -314,6 +356,11 @@ def test_call_error_rate_counts_calls_to_the_vendors_tools_only() -> None:
             }
         )
 
+    launcher = session(("mcp__coralogix__cx", rejected), ("mcp__coralogix__cx", accepted))
+    launcher.tool_list = ["Read", "mcp__coralogix__cx"]
+    assert comparison.call_counts(launcher) == (0, 0, 0)
+    assert comparison.call_error_rate([launcher]) is None
+    assert comparison.first_query_code(launcher) is None
     # A failed client `Read` beside a clean call to the vendor's tool: the server made no error.
     clean = session(("Read", rejected), ("mcp__probe__query", accepted))
     assert comparison.call_counts(clean) == (0, 0, 1)
@@ -583,3 +630,197 @@ def test_comparison_stays_current_across_separate_processes(
             check=True,
             capture_output=True,
         )
+
+
+def test_cli_is_available_for_paired_analysis_without_changing_vendor_population() -> None:
+    original = comparison.Dataset(
+        id="hosted", name="Vendor", family="Vendor", records=Path("a"), keys=Path("b")
+    )
+    local = original.model_copy(update={"id": "local", "interface": "cli"})
+    views = {
+        view["id"]: view["datasets"] for view in comparison.comparison_views([original, local])
+    }
+    assert views["vendors"] == ["hosted"]
+    assert views["family:Vendor"] == views["all"] == ["hosted", "local"]
+
+
+def batch(source: str, variant: str, outages: int = 0) -> list[Attempt]:
+    key = AnswerKeys(question_id=QUESTION.id, checks=QUESTION.checks, numeric=[], paths=[])
+    key.checks = [key.checks[0].model_copy(update={"text": source})]
+    result = []
+    for number in range(1, 4):
+        record = RECORD.model_copy(deep=True)
+        record.id = f"{source}-{variant}-{number}"
+        record.variant_id = variant
+        record.question_id = QUESTION.id
+        record.rendered_question = record.rendered_question.model_copy(
+            update={"text": f"Question for {source}"}
+        )
+        if number <= outages:
+            record.tool_calls[0].classification = CallClassification.INFRASTRUCTURE
+        result.append(Attempt(record, GRADED.model_copy(), QUESTION, number, key))
+    return result
+
+
+def test_integrated_rerun_retains_valid_failures_and_uses_each_models_prompt_and_key() -> None:
+    first = batch("original", "a", outages=3)
+    second = batch("original", "b", outages=2)
+    second[-1].grade.outcome = Outcome.FAIL
+    fresh = batch("rerun", "a", outages=1)
+    assert first[0].key and fresh[0].key
+    keys = RunAnswerKeys(keys=[first[0].key], excluded={})
+    new_keys = RunAnswerKeys(keys=[fresh[0].key], excluded={})
+    selected, restored = comparison.integrate_rerun(
+        first + second, keys, fresh + batch("rerun", "b"), new_keys, 3
+    )
+    assert not restored
+    data = html_report.from_attempts(selected, {})
+    q = data["questions"][0]
+    assert [s["id"] for s in q["sessions"]] == [a.record.id for a in fresh + second]
+    assert [v["pass_rate"] for v in data["variants"]] == [1.0, 0.0]
+    assert "100% (2 of 2)" in report([a.trial for a in selected])
+    for variant, source in [("a", "rerun"), ("b", "original")]:
+        context = q["by_model"][variant]
+        assert context["asked"] == f"Question for {source}"
+        assert context["rubric"]["checks"][0]["text"] == source
+
+
+def test_rerun_requires_its_own_eligible_data_and_cannot_rescore_another_model() -> None:
+    original = batch("original", "a") + batch("original", "b")
+    good = batch("rerun", "a")
+    assert original[0].key and good[0].key
+    excluded = RunAnswerKeys(keys=[original[0].key], excluded={QUESTION.id: "excess logs"})
+    valid = RunAnswerKeys(keys=[good[0].key], excluded={})
+    selected, restored = comparison.integrate_rerun(original, excluded, good, excluded, 3)
+    assert selected == original and not restored
+    with pytest.raises(ValueError, match="incomplete model coverage"):
+        comparison.integrate_rerun(original, excluded, good, valid, 3)
+    other = batch("rerun", "b", outages=3)
+    selected, restored = comparison.integrate_rerun(original, excluded, good + other, valid, 3)
+    assert selected == good + other and restored == {QUESTION.id}
+    assert all(not attempt.trial.quality_eligible for attempt in selected[3:])
+
+
+def test_rerun_rejects_incomplete_batches_repeated_sessions_and_changed_clients() -> None:
+    original = batch("original", "a")
+    fresh = batch("rerun", "a")
+    assert fresh[0].key
+    keys = RunAnswerKeys(keys=[fresh[0].key], excluded={})
+    with pytest.raises(ValueError, match="incomplete rerun"):
+        comparison.integrate_rerun(original, keys, fresh[:2], keys, 3)
+    with pytest.raises(ValueError, match="duplicate session"):
+        comparison.integrate_rerun(original, keys, fresh + fresh, keys, 3)
+    fresh[0].record.client_version = "different"
+    with pytest.raises(ValueError, match="client"):
+        comparison.integrate_rerun(original, keys, fresh, keys, 3)
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ("run", "mixed workloads"),
+        ("text", "mixed workloads"),
+        ("--effort", "client settings"),
+        ("--allowedTools", "client settings"),
+        ("usage_complete", "incomplete rerun"),
+        ("model_verified", "unverified model"),
+        ("result_recorded", "incomplete rerun"),
+    ],
+)
+def test_rerun_rejects_inconsistent_or_unverified_attempts(change: str, message: str) -> None:
+    original = batch("original", "a", outages=3)
+    fresh = batch("rerun", "a")
+    assert fresh[0].key
+    keys = RunAnswerKeys(keys=[fresh[0].key], excluded={})
+    last = fresh[-1].record
+    if change == "run":
+        last.run_id = "other-workload"
+    elif change == "text":
+        last.rendered_question = last.rendered_question.model_copy(update={"text": "Other window"})
+    elif change.startswith("--"):
+        last.command_line[last.command_line.index(change) + 1] = "changed"
+    else:
+        setattr(last, change, False)
+    with pytest.raises(ValueError, match=message):
+        comparison.integrate_rerun(original, keys, fresh, keys, 3)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "gap"),
+    [
+        ("syntax error", 5),
+        ("HTTP 429", 60),
+        ("API request failed (429) Retry-After: 30ms", 60),
+        ("HTTP 429 retry after 75 seconds", 75),
+        ("HTTP 429 retry-after: 1.5 minutes", 90),
+    ],
+)
+def test_cli_cooldown_uses_native_rate_limit_advice(stderr: str, gap: int) -> None:
+    record = RECORD.model_copy(deep=True)
+    call = record.tool_calls[0]
+    call.name = cx_cli.TOOL
+    call.raw_result_text = json.dumps({"exit_code": 0, "stdout": stderr})
+    assert cx_cli.post_run_gap(record) == 5
+    call.raw_result_text = json.dumps({"exit_code": 1, "stderr": stderr})
+    assert cx_cli.post_run_gap(record) == gap
+
+
+def test_cli_exit_rate_includes_discovery_and_omits_denials_and_infrastructure() -> None:
+    record = RECORD.model_copy(deep=True)
+    for call, result in zip(
+        record.tool_calls,
+        [
+            {"exit_code": 0},
+            {"exit_code": 1, "stderr": "bad syntax"},
+            {"exit_code": 1, "stderr": "HTTP 429"},
+            {"launcher_error": "denied"},
+            {"exit_code": 1, "stderr": "timeout"},
+        ],
+        strict=False,
+    ):
+        call.name = cx_cli.TOOL
+        call.raw_result_text = json.dumps(result)
+    record.tool_calls[0].discovery = True
+    record.tool_calls[4].classification = CallClassification.INFRASTRUCTURE
+    assert cx_cli.command_counts([record]) == {record.question_id: (1, 2)}
+
+
+def test_comparison_checks_the_linked_reports_for_reruns(
+    comparison_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, output = comparison_files
+    settings = yaml.safe_load(config.read_text())
+    dataset = settings["datasets"][0]
+    dataset["rerun"] = {"records": "retry/sessions", "keys": "retry/keys.json", "passes": 1}
+    config.write_text(yaml.safe_dump(settings))
+    original = config.parent / dataset["records"] / RECORD.variant_id
+    retry = config.parent / "retry/sessions" / RECORD.variant_id
+    retry.mkdir(parents=True)
+    shutil.copyfile(config.parent / "keys.json", config.parent / "retry/keys.json")
+    record = SessionRecord.model_validate_json((original / "infrastructure-1.json").read_text())
+    record.id = "recovered"
+    record.run_id = "new-workload"
+    record.tool_list = RECORD.tool_list
+    record.final_answer = "Answer after connection recovered"
+    (retry / "infrastructure-1.json").write_text(record.model_dump_json())
+    shutil.copyfile(original / "infrastructure-1.grade.json", retry / "infrastructure-1.grade.json")
+
+    args = ["bench", "comparison", "--config", str(config), "--output", str(output)]
+    monkeypatch.setattr(sys, "argv", args)
+    cli.main()
+    run = original.parent.parent
+    html = (run / "report.html").read_text()
+    assert record.final_answer in html
+    payload = html.split('<script id="bench-data" type="application/json">')[1]
+    assert json.loads(payload.split("</script>")[0])["run"]["original_ids"] == [RECORD.run_id]
+    assert "67% (3 of 4)" in (run / "report.md").read_text()
+    page = output.read_text().split('<script id="comparison-data" type="application/json">')[1]
+    row = json.loads(page.split("</script>")[0])["rows"][0]
+    assert (row["questions"], row["eligible"], row["passed"]) == (3, 4, 3)
+    monkeypatch.setattr(sys, "argv", [*args, "--check"])
+    cli.main()
+    (run / "report.md").write_text("stale")
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 1
+    assert (run / "report.md").read_text() == "stale"
