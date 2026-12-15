@@ -318,9 +318,13 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
     h("span", {}, h("b", {}, `${sessions}`), ` sessions over ${data.run.questions} questions`),
     data.excluded.length ? h("span", {}, h("b", {}, `${data.excluded.length}`), " questions not scored") : null,
     (data.not_applicable || []).length ? h("span", {}, h("b", {}, `${data.not_applicable.length}`), " not applicable here, scored as asked") : null,
-    h("span", {}, "Generated ", h("b", {}, data.run.generated_at.replace("T", " ").replace("+00:00", " UTC"))),
+    h("span", {}, data.run.last_session ? "Last session " : "Generated ", h("b", {}, (data.run.last_session || data.run.generated_at).replace("T", " ").replace("+00:00", " UTC"))),
   );
   wrap.append(embedded ? meta : h("header", { class: "top" }, h("div", {}, h("div", { class: "title" }, "O11y MCP Bench ", h("span", {}, "report")), meta)));
+
+  if (data.run.configuration_note) {
+    wrap.append(h("p", { role: "note" }, h("strong", {}, "Configuration. "), data.run.configuration_note));
+  }
 
   // Views: the report, one question at a time for review, and every note. A page without
   // session details (one built to embed) has only the report.
@@ -337,7 +341,7 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
     const parts = order.filter((r) => v.results[r]);
     return h("section", { class: "card" },
       h("div", { class: "vhead" }, h("span", { class: "swatch", style: `background:${seriesVar(v.variant)}` }), h("span", { class: "vname" }, v.variant), h("span", { class: "muted mono" }, v.model)),
-      h("div", { class: "stat" }, h("span", { class: "value" }, pct(v.pass_rate)), h("span", { class: "muted" }, `passed · ${v.passed} of ${v.sessions}`)),
+      h("div", { class: "stat" }, h("span", { class: "value" }, pct(v.pass_rate)), h("span", { class: "muted" }, `passed · ${v.passed} of ${v.eligible} eligible attempts`)),
       h("div", { class: "seg", role: "img", "aria-label": parts.map((r) => `${RESULTS[r].label} ${v.results[r]}`).join(", ") },
         parts.map((r) => hover(h("i", { style: `flex:${v.results[r]};background:${RESULTS[r].tone}` }), `${RESULTS[r].label}\n${v.results[r]} of ${v.sessions} sessions`))),
       h("div", { class: "legend" }, parts.map((r) => h("span", {}, h("span", { class: "swatch", style: `background:${RESULTS[r].tone}` }), `${RESULTS[r].label} ${v.results[r]}`))),
@@ -478,10 +482,10 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
     const grid = h("div", { class: "tl" });
     grid.append(h("div"), h("div", { class: "ticks" }, [0, 0.25, 0.5, 0.75, 1].map((f) => h("span", { style: `left:${f * 100}%` }, `${(span * f).toFixed(span < 10 ? 1 : 0)}s`))), h("div"));
     const rowFor = (c) => {
-      const tone = c.failed ? "var(--b-critical)" : c.mcp ? "var(--b-series-1)" : "var(--b-muted)";
+      const tone = c.failed ? "var(--b-critical)" : c.mcp || c.cli ? "var(--b-series-1)" : "var(--b-muted)";
       const name = c.name.replace(/^mcp__[^_]+__/, "");
       return [
-        h("div", { class: "lab" }, h("span", { class: "muted num" }, `#${c.n}`), h("span", { class: "tag", style: `background:color-mix(in srgb, ${tone} 16%, transparent)` }, c.failed ? "error" : c.mcp ? "mcp" : "client"), h("span", { class: "name", title: c.name }, name)),
+        h("div", { class: "lab" }, h("span", { class: "muted num" }, `#${c.n}`), h("span", { class: "tag", style: `background:color-mix(in srgb, ${tone} 16%, transparent)` }, c.failed ? "error" : c.cli ? "cx" : c.mcp ? "mcp" : "client"), h("span", { class: "name", title: c.name }, name)),
         h("div", { class: "track" }, hover(h("i", { style: `left:${(c.start / span) * 100}%;width:${Math.max((c.duration / span) * 100, 0.4)}%;background:${tone}` }),
           `#${c.n} ${name}\nStart +${c.start.toFixed(1)} s · ${secs(c.duration)}\n${c.classification} · ${size(c.bytes)}`)),
         h("div", { class: "dur num" }, secs(c.duration)),
@@ -489,7 +493,7 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
     };
     timed.slice(0, 30).forEach((c) => grid.append(...rowFor(c)));
     const out = h("div", {}, h("h3", {}, "Timeline ", h("span", { class: "muted", style: "font-weight:400" }, `· ${secs(span)} · ${s.calls.length} calls`)), grid,
-      h("div", { class: "legend", style: "margin-top:6px" }, [["MCP tool", "var(--b-series-1)"], ["Client tool", "var(--b-muted)"], ["Error", "var(--b-critical)"]].map(([l, t]) => h("span", {}, h("span", { class: "swatch", style: `background:${t}` }), l))));
+      h("div", { class: "legend", style: "margin-top:6px" }, [[s.calls.some(c => c.cli) ? "Local cx command" : "MCP tool", "var(--b-series-1)"], ["Client tool", "var(--b-muted)"], ["Error", "var(--b-critical)"]].map(([l, t]) => h("span", {}, h("span", { class: "swatch", style: `background:${t}` }), l))));
     if (timed.length > 30) {
       const more = h("button", { class: "more", onclick: () => { timed.slice(30).forEach((c) => grid.append(...rowFor(c))); more.remove(); } }, `Show all ${timed.length} calls`);
       out.append(more);
@@ -559,7 +563,9 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
         } catch (e) { /* not the review server: fall back to this browser */ }
       }
       try {
-        const saved = JSON.parse(localStorage.getItem(key) || "null");
+        const original = data.run.original_ids;
+        const saved = JSON.parse(localStorage.getItem(key) ??
+          (original && localStorage.getItem(`omb-review:${original.join(",")}`)) ?? "null");
         if (saved && saved.format === FORMAT) doc = saved;
       } catch (e) { /* storage blocked */ }
       local();
@@ -829,6 +835,8 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
   const value = (v) => (v == null ? "null" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
   function reviewPane(q, sid, checkId) {
+    const variant = (q.sessions.find(s => s.id === sid) || q.sessions[0]).variant;
+    const context = q.by_model?.[variant] || q;
     const strips = [];
     const tabs = h("div", { class: "stabs", role: "tablist", "aria-label": "Sessions" });
     const body = h("div");
@@ -851,17 +859,20 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
         h("div", { class: "keys" }, h("kbd", {}, "j"), " ", h("kbd", {}, "k"), " next, previous · ", h("kbd", {}, "n"), " next not reviewed · ", h("kbd", {}, "1"), "–", h("kbd", {}, `${Math.min(9, q.sessions.length)}`), " sessions")));
 
     const question = h("section", { class: "card rsec" },
-      h("h3", {}, "Question as asked"),
-      h("div", { class: "qa" }, q.asked || q.text),
-      q.asked_at ? h("div", { class: "muted", style: "font-size:12.5px;margin-top:6px" }, `Asked live at ${q.asked_at.replace("T", " ").replace("+00:00", " UTC")}, during the run`) : null,
-      q.asked && q.asked !== q.text ? h("details", { class: "tmpl" }, h("summary", {}, "Template"), h("div", { class: "qa", style: "margin-top:6px" }, q.text)) : null,
+      h("h3", {}, q.by_model ? "Question and key for " + variant : "Question as asked"),
+      h("div", { class: "qa" }, context.asked || q.text),
+      context.asked_at ? h("div", { class: "muted", style: "font-size:12.5px;margin-top:6px" }, `Asked live at ${context.asked_at.replace("T", " ").replace("+00:00", " UTC")}, during the run`) : null,
+      context.asked && context.asked !== q.text ? h("details", { class: "tmpl" }, h("summary", {}, "Template"), h("div", { class: "qa", style: "margin-top:6px" }, q.text)) : null,
       h("h3", {}, "Your verdict on this question"),
       noteBox(`question/${q.id}`, { question: q.id, target: "question" }, {
         statuses: Object.entries(STATUS).map(([k, v]) => [k, v.label, v.tone]), open: true,
         placeholder: "What should change in the question, rubric or key, or why it's right as is",
       }));
 
-    const r = q.rubric;
+    // A live question can have different checks and answer keys for each model.
+    const scope = q.by_model ? `/${variant}` : "";
+    const target = q.by_model ? { question: q.id, variant } : { question: q.id };
+    const r = context.rubric;
     const rubric = h("section", { class: "card rsec rubric" },
       h("div", { class: "sechead" }, h("h3", {}, "Rubric"), h("span", { class: "muted", style: "font-size:12px" }, "Each check's verdict per session; click one to open it")),
       h("div", { class: "checks" }, r.checks.map((c) => {
@@ -884,7 +895,7 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
           keysFor.map((n) => h("div", { class: "muted", style: "font-size:12.5px;margin-top:4px" }, `Answer key: ${n.value} ${tolerance(n.tolerance)} (${n.path_id})`)),
           c.template ? h("details", { class: "tmpl" }, h("summary", {}, "Template"), h("div", { class: "muted", style: "margin-top:4px" }, c.template)) : null,
           strip,
-          noteBox(`check/${q.id}/${c.id}`, { question: q.id, target: "check", check: c.id }, { statuses: ISSUE, placeholder: "What's wrong with this check, or how it should read" }));
+          noteBox(`check/${q.id}/${c.id}${scope}`, { ...target, target: "check", check: c.id }, { statuses: ISSUE, placeholder: "What's wrong with this check, or how it should read" }));
       })));
 
     const forbidden = r.forbidden.length ? h("section", { class: "card rsec rubric" },
@@ -913,7 +924,7 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
           Object.entries(p.facts).map(([k, v]) => [h("dt", {}, `{${k}}`), h("dd", { class: "muted" }, v)]),
           Object.entries(p.answer_keys).map(([k, v]) => [h("dt", {}, `key for ${k}`), h("dd", { class: "muted" }, v)])) : null,
         h("details", { class: "tmpl" }, h("summary", {}, "SQL as run"), h("pre", { class: "mono" }, p.sql)))),
-      noteBox(`key/${q.id}`, { question: q.id, target: "key" }, { statuses: ISSUE, placeholder: "What's wrong with the key or its query" }));
+      noteBox(`key/${q.id}${scope}`, { ...target, target: "key" }, { statuses: ISSUE, placeholder: "What's wrong with the key or its query" }));
 
     function paintTabs() {
       tabs.replaceChildren(...q.sessions.map((s) => {
@@ -928,6 +939,11 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
 
     function select(id, check) {
       const s = q.sessions.find((x) => x.id === id) || selected || q.sessions[0];
+      if (q.by_model && s.variant !== variant) {
+        current = reviewPane(q, s.id, check);
+        main.replaceChildren(current.el);
+        return;
+      }
       if (s && s !== selected) {
         selected = s;
         body.replaceChildren(sessionReview(q, s));
@@ -1002,12 +1018,13 @@ mark.focus { background: color-mix(in srgb, var(--b-series-1) 28%, transparent);
   // ---- Every note, grouped by question, with Markdown and JSON exports.
   const describe = (n, md) => {
     const who = n.session_label || "session";
+    const model = n.variant ? `${n.variant} · ` : "";
     const code = (x) => (md ? `\`${x}\`` : x);
     switch (n.target) {
       case "question": return "Question";
-      case "check": return `Check ${code(n.check)}${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
+      case "check": return `${model}Check ${code(n.check)}${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
       case "forbidden": return `Forbidden claim ${code(n.claim)}${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
-      case "key": return `Answer key${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
+      case "key": return `${model}Answer key${n.status ? ` (${n.status === "ok" ? "fine" : "issue"})` : ""}`;
       case "session": return who;
       case "verdict": return `${who} · ${code(n.check)}: judge said ${tone(n.judge_verdict).label.toLowerCase()}${n.status === "agree" ? ", agreed" : n.status === "disagree" ? `, should be ${tone(n.verdict).label.toLowerCase()}` : ""}`;
       case "answer": return `${who} · answer passage`;

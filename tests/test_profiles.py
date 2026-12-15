@@ -483,3 +483,47 @@ def test_any_other_service_account_failure_stops_the_bring_up_without_a_token(
     assert raised.value.code == 500
     assert posted == []
     assert "SIGNOZ_API_KEY" not in profile.read_env()
+
+
+def test_coralogix_cannot_mix_with_existing_stacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = load("k8s_profile", monkeypatch)
+    with pytest.raises(RuntimeError, match="separate --project"):
+        profile.prepare(True, coralogix=True)
+    with pytest.raises(RuntimeError, match="no other vendor"):
+        profile.prepare(True, name="copy-coralogix", coralogix=True, grafana=True)
+
+
+def test_coralogix_prepares_only_the_selected_region_and_defers_credentials(
+    profile: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    project = "copy-coralogix"
+    copy = copy_render(project)
+    copy["services"]["collector"] = {"command": []}
+    k8s, calls = cluster(profile, monkeypatch, tmp_path, {}, copy)
+    monkeypatch.setattr(k8s, "copy_stack", lambda name: copy)
+    monkeypatch.setattr(k8s, "render", lambda fork: None)
+    monkeypatch.setenv("CORALOGIX_SEND_KEY", "fixture")
+    monkeypatch.setenv("CORALOGIX_OTLP_ENDPOINT", "other.invalid:443")
+    with pytest.raises(RuntimeError, match="unsupported Coralogix region"):
+        k8s.prepare(True, name=project, coralogix="other.invalid")
+    k8s.prepare(True, name=project, coralogix="eu2")
+    collector = json.loads(k8s.COPY.read_text())["services"]["collector"]
+    assert collector["environment"]["CORALOGIX_OTLP_ENDPOINT"] == "ingress.eu2.coralogix.com:443"
+    assert collector["environment"]["CORALOGIX_SEND_KEY"] == "${CORALOGIX_SEND_KEY}"
+    assert "fixture" not in k8s.COPY.read_text()
+    assert not calls
+
+
+def test_coralogix_rejects_a_collector_pointing_at_another_region(
+    profile: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    settings = {"project": "copy-coralogix", "coralogix": "eu1"}
+    copy = copy_render("copy-coralogix")
+    copy["services"]["collector"] = {
+        "environment": {"CORALOGIX_OTLP_ENDPOINT": "ingress.ap1.coralogix.com:443"}
+    }
+    k8s, calls = cluster(profile, monkeypatch, tmp_path, settings, copy)
+    monkeypatch.setenv("CORALOGIX_SEND_KEY", "fixture")
+    with pytest.raises(RuntimeError, match="region"):
+        k8s.up()
+    assert not calls

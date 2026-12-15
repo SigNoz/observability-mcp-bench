@@ -1,0 +1,624 @@
+{
+  "id": "0a341173-7c60-4642-bbcf-824bf7fc6049",
+  "run_id": "coralogix-cli-2026-12-14",
+  "question_id": "checkout-health",
+  "variant_id": "haiku",
+  "rendered_question": {
+    "question_id": "checkout-health",
+    "text": "Give me checkout's order rate, error rate and p95 latency for placing orders between 2026-12-14T04:04:43Z and 2026-12-14T04:34:43Z.",
+    "windows": {
+      "window": {
+        "start": "2026-12-14T04:04:43Z",
+        "end": "2026-12-14T04:34:43Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "placeorder-spans": "SELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-12-14T04:04:43Z', 9), parseDateTime64BestEffort('2026-12-14T04:34:43Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       round(quantileExact(0.95)(Duration) / 1e6, 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-12-14T04:04:43Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-14T04:34:43Z', 9)\nHAVING count() > 0",
+      "placeorder-span-buckets": "-- Tempo's span metrics hold PlaceOrder's durations in buckets doubling from 2 ms, and\n-- histogram_quantile interpolates within the p95's bucket. The same edges over the same\n-- spans give that estimate. A p95 in the open top bucket keys the exact value, so the edge\n-- is never accepted. Only Grafana runs hold these buckets, so only they key this path.\nWITH [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384] AS b\nSELECT round(count() / dateDiff('second', parseDateTime64BestEffort('2026-12-14T04:04:43Z', 9), parseDateTime64BestEffort('2026-12-14T04:34:43Z', 9)) * 60, 2) AS orders_per_minute,\n       round(100 * countIf(StatusCode = 'Error') / count(), 2) AS error_percent,\n       groupArray(arrayFirstIndex(x -> Duration / 1e9 <= x, b)) AS found,\n       arrayMap(k -> countEqual(found, k), range(1, length(b) + 1)) AS finite,\n       arrayPushBack(finite, countEqual(found, 0)) AS counts,\n       arrayFirstIndex(x -> x >= 0.95 * count(), arrayCumSum(counts)) AS idx,\n       round(1000 * if(idx > length(b), quantileExact(0.95)(Duration) / 1e9,\n         (idx = 1 ? 0 : b[idx - 1]) + (b[idx] - (idx = 1 ? 0 : b[idx - 1]))\n           * (0.95 * count() - (idx = 1 ? 0 : arrayCumSum(counts)[idx - 1])) / counts[idx]), 1) AS p95_ms\nFROM otel.traces_dedup\nWHERE ServiceName = 'checkout' AND SpanKind = 'Server' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-12-14T04:04:43Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-14T04:34:43Z', 9)\nHAVING count() > 0"
+    }
+  },
+  "served_model": "claude-haiku-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "a57ba3447f4f96d0c4e596a5770c2f102bd2830c3593dfd7c6d442a650efb613",
+  "tool_list": [
+    "Read",
+    "mcp__coralogix__cx"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/tmp/bench-session-0524/workspace",
+    "session_id": "0a341173-7c60-4642-bbcf-824bf7fc6049",
+    "tools": [
+      "Read",
+      "mcp__coralogix__cx"
+    ],
+    "mcp_servers": [
+      {
+        "name": "coralogix",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-haiku-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "a4eb5216-17d4-4b11-a3ee-c302cc2dc6bd",
+    "original_cwd": "/tmp/bench-session-0524/workspace",
+    "additional_directories": [
+      "/tmp/bench-session-0524/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/agent/client.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/tmp/bench-session-0524/mcp.json",
+    "--tools",
+    "Read",
+    "--allowedTools",
+    "mcp__coralogix__cx",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-haiku-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/tmp/bench-session-0524/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "0a341173-7c60-4642-bbcf-824bf7fc6049",
+    "--add-dir",
+    "/tmp/bench-session-0524/.claude/projects"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_013eCGm84rK5WBzCHvsPSFcq",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "--help"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"Coralogix CLI - the observability backbone for AI agents and engineering teams.\\\\n\\\\nUsage: cx [OPTIONS] <COMMAND>\\\\n\\\\nQuery:\\\\n  logs               Query logs using DataPrime syntax\\\\n  spans              Query spans using DataPrime syntax\\\\n  metrics            Query metrics using PromQL\\\\n  dataprime          DataPrime language reference and raw queries\\\\n  docs               Search and fetch official Coralogix product documentation\\\\n  search-fields      Search log/span fields by description or value content\\\\n  datasets           Inspect datasets, their fields and sample values\\\\n\\\\nObserve:\\\\n  dashboards         Manage dashboards and dashboard folders\\\\n  views              Manage saved views and view folders\\\\n  slos               Manage SLO definitions\\\\n  infra              Query infrastructure resources and their data\\\\n  service-catalog    Query service-catalog entities, their RED/health/saturation data, and insights\\\\n  profiling          Query continuous-profiling data: services, metrics, flame graphs\\\\n  rum                Map RUM stack traces to source code with uploaded source maps\\\\n  product-analytics  Query RUM product analytics: funnels, pathways, heatmaps, views, actions\\\\n\\\\nAI:\\\\n  ai-center (risky)  Manage AI Center applications, evaluations, policies, and pricing\\\\n\\\\nDetect & Respond:\\\\n  alerts             Manage alert definitions and suppression rules\\\\n  cases               Manage and triage cases\\\\n\\\\nNotifications:\\\\n  notifications      Manage connectors, routers, presets, and notification testing\\\\n  webhooks           Manage outgoing webhooks and automation actions\\\\n\\\\nData Pipeline:\\\\n  parsing-rules      Manage log parsing rules\\\\n  enrichments        Manage enrichment rules and custom enrichment tables\\\\n  e2m                Manage Events2Metrics definitions\\\\n  recording-rules    Manage Prometheus recording rule groups\\\\n\\\\nFleet Management:\\\\n  configuration-groups   Manage Fleet Manager configuration groups\\\\n  configuration-overlays Manage Fleet Manager configuration overlays\\\\n\\\\nCost & Storage:\\\\n  usage              View data usage and consumption metrics\\\\n  tco                Manage TCO policies and settings\\\\n  retentions         Manage data retention settings\\\\n  archive (risky)    Manage data archive storage configuration\\\\n\\\\nIntegrations:\\\\n  integrations       Manage integrations, extensions, and contextual data\\\\n\\\\nAccess:\\\\n  iam (risky)        Manage API keys, roles, scopes, users, groups, and IP access\\\\n\\\\nAgent:\\\\n  schema             Output the full command tree as JSON for agent consumption\\\\n  olly               Interact with the AI assistant\\\\n\\\\nLocal:\\\\n  init               One-step onboarding: configure a profile and install the agent skills\\\\n  profiles           Manage profiles (list, add, labels, delete, set-default)\\\\n  skills             Install or update the cx agent skills for coding agents\\\\n  cleanup            Remove stale temp files\\\\n\\\\nGlobal Options:\\\\n  -p, --profile <PROFILE>\\\\n          Profile(s) to use. Repeat to fan out across multiple profiles simultaneously. Overrides the default profile set in config\\\\n          \\\\n          [env: CX_PROFILE=]\\\\n\\\\n      --label <LABEL>\\\\n          Run against every profile that has one of these labels. Repeat the flag or pass a comma-separated list (`--label prod,eu`). Matching profiles fan out like repeated --profile and can be combined with it\\\\n\\\\n      --api-key <API_KEY>\\\\n          Coralogix API key (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_API_KEY]\\\\n\\\\n      --region <REGION>\\\\n          Coralogix region (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_REGION=eu2]\\\\n\\\\n      --http-timeout <HTTP_TIMEOUT>\\\\n          HTTP request timeout in seconds\\\\n          \\\\n          [env: CX_HTTP_TIMEOUT=]\\\\n\\\\n  -o, --output <OUTPUT>\\\\n          Output format: text, json, or toon. Overrides the default set in config\\\\n\\\\n          Possible values:\\\\n          - text: Human-readable text output (default)\\\\n          - json: Raw JSON output\\\\n          - toon: Token-aware, AI-agent-optimised TOON output\\\\n\\\\n      --yes\\\\n          Skip confirmation prompts for destructive operations\\\\n\\\\n      --read-only\\\\n          Block all write operations. Useful for safe agent/automation access\\\\n\\\\n      --no-console-link\\\\n          Suppress \\\\\\\"View in Coralogix\\\\\\\" console links (stderr line)\\\\n\\\\n  -h, --help\\\\n          Print help (see a summary with '-h')\\\\n\\\\n  -V, --version\\\\n          Print version\\\\n\\\", \\\"stderr\\\": \\\"\\\"}\"}",
+      "result_size_bytes": 4683,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"Coralogix CLI - the observability backbone for AI agents and engineering teams.\\\\n\\\\nUsage: cx [OPTIONS] <COMMAND>\\\\n\\\\nQuery:\\\\n  logs               Query logs using DataPrime syntax\\\\n  spans              Query spans using DataPrime syntax\\\\n  metrics            Query metrics using PromQL\\\\n  dataprime          DataPrime language reference and raw queries\\\\n  docs               Search and fetch official Coralogix product documentation\\\\n  search-fields      Search log/span fields by description or value content\\\\n  datasets           Inspect datasets, their fields and sample values\\\\n\\\\nObserve:\\\\n  dashboards         Manage dashboards and dashboard folders\\\\n  views              Manage saved views and view folders\\\\n  slos               Manage SLO definitions\\\\n  infra              Query infrastructure resources and their data\\\\n  service-catalog    Query service-catalog entities, their RED/health/saturation data, and insights\\\\n  profiling          Query continuous-profiling data: services, metrics, flame graphs\\\\n  rum                Map RUM stack traces to source code with uploaded source maps\\\\n  product-analytics  Query RUM product analytics: funnels, pathways, heatmaps, views, actions\\\\n\\\\nAI:\\\\n  ai-center (risky)  Manage AI Center applications, evaluations, policies, and pricing\\\\n\\\\nDetect & Respond:\\\\n  alerts             Manage alert definitions and suppression rules\\\\n  cases               Manage and triage cases\\\\n\\\\nNotifications:\\\\n  notifications      Manage connectors, routers, presets, and notification testing\\\\n  webhooks           Manage outgoing webhooks and automation actions\\\\n\\\\nData Pipeline:\\\\n  parsing-rules      Manage log parsing rules\\\\n  enrichments        Manage enrichment rules and custom enrichment tables\\\\n  e2m                Manage Events2Metrics definitions\\\\n  recording-rules    Manage Prometheus recording rule groups\\\\n\\\\nFleet Management:\\\\n  configuration-groups   Manage Fleet Manager configuration groups\\\\n  configuration-overlays Manage Fleet Manager configuration overlays\\\\n\\\\nCost & Storage:\\\\n  usage              View data usage and consumption metrics\\\\n  tco                Manage TCO policies and settings\\\\n  retentions         Manage data retention settings\\\\n  archive (risky)    Manage data archive storage configuration\\\\n\\\\nIntegrations:\\\\n  integrations       Manage integrations, extensions, and contextual data\\\\n\\\\nAccess:\\\\n  iam (risky)        Manage API keys, roles, scopes, users, groups, and IP access\\\\n\\\\nAgent:\\\\n  schema             Output the full command tree as JSON for agent consumption\\\\n  olly               Interact with the AI assistant\\\\n\\\\nLocal:\\\\n  init               One-step onboarding: configure a profile and install the agent skills\\\\n  profiles           Manage profiles (list, add, labels, delete, set-default)\\\\n  skills             Install or update the cx agent skills for coding agents\\\\n  cleanup            Remove stale temp files\\\\n\\\\nGlobal Options:\\\\n  -p, --profile <PROFILE>\\\\n          Profile(s) to use. Repeat to fan out across multiple profiles simultaneously. Overrides the default profile set in config\\\\n          \\\\n          [env: CX_PROFILE=]\\\\n\\\\n      --label <LABEL>\\\\n          Run against every profile that has one of these labels. Repeat the flag or pass a comma-separated list (`--label prod,eu`). Matching profiles fan out like repeated --profile and can be combined with it\\\\n\\\\n      --api-key <API_KEY>\\\\n          Coralogix API key (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_API_KEY]\\\\n\\\\n      --region <REGION>\\\\n          Coralogix region (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_REGION=eu2]\\\\n\\\\n      --http-timeout <HTTP_TIMEOUT>\\\\n          HTTP request timeout in seconds\\\\n          \\\\n          [env: CX_HTTP_TIMEOUT=]\\\\n\\\\n  -o, --output <OUTPUT>\\\\n          Output format: text, json, or toon. Overrides the default set in config\\\\n\\\\n          Possible values:\\\\n          - text: Human-readable text output (default)\\\\n          - json: Raw JSON output\\\\n          - toon: Token-aware, AI-agent-optimised TOON output\\\\n\\\\n      --yes\\\\n          Skip confirmation prompts for destructive operations\\\\n\\\\n      --read-only\\\\n          Block all write operations. Useful for safe agent/automation access\\\\n\\\\n      --no-console-link\\\\n          Suppress \\\\\\\"View in Coralogix\\\\\\\" console links (stderr line)\\\\n\\\\n  -h, --help\\\\n          Print help (see a summary with '-h')\\\\n\\\\n  -V, --version\\\\n          Print version\\\\n\\\", \\\"stderr\\\": \\\"\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:34.037000Z",
+      "ended_at": "2026-12-14T09:31:34.082000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01534QtRiCyzqCrGbCHmzHPq",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "service-catalog",
+          "--help"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"Query service-catalog v2 entities: RED metrics, health, resource saturation (k8s-pod/jvm), and dependency columns\\\\n\\\\nUsage: cx service-catalog [OPTIONS] <COMMAND>\\\\n\\\\nCommands:\\\\n  entity-types              List the entity types this account has service-catalog data for\\\\n  schema                    Show the columns/labels schema for one entity type\\\\n  entities                  List the known entities (e.g. service names) of one entity type\\\\n  data                      Get column data (RED metrics, health, resource saturation, dependencies) across every entity of one type\\\\n  entity-data               Get column data for exactly one named entity (drilldown)\\\\n  insights                  List insights over every entity of one or more types: setup gaps (missing spans, SLOs, profiling), catalog limits, and behavior changes after recent deployments\\\\n  entity-insights           List the insights of one entity, with the environments each fired in. For a service, deployment insights also judge its operations and dependencies\\\\n  insight-drilldown         List the entities behind one insight from `insights`, each with the environments it is affected in\\\\n  entity-insight-drilldown  Show one entity's values of a dimension (environments by default) under one insight from `entity-insights`\\\\n  insight-types             Archive or unarchive insight types for the whole company\\\\n  help                      Print this message or the help of the given subcommand(s)\\\\n\\\\nOptions:\\\\n  -h, --help\\\\n          Print help (see a summary with '-h')\\\\n\\\\nGlobal Options:\\\\n  -p, --profile <PROFILE>\\\\n          Profile(s) to use. Repeat to fan out across multiple profiles simultaneously. Overrides the default profile set in config\\\\n          \\\\n          [env: CX_PROFILE=]\\\\n\\\\n      --label <LABEL>\\\\n          Run against every profile that has one of these labels. Repeat the flag or pass a comma-separated list (`--label prod,eu`). Matching profiles fan out like repeated --profile and can be combined with it\\\\n\\\\n      --api-key <API_KEY>\\\\n          Coralogix API key (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_API_KEY]\\\\n\\\\n      --region <REGION>\\\\n          Coralogix region (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_REGION=eu2]\\\\n\\\\n      --http-timeout <HTTP_TIMEOUT>\\\\n          HTTP request timeout in seconds\\\\n          \\\\n          [env: CX_HTTP_TIMEOUT=]\\\\n\\\\n  -o, --output <OUTPUT>\\\\n          Output format: text, json, or toon. Overrides the default set in config\\\\n\\\\n          Possible values:\\\\n          - text: Human-readable text output (default)\\\\n          - json: Raw JSON output\\\\n          - toon: Token-aware, AI-agent-optimised TOON output\\\\n\\\\n      --yes\\\\n          Skip confirmation prompts for destructive operations\\\\n\\\\n      --read-only\\\\n          Block all write operations. Useful for safe agent/automation access\\\\n\\\\n      --no-console-link\\\\n          Suppress \\\\\\\"View in Coralogix\\\\\\\" console links (stderr line)\\\\n\\\\nExamples:\\\\n  cx service-catalog entity-types\\\\n  cx service-catalog schema service\\\\n  cx service-catalog entities service\\\\n  cx service-catalog data service --start now-1h --end now --column latency_p99\\\\n  cx service-catalog entity-data service checkout --start now-1h --end now --column latency_p99\\\\n  cx service-catalog insights service --category deployment\\\\n  cx service-catalog entity-insights service checkout\\\\n\\\", \\\"stderr\\\": \\\"\\\"}\"}",
+      "result_size_bytes": 3590,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"Query service-catalog v2 entities: RED metrics, health, resource saturation (k8s-pod/jvm), and dependency columns\\\\n\\\\nUsage: cx service-catalog [OPTIONS] <COMMAND>\\\\n\\\\nCommands:\\\\n  entity-types              List the entity types this account has service-catalog data for\\\\n  schema                    Show the columns/labels schema for one entity type\\\\n  entities                  List the known entities (e.g. service names) of one entity type\\\\n  data                      Get column data (RED metrics, health, resource saturation, dependencies) across every entity of one type\\\\n  entity-data               Get column data for exactly one named entity (drilldown)\\\\n  insights                  List insights over every entity of one or more types: setup gaps (missing spans, SLOs, profiling), catalog limits, and behavior changes after recent deployments\\\\n  entity-insights           List the insights of one entity, with the environments each fired in. For a service, deployment insights also judge its operations and dependencies\\\\n  insight-drilldown         List the entities behind one insight from `insights`, each with the environments it is affected in\\\\n  entity-insight-drilldown  Show one entity's values of a dimension (environments by default) under one insight from `entity-insights`\\\\n  insight-types             Archive or unarchive insight types for the whole company\\\\n  help                      Print this message or the help of the given subcommand(s)\\\\n\\\\nOptions:\\\\n  -h, --help\\\\n          Print help (see a summary with '-h')\\\\n\\\\nGlobal Options:\\\\n  -p, --profile <PROFILE>\\\\n          Profile(s) to use. Repeat to fan out across multiple profiles simultaneously. Overrides the default profile set in config\\\\n          \\\\n          [env: CX_PROFILE=]\\\\n\\\\n      --label <LABEL>\\\\n          Run against every profile that has one of these labels. Repeat the flag or pass a comma-separated list (`--label prod,eu`). Matching profiles fan out like repeated --profile and can be combined with it\\\\n\\\\n      --api-key <API_KEY>\\\\n          Coralogix API key (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_API_KEY]\\\\n\\\\n      --region <REGION>\\\\n          Coralogix region (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_REGION=eu2]\\\\n\\\\n      --http-timeout <HTTP_TIMEOUT>\\\\n          HTTP request timeout in seconds\\\\n          \\\\n          [env: CX_HTTP_TIMEOUT=]\\\\n\\\\n  -o, --output <OUTPUT>\\\\n          Output format: text, json, or toon. Overrides the default set in config\\\\n\\\\n          Possible values:\\\\n          - text: Human-readable text output (default)\\\\n          - json: Raw JSON output\\\\n          - toon: Token-aware, AI-agent-optimised TOON output\\\\n\\\\n      --yes\\\\n          Skip confirmation prompts for destructive operations\\\\n\\\\n      --read-only\\\\n          Block all write operations. Useful for safe agent/automation access\\\\n\\\\n      --no-console-link\\\\n          Suppress \\\\\\\"View in Coralogix\\\\\\\" console links (stderr line)\\\\n\\\\nExamples:\\\\n  cx service-catalog entity-types\\\\n  cx service-catalog schema service\\\\n  cx service-catalog entities service\\\\n  cx service-catalog data service --start now-1h --end now --column latency_p99\\\\n  cx service-catalog entity-data service checkout --start now-1h --end now --column latency_p99\\\\n  cx service-catalog insights service --category deployment\\\\n  cx service-catalog entity-insights service checkout\\\\n\\\", \\\"stderr\\\": \\\"\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:35.389000Z",
+      "ended_at": "2026-12-14T09:31:35.419000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_013pVARcfwjwwGmZzQTbb5iG",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "--help"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"Query spans using DataPrime syntax\\\\n\\\\nUsage: cx spans [OPTIONS] <QUERY>\\\\n\\\\nArguments:\\\\n  <QUERY>\\\\n          DataPrime query string. 'source spans' is automatically prepended if not present\\\\n\\\\nOptions:\\\\n      --start <START>\\\\n          Start time in ISO 8601 or relative format. e.g. \\\\\\\"2024-01-01T00:00:00Z\\\\\\\" or \\\\\\\"now-1h\\\\\\\"\\\\n          \\\\n          [default: now-1h]\\\\n\\\\n      --end <END>\\\\n          End time in ISO 8601 or relative format\\\\n          \\\\n          [default: now]\\\\n\\\\n      --limit <LIMIT>\\\\n          Maximum number of results\\\\n          \\\\n          [default: 200]\\\\n\\\\n      --tier <TIER>\\\\n          Storage tier to search. Overrides the profile's default_tier setting. If neither is set, defaults to archive\\\\n\\\\n          Possible values:\\\\n          - frequent: Hot storage: fast, recent data (default)\\\\n          - archive:  Cold/archive storage: long-term data\\\\n\\\\n      --strict-fields-validation\\\\n          Reject keypaths absent from the schema. Unknown fields otherwise only produce warnings. Default: strict_fields_validation in config.toml, else off\\\\n\\\\n      --no-strict-fields-validation\\\\n          Run queries with unknown keypaths (overrides strict_fields_validation in config.toml)\\\\n\\\\n      --extended-information\\\\n          Include results, queryId, warnings, and statistics in the stdout response\\\\n\\\\n  -h, --help\\\\n          Print help (see a summary with '-h')\\\\n\\\\nGlobal Options:\\\\n  -p, --profile <PROFILE>\\\\n          Profile(s) to use. Repeat to fan out across multiple profiles simultaneously. Overrides the default profile set in config\\\\n          \\\\n          [env: CX_PROFILE=]\\\\n\\\\n      --label <LABEL>\\\\n          Run against every profile that has one of these labels. Repeat the flag or pass a comma-separated list (`--label prod,eu`). Matching profiles fan out like repeated --profile and can be combined with it\\\\n\\\\n      --api-key <API_KEY>\\\\n          Coralogix API key (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_API_KEY]\\\\n\\\\n      --region <REGION>\\\\n          Coralogix region (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_REGION=eu2]\\\\n\\\\n      --http-timeout <HTTP_TIMEOUT>\\\\n          HTTP request timeout in seconds\\\\n          \\\\n          [env: CX_HTTP_TIMEOUT=]\\\\n\\\\n  -o, --output <OUTPUT>\\\\n          Output format: text, json, or toon. Overrides the default set in config\\\\n\\\\n          Possible values:\\\\n          - text: Human-readable text output (default)\\\\n          - json: Raw JSON output\\\\n          - toon: Token-aware, AI-agent-optimised TOON output\\\\n\\\\n      --yes\\\\n          Skip confirmation prompts for destructive operations\\\\n\\\\n      --read-only\\\\n          Block all write operations. Useful for safe agent/automation access\\\\n\\\\n      --no-console-link\\\\n          Suppress \\\\\\\"View in Coralogix\\\\\\\" console links (stderr line)\\\\n\\\\nExamples:\\\\n  cx spans 'filter $d.traceID == \\\\\\\"abc123\\\\\\\"'\\\\n  cx spans 'filter $l.serviceName == \\\\\\\"checkout\\\\\\\"' --start now-2h --limit 50\\\\n  cx spans 'groupby $l.operationName aggregate avg($m.duration) as avg_latency'\\\\n  cx spans 'filter $m.duration > 1000000' --tier archive -o json\\\\n\\\", \\\"stderr\\\": \\\"\\\"}\"}",
+      "result_size_bytes": 3332,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"Query spans using DataPrime syntax\\\\n\\\\nUsage: cx spans [OPTIONS] <QUERY>\\\\n\\\\nArguments:\\\\n  <QUERY>\\\\n          DataPrime query string. 'source spans' is automatically prepended if not present\\\\n\\\\nOptions:\\\\n      --start <START>\\\\n          Start time in ISO 8601 or relative format. e.g. \\\\\\\"2024-01-01T00:00:00Z\\\\\\\" or \\\\\\\"now-1h\\\\\\\"\\\\n          \\\\n          [default: now-1h]\\\\n\\\\n      --end <END>\\\\n          End time in ISO 8601 or relative format\\\\n          \\\\n          [default: now]\\\\n\\\\n      --limit <LIMIT>\\\\n          Maximum number of results\\\\n          \\\\n          [default: 200]\\\\n\\\\n      --tier <TIER>\\\\n          Storage tier to search. Overrides the profile's default_tier setting. If neither is set, defaults to archive\\\\n\\\\n          Possible values:\\\\n          - frequent: Hot storage: fast, recent data (default)\\\\n          - archive:  Cold/archive storage: long-term data\\\\n\\\\n      --strict-fields-validation\\\\n          Reject keypaths absent from the schema. Unknown fields otherwise only produce warnings. Default: strict_fields_validation in config.toml, else off\\\\n\\\\n      --no-strict-fields-validation\\\\n          Run queries with unknown keypaths (overrides strict_fields_validation in config.toml)\\\\n\\\\n      --extended-information\\\\n          Include results, queryId, warnings, and statistics in the stdout response\\\\n\\\\n  -h, --help\\\\n          Print help (see a summary with '-h')\\\\n\\\\nGlobal Options:\\\\n  -p, --profile <PROFILE>\\\\n          Profile(s) to use. Repeat to fan out across multiple profiles simultaneously. Overrides the default profile set in config\\\\n          \\\\n          [env: CX_PROFILE=]\\\\n\\\\n      --label <LABEL>\\\\n          Run against every profile that has one of these labels. Repeat the flag or pass a comma-separated list (`--label prod,eu`). Matching profiles fan out like repeated --profile and can be combined with it\\\\n\\\\n      --api-key <API_KEY>\\\\n          Coralogix API key (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_API_KEY]\\\\n\\\\n      --region <REGION>\\\\n          Coralogix region (overrides a single profile; incompatible with multiple --profile)\\\\n          \\\\n          [env: CX_REGION=eu2]\\\\n\\\\n      --http-timeout <HTTP_TIMEOUT>\\\\n          HTTP request timeout in seconds\\\\n          \\\\n          [env: CX_HTTP_TIMEOUT=]\\\\n\\\\n  -o, --output <OUTPUT>\\\\n          Output format: text, json, or toon. Overrides the default set in config\\\\n\\\\n          Possible values:\\\\n          - text: Human-readable text output (default)\\\\n          - json: Raw JSON output\\\\n          - toon: Token-aware, AI-agent-optimised TOON output\\\\n\\\\n      --yes\\\\n          Skip confirmation prompts for destructive operations\\\\n\\\\n      --read-only\\\\n          Block all write operations. Useful for safe agent/automation access\\\\n\\\\n      --no-console-link\\\\n          Suppress \\\\\\\"View in Coralogix\\\\\\\" console links (stderr line)\\\\n\\\\nExamples:\\\\n  cx spans 'filter $d.traceID == \\\\\\\"abc123\\\\\\\"'\\\\n  cx spans 'filter $l.serviceName == \\\\\\\"checkout\\\\\\\"' --start now-2h --limit 50\\\\n  cx spans 'groupby $l.operationName aggregate avg($m.duration) as avg_latency'\\\\n  cx spans 'filter $m.duration > 1000000' --tier archive -o json\\\\n\\\", \\\"stderr\\\": \\\"\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:35.501000Z",
+      "ended_at": "2026-12-14T09:31:35.526000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01DsE1CG15einV7muniHr1jW",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "service-catalog",
+          "entity-types"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"+-----------------------------------+-----------------------+-----------------------+\\\\n| Entity Type                       | ID                    | Display Name          |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_TRANSACTION           | transaction           | Transaction           |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_SERVICE               | service               | Service               |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_DATABASE              | database              | Database              |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_OPERATION             | operation             | Operation             |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_DATABASE_OPERATION    | database_operation    | Database Operation    |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_JVM                   | jvm                   | JVM                   |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_JVM_GC                | jvm-gc                | JVM GC                |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_K8S_POD               | k8s-pod               | K8s Pod               |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_MESSAGING_DESTINATION | messaging-destination | Messaging Destination |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n\\\", \\\"stderr\\\": \\\"Fetching entity types...\\\\n\\\"}\"}",
+      "result_size_bytes": 1942,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"+-----------------------------------+-----------------------+-----------------------+\\\\n| Entity Type                       | ID                    | Display Name          |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_TRANSACTION           | transaction           | Transaction           |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_SERVICE               | service               | Service               |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_DATABASE              | database              | Database              |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_OPERATION             | operation             | Operation             |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_DATABASE_OPERATION    | database_operation    | Database Operation    |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_JVM                   | jvm                   | JVM                   |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_JVM_GC                | jvm-gc                | JVM GC                |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_K8S_POD               | k8s-pod               | K8s Pod               |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n| ENTITY_TYPE_MESSAGING_DESTINATION | messaging-destination | Messaging Destination |\\\\n+-----------------------------------+-----------------------+-----------------------+\\\\n\\\", \\\"stderr\\\": \\\"Fetching entity types...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:36.509000Z",
+      "ended_at": "2026-12-14T09:31:36.926000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01C5yHvtpbCHA9oQrG4TqX5G",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "service-catalog",
+          "entity-data",
+          "service",
+          "checkout",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--column",
+          "latency_p99"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Fetching entity data for 'checkout' (service)...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Column 'latency_p99' not available. Available: p50, p75, p90, p95, p99, avgLatency, totalRequests, throughput, errorRate, totalErrors, errorsPerSecond, errorRpm, totalResponseTime, maxThroughput, maxErrorsPerMinute, apdex, apdexBreakdownOverTime, errorGroups, requestsOverTime, avgLatencyOverTime, errorRateOverTime, totalErrorsOverTime, successfulRequests, firstAppearance, lastAppearance, timeConsumingQueries, timeConsumingQueriesOvertime, timeConsumingDependencies, timeConsumingDependenciesOvertime, incomingRequests, outgoingRequests, internalRequests, internalErrors, internalErrorsRate, outgoingErrors, outgoingErrorsRate, isActive, dependencyLatencyPerRequest, jvmUsedBytes, jvmCommittedBytes, jvmMaxBytes, jvmHeapUsedPercent, jvmUsedBytesMin, jvmUsedBytesMax, jvmUsedBytesNonHeap, jvmCommittedBytesNonHeap, jvmMaxBytesNonHeap, jvmThreadCount, jvmThreadsState, jvmThreadCountMin, jvmThreadCountMax, jvmCpuRecentUtilization, jvmCpuUtilization, jvmCpuUtilizationMin, jvmCpuUtilizationMax, jvmCpuCount, jvmClassLoaded, jvmClassUnloaded, jvmClassCount, jvmMemoryUsedAfterLastGc, jvmGcDuration, jvmGcOverhead, jvmGcDurationP50, jvmGcDurationP95, jvmGcDurationP99, jvmGcEventRate, jvmMinorGcEventRate, jvmMajorGcEventRate, jvmGcMemoryPromoted, jvmGcOverheadMin, jvmGcOverheadMax, jvmGcDurationP99Min, jvmGcDurationP99Max, nodejsV8EventLoopUtilization, nodejsV8EventLoopDelayP50, nodejsV8EventLoopDelayP90, nodejsV8EventLoopDelayP99, nodejsV8EventLoopDelayMean, nodejsV8EventLoopDelayMin, nodejsV8EventLoopDelayMax, nodejsV8EventLoopDelayStddev, nodejsV8HeapUsedBytes, nodejsV8HeapLimitBytes, nodejsV8HeapUsedPercent, nodejsV8HeapSpaceAvailableBytes, nodejsV8HeapSpacePhysicalBytes, nodejsV8HeapUsedBytesMin, nodejsV8HeapUsedBytesMax, nodejsV8GcDurationP50, nodejsV8GcDurationP95, nodejsV8GcDurationP99, nodejsV8GcPause, nodejsV8GcEventRate, nodejsV8GcMinorEventRate, nodejsV8GcMajorEventRate, nodejsV8GcIncrementalEventRate, nodejsV8GcTimeShare, nodejsV8GcDurationMin, nodejsV8GcDurationMax, pythonCpuUtilization, pythonCpuTime, pythonCpuTimeUser, pythonCpuTimeSystem, pythonMemoryBytes, pythonMemoryRssBytes, pythonMemoryVmsBytes, pythonThreadCount, pythonContextSwitches, pythonContextSwitchesVoluntary, pythonContextSwitchesInvoluntary, pythonGcCount, pythonGcCollections, pythonGcCollectedObjects, pythonGcUncollectableObjects, goGoroutineCount, goProcessorLimit, goConfigGogc, goMemoryLimitBytes, goMemoryUsedBytes, goMemoryUsedStackBytes, goMemoryUsedOtherBytes, goMemoryGcGoalBytes, goMemoryAllocated, goMemoryAllocations, goScheduleDurationP50, goScheduleDurationP90, goScheduleDurationP99, goScheduleLatency, goScheduleEventCount, networkTcpRtt, networkTcpRttP50, networkTcpRttP95, networkTcpRttP99, networkTcpSuccessfulConnections, networkTcpFailedConnections, networkTcpConnectionSuccessRate, networkTcpInboundRtt, networkTcpInboundRttP50, networkTcpInboundRttP95, networkTcpInboundRttP99, networkTcpInboundSuccessfulConnections, networkTcpInboundFailedConnections, networkTcpInboundConnectionSuccessRate, networkTcpRetransmits, networkTcpRetransmitsCount, networkTcpBytesTransferred\\\\n\\\"}\"}",
+      "result_size_bytes": 3298,
+      "classification": "rejected",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Fetching entity data for 'checkout' (service)...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Column 'latency_p99' not available. Available: p50, p75, p90, p95, p99, avgLatency, totalRequests, throughput, errorRate, totalErrors, errorsPerSecond, errorRpm, totalResponseTime, maxThroughput, maxErrorsPerMinute, apdex, apdexBreakdownOverTime, errorGroups, requestsOverTime, avgLatencyOverTime, errorRateOverTime, totalErrorsOverTime, successfulRequests, firstAppearance, lastAppearance, timeConsumingQueries, timeConsumingQueriesOvertime, timeConsumingDependencies, timeConsumingDependenciesOvertime, incomingRequests, outgoingRequests, internalRequests, internalErrors, internalErrorsRate, outgoingErrors, outgoingErrorsRate, isActive, dependencyLatencyPerRequest, jvmUsedBytes, jvmCommittedBytes, jvmMaxBytes, jvmHeapUsedPercent, jvmUsedBytesMin, jvmUsedBytesMax, jvmUsedBytesNonHeap, jvmCommittedBytesNonHeap, jvmMaxBytesNonHeap, jvmThreadCount, jvmThreadsState, jvmThreadCountMin, jvmThreadCountMax, jvmCpuRecentUtilization, jvmCpuUtilization, jvmCpuUtilizationMin, jvmCpuUtilizationMax, jvmCpuCount, jvmClassLoaded, jvmClassUnloaded, jvmClassCount, jvmMemoryUsedAfterLastGc, jvmGcDuration, jvmGcOverhead, jvmGcDurationP50, jvmGcDurationP95, jvmGcDurationP99, jvmGcEventRate, jvmMinorGcEventRate, jvmMajorGcEventRate, jvmGcMemoryPromoted, jvmGcOverheadMin, jvmGcOverheadMax, jvmGcDurationP99Min, jvmGcDurationP99Max, nodejsV8EventLoopUtilization, nodejsV8EventLoopDelayP50, nodejsV8EventLoopDelayP90, nodejsV8EventLoopDelayP99, nodejsV8EventLoopDelayMean, nodejsV8EventLoopDelayMin, nodejsV8EventLoopDelayMax, nodejsV8EventLoopDelayStddev, nodejsV8HeapUsedBytes, nodejsV8HeapLimitBytes, nodejsV8HeapUsedPercent, nodejsV8HeapSpaceAvailableBytes, nodejsV8HeapSpacePhysicalBytes, nodejsV8HeapUsedBytesMin, nodejsV8HeapUsedBytesMax, nodejsV8GcDurationP50, nodejsV8GcDurationP95, nodejsV8GcDurationP99, nodejsV8GcPause, nodejsV8GcEventRate, nodejsV8GcMinorEventRate, nodejsV8GcMajorEventRate, nodejsV8GcIncrementalEventRate, nodejsV8GcTimeShare, nodejsV8GcDurationMin, nodejsV8GcDurationMax, pythonCpuUtilization, pythonCpuTime, pythonCpuTimeUser, pythonCpuTimeSystem, pythonMemoryBytes, pythonMemoryRssBytes, pythonMemoryVmsBytes, pythonThreadCount, pythonContextSwitches, pythonContextSwitchesVoluntary, pythonContextSwitchesInvoluntary, pythonGcCount, pythonGcCollections, pythonGcCollectedObjects, pythonGcUncollectableObjects, goGoroutineCount, goProcessorLimit, goConfigGogc, goMemoryLimitBytes, goMemoryUsedBytes, goMemoryUsedStackBytes, goMemoryUsedOtherBytes, goMemoryGcGoalBytes, goMemoryAllocated, goMemoryAllocations, goScheduleDurationP50, goScheduleDurationP90, goScheduleDurationP99, goScheduleLatency, goScheduleEventCount, networkTcpRtt, networkTcpRttP50, networkTcpRttP95, networkTcpRttP99, networkTcpSuccessfulConnections, networkTcpFailedConnections, networkTcpConnectionSuccessRate, networkTcpInboundRtt, networkTcpInboundRttP50, networkTcpInboundRttP95, networkTcpInboundRttP99, networkTcpInboundSuccessfulConnections, networkTcpInboundFailedConnections, networkTcpInboundConnectionSuccessRate, networkTcpRetransmits, networkTcpRetransmitsCount, networkTcpBytesTransferred\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exit 1: error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:36.833000Z",
+      "ended_at": "2026-12-14T09:31:37.340000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016A23dzQrTtzYbeUorGiXFv",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "service-catalog",
+          "entities",
+          "operation",
+          "-o",
+          "json"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"[]\\\\n\\\", \\\"stderr\\\": \\\"Fetching entities of type 'operation'...\\\\n\\\"}\"}",
+      "result_size_bytes": 115,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"[]\\\\n\\\", \\\"stderr\\\": \\\"Fetching entities of type 'operation'...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:38.973000Z",
+      "ended_at": "2026-12-14T09:31:39.388000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0152ezYchCnP9RLDGeiaHpFt",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "service-catalog",
+          "entity-data",
+          "service",
+          "checkout",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--column",
+          "p95",
+          "--column",
+          "totalRequests",
+          "--column",
+          "totalErrors",
+          "--column",
+          "errorRate",
+          "-o",
+          "json"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"rows\\\\\\\": [\\\\n    {\\\\n      \\\\\\\"service_name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"errorRate\\\\\\\": 0,\\\\n      \\\\\\\"p95\\\\\\\": 117.16129032258064,\\\\n      \\\\\\\"totalErrors\\\\\\\": 0,\\\\n      \\\\\\\"totalRequests\\\\\\\": 125\\\\n    }\\\\n  ],\\\\n  \\\\\\\"columns\\\\\\\": [\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"p95\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"P95 Latency\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_MILLISECONDS\\\\\\\"\\\\n    },\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"totalRequests\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"Total Requests\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_REQUESTS\\\\\\\"\\\\n    },\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"totalErrors\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"Total Errors\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_REQUESTS\\\\\\\"\\\\n    },\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"errorRate\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"Error Rate\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_PERCENT\\\\\\\"\\\\n    }\\\\n  ]\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Fetching entity data for 'checkout' (service)...\\\\n\\\"}\"}",
+      "result_size_bytes": 993,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"rows\\\\\\\": [\\\\n    {\\\\n      \\\\\\\"service_name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"errorRate\\\\\\\": 0,\\\\n      \\\\\\\"p95\\\\\\\": 117.16129032258064,\\\\n      \\\\\\\"totalErrors\\\\\\\": 0,\\\\n      \\\\\\\"totalRequests\\\\\\\": 125\\\\n    }\\\\n  ],\\\\n  \\\\\\\"columns\\\\\\\": [\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"p95\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"P95 Latency\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_MILLISECONDS\\\\\\\"\\\\n    },\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"totalRequests\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"Total Requests\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_REQUESTS\\\\\\\"\\\\n    },\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"totalErrors\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"Total Errors\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_REQUESTS\\\\\\\"\\\\n    },\\\\n    {\\\\n      \\\\\\\"id\\\\\\\": \\\\\\\"errorRate\\\\\\\",\\\\n      \\\\\\\"display_name\\\\\\\": \\\\\\\"Error Rate\\\\\\\",\\\\n      \\\\\\\"unit\\\\\\\": \\\\\\\"UNIT_PERCENT\\\\\\\"\\\\n    }\\\\n  ]\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Fetching entity data for 'checkout' (service)...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:39.408000Z",
+      "ended_at": "2026-12-14T09:31:39.805000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Vwqfvh4TzZqBJX6cMBF2Xd",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' | groupby $l.operationName aggregate count() as requests, percentile($m.duration, 95) as p95_ns",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "200",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Querying...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Compilation errors:\\\\n     - percentile must be a number between 0 and 1 at [0:105-0:116]: $m.duration\\\\n\\\"}\"}",
+      "result_size_bytes": 266,
+      "classification": "rejected",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Querying...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Compilation errors:\\\\n     - percentile must be a number between 0 and 1 at [0:105-0:116]: $m.duration\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exit 1: error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:41.948000Z",
+      "ended_at": "2026-12-14T09:31:42.631000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016vSsBAwDm4JfmFWuX2jQoP",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' | groupby $l.operationName aggregate count() as requests, percentile($m.duration, 0.95) as p95_ns",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "200",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Querying...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Compilation errors:\\\\n     - percentile must be a number between 0 and 1 at [0:105-0:116]: $m.duration\\\\n\\\"}\"}",
+      "result_size_bytes": 266,
+      "classification": "rejected",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Querying...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Compilation errors:\\\\n     - percentile must be a number between 0 and 1 at [0:105-0:116]: $m.duration\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exit 1: error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:43.998000Z",
+      "ended_at": "2026-12-14T09:31:44.407000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01XpkfZVsx4HUSdBM7GoMJzV",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' | groupby $l.operationName aggregate count() as requests",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "200",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.ProductCatalogService/GetProduct\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 245\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CurrencyService/Convert\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 369\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"HTTP POST\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 372\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CartService/EmptyCart\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"orders publish\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CartService/GetCart\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.PaymentService/Charge\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"prepareOrderItemsAndShippingQuoteFromCart\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"98b68c12-fe8a-491b-ad98-0db1a303e7bb\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"109\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"9\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"134041\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"4800\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "result_size_bytes": 2029,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.ProductCatalogService/GetProduct\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 245\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CurrencyService/Convert\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 369\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"HTTP POST\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 372\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CartService/EmptyCart\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"orders publish\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CartService/GetCart\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.PaymentService/Charge\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"prepareOrderItemsAndShippingQuoteFromCart\\\\\\\",\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"98b68c12-fe8a-491b-ad98-0db1a303e7bb\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"109\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"9\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"134041\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"4800\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:46.094000Z",
+      "ended_at": "2026-12-14T09:31:46.614000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019R2ou5MY4yU3UpXJA3X3fy",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' && $l.operationName == 'oteldemo.CheckoutService/PlaceOrder' | groupby $l.operationName aggregate count() as requests, percentile(0.95, $m.duration) as p95_duration",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "10",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n  \\\\\\\"p95_duration\\\\\\\": 88177.34999999999,\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"27523472-bfe5-487e-b90a-4fd08c669443\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"85\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"279134\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"2624\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "result_size_bytes": 1280,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n  \\\\\\\"p95_duration\\\\\\\": 88177.34999999999,\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"27523472-bfe5-487e-b90a-4fd08c669443\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"85\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"279134\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"2624\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:50.149000Z",
+      "ended_at": "2026-12-14T09:31:50.630000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01FcuCcXdkTAkFTSVcvsLFKz",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' && $l.operationName == 'oteldemo.CheckoutService/PlaceOrder' | limit 3",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "3",
+          "--tier",
+          "archive",
+          "-o",
+          "json"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"[\\\\n  {\\\\n    \\\\\\\"metadata\\\\\\\": {\\\\n      \\\\\\\"cxEventId\\\\\\\": \\\\\\\"6895ab82-8962-4f40-a6fd-37db21b5d98b\\\\\\\",\\\\n      \\\\\\\"duration\\\\\\\": \\\\\\\"68665\\\\\\\",\\\\n      \\\\\\\"endTime\\\\\\\": \\\\\\\"1797221747966994\\\\\\\",\\\\n      \\\\\\\"priorityClass\\\\\\\": \\\\\\\"high\\\\\\\",\\\\n      \\\\\\\"timestamp\\\\\\\": \\\\\\\"1797221747898329000\\\\\\\",\\\\n      \\\\\\\"timestampMillis\\\\\\\": \\\\\\\"1797221747898\\\\\\\"\\\\n    },\\\\n    \\\\\\\"labels\\\\\\\": {\\\\n      \\\\\\\"applicationName\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n      \\\\\\\"env\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"subsystemName\\\\\\\": \\\\\\\"checkout\\\\\\\"\\\\n    },\\\\n    \\\\\\\"userData\\\\\\\": {\\\\n      \\\\\\\"duration\\\\\\\": 68665,\\\\n      \\\\\\\"endTime\\\\\\\": 1797221747966994,\\\\n      \\\\\\\"flags\\\\\\\": 1,\\\\n      \\\\\\\"flattenedLinks\\\\\\\": \\\\\\\"traceId-6b112bd6dfe55c24961038dc39040bf5:spanId-1c09754f6307398f:linkType-CHILD_OF\\\\\\\",\\\\n      \\\\\\\"logs\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"prepared\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221747927722\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.payment.transaction.id\\\\\\\": \\\\\\\"85504563-7147-4d0a-8239-305ea700a627\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"charged\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221747937725\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"bdacdf46-282a-427e-9bab-08535a79e324\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"shipped\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221747938360\\\\n        }\\\\n      ],\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"parentId\\\\\\\": \\\\\\\"1c09754f6307398f\\\\\\\",\\\\n      \\\\\\\"process\\\\\\\": {\\\\n        \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"tags\\\\\\\": {\\\\n          \\\\\\\"deployment.environment\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"deployment.environment.name\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"host.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.cluster.uid\\\\\\\": \\\\\\\"d741423f-01f4-4389-aa34-c914259651b1\\\\\\\",\\\\n          \\\\\\\"k8s.deployment.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"k8s.namespace.name\\\\\\\": \\\\\\\"demo\\\\\\\",\\\\n          \\\\\\\"k8s.node.name\\\\\\\": \\\\\\\"otel-cli-20261214-control-plane\\\\\\\",\\\\n          \\\\\\\"k8s.pod.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.pod.start_time\\\\\\\": \\\\\\\"2026-12-14T03:36:41Z\\\\\\\",\\\\n          \\\\\\\"k8s.pod.uid\\\\\\\": \\\\\\\"c18822a4-925e-4012-972a-4ce8090b07ca\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.name\\\\\\\": \\\\\\\"checkout-7cc8847584\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.uid\\\\\\\": \\\\\\\"a0c4d0ff-1605-4073-a8d5-58d86f548bd0\\\\\\\",\\\\n          \\\\\\\"os.description\\\\\\\": \\\\\\\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-7cc8847584-255g6 example-linuxkit example-kernel-build aarch64)\\\\\\\",\\\\n          \\\\\\\"os.type\\\\\\\": \\\\\\\"linux\\\\\\\",\\\\n          \\\\\\\"process.command_args\\\\\\\": \\\\\\\"[\\\\\\\\\\\\\\\"./checkout\\\\\\\\\\\\\\\"]\\\\\\\",\\\\n          \\\\\\\"process.executable.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"process.executable.path\\\\\\\": \\\\\\\"/usr/src/app/checkout\\\\\\\",\\\\n          \\\\\\\"process.owner\\\\\\\": \\\\\\\"nonroot\\\\\\\",\\\\n          \\\\\\\"process.pid\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n          \\\\\\\"process.runtime.description\\\\\\\": \\\\\\\"go version go1.27.1 linux/arm64\\\\\\\",\\\\n          \\\\\\\"process.runtime.name\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"process.runtime.version\\\\\\\": \\\\\\\"go1.27.1\\\\\\\",\\\\n          \\\\\\\"service.criticality\\\\\\\": \\\\\\\"critical\\\\\\\",\\\\n          \\\\\\\"service.namespace\\\\\\\": \\\\\\\"opentelemetry-demo\\\\\\\",\\\\n          \\\\\\\"service.version\\\\\\\": \\\\\\\"3.1.0\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.language\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.name\\\\\\\": \\\\\\\"opentelemetry\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.version\\\\\\\": \\\\\\\"1.46.0\\\\\\\"\\\\n        }\\\\n      },\\\\n      \\\\\\\"references\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"refType\\\\\\\": \\\\\\\"CHILD_OF\\\\\\\",\\\\n          \\\\\\\"spanID\\\\\\\": \\\\\\\"1c09754f6307398f\\\\\\\",\\\\n          \\\\\\\"traceID\\\\\\\": \\\\\\\"6b112bd6dfe55c24961038dc39040bf5\\\\\\\"\\\\n        }\\\\n      ],\\\\n      \\\\\\\"spanID\\\\\\\": \\\\\\\"6b9bd5b19b0a7b66\\\\\\\",\\\\n      \\\\\\\"startTime\\\\\\\": 1797221747898329,\\\\n      \\\\\\\"startTimeMillis\\\\\\\": 1797221747898,\\\\n      \\\\\\\"tags\\\\\\\": {\\\\n        \\\\\\\"cx.application.name\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n        \\\\\\\"cx.event.id\\\\\\\": \\\\\\\"6895ab82-8962-4f40-a6fd-37db21b5d98b\\\\\\\",\\\\n        \\\\\\\"cx.subsystem.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"demo.order.amount\\\\\\\": \\\\\\\"18178.88\\\\\\\",\\\\n        \\\\\\\"demo.order.id\\\\\\\": \\\\\\\"0a2a7d92-f775-11f1-9948-3e2dff3c8db2\\\\\\\",\\\\n        \\\\\\\"demo.order.items.count\\\\\\\": \\\\\\\"2\\\\\\\",\\\\n        \\\\\\\"demo.shipping.amount\\\\\\\": \\\\\\\"53.93\\\\\\\",\\\\n        \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"bdacdf46-282a-427e-9bab-08535a79e324\\\\\\\",\\\\n        \\\\\\\"demo.user_context.selected_currency\\\\\\\": \\\\\\\"USD\\\\\\\",\\\\n        \\\\\\\"otel.library.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.library.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.scope.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.scope.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.span.parent.origin\\\\\\\": \\\\\\\"remote\\\\\\\",\\\\n        \\\\\\\"rpc.method\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n        \\\\\\\"rpc.response.status_code\\\\\\\": \\\\\\\"OK\\\\\\\",\\\\n        \\\\\\\"rpc.system.name\\\\\\\": \\\\\\\"grpc\\\\\\\",\\\\n        \\\\\\\"server.address\\\\\\\": \\\\\\\"10.244.0.29\\\\\\\",\\\\n        \\\\\\\"server.port\\\\\\\": \\\\\\\"8080\\\\\\\",\\\\n        \\\\\\\"span.kind\\\\\\\": \\\\\\\"server\\\\\\\",\\\\n        \\\\\\\"user.id\\\\\\\": \\\\\\\"0a2515c4-f775-11f1-9d34-127368b16f98\\\\\\\"\\\\n      },\\\\n      \\\\\\\"traceID\\\\\\\": \\\\\\\"6b112bd6dfe55c24961038dc39040bf5\\\\\\\"\\\\n    }\\\\n  },\\\\n  {\\\\n    \\\\\\\"metadata\\\\\\\": {\\\\n      \\\\\\\"cxEventId\\\\\\\": \\\\\\\"d2a5a9e5-3df8-41ec-91b1-a8696a81f0d5\\\\\\\",\\\\n      \\\\\\\"duration\\\\\\\": \\\\\\\"29336\\\\\\\",\\\\n      \\\\\\\"endTime\\\\\\\": \\\\\\\"1797221749572428\\\\\\\",\\\\n      \\\\\\\"priorityClass\\\\\\\": \\\\\\\"high\\\\\\\",\\\\n      \\\\\\\"timestamp\\\\\\\": \\\\\\\"1797221749543092000\\\\\\\",\\\\n      \\\\\\\"timestampMillis\\\\\\\": \\\\\\\"1797221749543\\\\\\\"\\\\n    },\\\\n    \\\\\\\"labels\\\\\\\": {\\\\n      \\\\\\\"applicationName\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n      \\\\\\\"env\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"subsystemName\\\\\\\": \\\\\\\"checkout\\\\\\\"\\\\n    },\\\\n    \\\\\\\"userData\\\\\\\": {\\\\n      \\\\\\\"duration\\\\\\\": 29336,\\\\n      \\\\\\\"endTime\\\\\\\": 1797221749572428,\\\\n      \\\\\\\"flags\\\\\\\": 1,\\\\n      \\\\\\\"flattenedLinks\\\\\\\": \\\\\\\"traceId-429ba2e08d59c0f0845f5c26196246d6:spanId-fef91d196c2f2755:linkType-CHILD_OF\\\\\\\",\\\\n      \\\\\\\"logs\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"prepared\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221749552007\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.payment.transaction.id\\\\\\\": \\\\\\\"92e952bb-d00b-40af-9ade-c58c28e9cadf\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"charged\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221749556342\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"47880f71-5846-40a8-a8df-2810a0798fcb\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"shipped\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221749556737\\\\n        }\\\\n      ],\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"parentId\\\\\\\": \\\\\\\"fef91d196c2f2755\\\\\\\",\\\\n      \\\\\\\"process\\\\\\\": {\\\\n        \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"tags\\\\\\\": {\\\\n          \\\\\\\"deployment.environment\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"deployment.environment.name\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"host.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.cluster.uid\\\\\\\": \\\\\\\"d741423f-01f4-4389-aa34-c914259651b1\\\\\\\",\\\\n          \\\\\\\"k8s.deployment.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"k8s.namespace.name\\\\\\\": \\\\\\\"demo\\\\\\\",\\\\n          \\\\\\\"k8s.node.name\\\\\\\": \\\\\\\"otel-cli-20261214-control-plane\\\\\\\",\\\\n          \\\\\\\"k8s.pod.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.pod.start_time\\\\\\\": \\\\\\\"2026-12-14T03:36:41Z\\\\\\\",\\\\n          \\\\\\\"k8s.pod.uid\\\\\\\": \\\\\\\"c18822a4-925e-4012-972a-4ce8090b07ca\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.name\\\\\\\": \\\\\\\"checkout-7cc8847584\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.uid\\\\\\\": \\\\\\\"a0c4d0ff-1605-4073-a8d5-58d86f548bd0\\\\\\\",\\\\n          \\\\\\\"os.description\\\\\\\": \\\\\\\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-7cc8847584-255g6 example-linuxkit example-kernel-build aarch64)\\\\\\\",\\\\n          \\\\\\\"os.type\\\\\\\": \\\\\\\"linux\\\\\\\",\\\\n          \\\\\\\"process.command_args\\\\\\\": \\\\\\\"[\\\\\\\\\\\\\\\"./checkout\\\\\\\\\\\\\\\"]\\\\\\\",\\\\n          \\\\\\\"process.executable.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"process.executable.path\\\\\\\": \\\\\\\"/usr/src/app/checkout\\\\\\\",\\\\n          \\\\\\\"process.owner\\\\\\\": \\\\\\\"nonroot\\\\\\\",\\\\n          \\\\\\\"process.pid\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n          \\\\\\\"process.runtime.description\\\\\\\": \\\\\\\"go version go1.27.1 linux/arm64\\\\\\\",\\\\n          \\\\\\\"process.runtime.name\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"process.runtime.version\\\\\\\": \\\\\\\"go1.27.1\\\\\\\",\\\\n          \\\\\\\"service.criticality\\\\\\\": \\\\\\\"critical\\\\\\\",\\\\n          \\\\\\\"service.namespace\\\\\\\": \\\\\\\"opentelemetry-demo\\\\\\\",\\\\n          \\\\\\\"service.version\\\\\\\": \\\\\\\"3.1.0\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.language\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.name\\\\\\\": \\\\\\\"opentelemetry\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.version\\\\\\\": \\\\\\\"1.46.0\\\\\\\"\\\\n        }\\\\n      },\\\\n      \\\\\\\"references\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"refType\\\\\\\": \\\\\\\"CHILD_OF\\\\\\\",\\\\n          \\\\\\\"spanID\\\\\\\": \\\\\\\"fef91d196c2f2755\\\\\\\",\\\\n          \\\\\\\"traceID\\\\\\\": \\\\\\\"429ba2e08d59c0f0845f5c26196246d6\\\\\\\"\\\\n        }\\\\n      ],\\\\n      \\\\\\\"spanID\\\\\\\": \\\\\\\"6eec7d8e09be39c7\\\\\\\",\\\\n      \\\\\\\"startTime\\\\\\\": 1797221749543092,\\\\n      \\\\\\\"startTimeMillis\\\\\\\": 1797221749543,\\\\n      \\\\\\\"tags\\\\\\\": {\\\\n        \\\\\\\"cx.application.name\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n        \\\\\\\"cx.event.id\\\\\\\": \\\\\\\"d2a5a9e5-3df8-41ec-91b1-a8696a81f0d5\\\\\\\",\\\\n        \\\\\\\"cx.subsystem.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"demo.order.amount\\\\\\\": \\\\\\\"437.87\\\\\\\",\\\\n        \\\\\\\"demo.order.id\\\\\\\": \\\\\\\"0b256a70-f775-11f1-9948-3e2dff3c8db2\\\\\\\",\\\\n        \\\\\\\"demo.order.items.count\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n        \\\\\\\"demo.shipping.amount\\\\\\\": \\\\\\\"17.98\\\\\\\",\\\\n        \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"47880f71-5846-40a8-a8df-2810a0798fcb\\\\\\\",\\\\n        \\\\\\\"demo.user_context.selected_currency\\\\\\\": \\\\\\\"USD\\\\\\\",\\\\n        \\\\\\\"otel.library.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.library.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.scope.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.scope.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.span.parent.origin\\\\\\\": \\\\\\\"remote\\\\\\\",\\\\n        \\\\\\\"rpc.method\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n        \\\\\\\"rpc.response.status_code\\\\\\\": \\\\\\\"OK\\\\\\\",\\\\n        \\\\\\\"rpc.system.name\\\\\\\": \\\\\\\"grpc\\\\\\\",\\\\n        \\\\\\\"server.address\\\\\\\": \\\\\\\"10.244.0.29\\\\\\\",\\\\n        \\\\\\\"server.port\\\\\\\": \\\\\\\"8080\\\\\\\",\\\\n        \\\\\\\"span.kind\\\\\\\": \\\\\\\"server\\\\\\\",\\\\n        \\\\\\\"user.id\\\\\\\": \\\\\\\"0b22c598-f775-11f1-9d34-127368b16f98\\\\\\\"\\\\n      },\\\\n      \\\\\\\"traceID\\\\\\\": \\\\\\\"429ba2e08d59c0f0845f5c26196246d6\\\\\\\"\\\\n    }\\\\n  },\\\\n  {\\\\n    \\\\\\\"metadata\\\\\\\": {\\\\n      \\\\\\\"cxEventId\\\\\\\": \\\\\\\"e153d3a2-18f9-4bf3-b0f8-a8e6dcd75de3\\\\\\\",\\\\n      \\\\\\\"duration\\\\\\\": \\\\\\\"74228\\\\\\\",\\\\n      \\\\\\\"endTime\\\\\\\": \\\\\\\"1797221764868594\\\\\\\",\\\\n      \\\\\\\"priorityClass\\\\\\\": \\\\\\\"high\\\\\\\",\\\\n      \\\\\\\"timestamp\\\\\\\": \\\\\\\"1797221764794366000\\\\\\\",\\\\n      \\\\\\\"timestampMillis\\\\\\\": \\\\\\\"1797221764794\\\\\\\"\\\\n    },\\\\n    \\\\\\\"labels\\\\\\\": {\\\\n      \\\\\\\"applicationName\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n      \\\\\\\"env\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"subsystemName\\\\\\\": \\\\\\\"checkout\\\\\\\"\\\\n    },\\\\n    \\\\\\\"userData\\\\\\\": {\\\\n      \\\\\\\"duration\\\\\\\": 74228,\\\\n      \\\\\\\"endTime\\\\\\\": 1797221764868594,\\\\n      \\\\\\\"flags\\\\\\\": 1,\\\\n      \\\\\\\"flattenedLinks\\\\\\\": \\\\\\\"traceId-b1476e7d799042675372e74bab831f7d:spanId-c20e410b7e8a76ad:linkType-CHILD_OF\\\\\\\",\\\\n      \\\\\\\"logs\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"prepared\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221764815402\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.payment.transaction.id\\\\\\\": \\\\\\\"5fe77890-cbab-4256-870d-2eb0f604d38f\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"charged\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221764831232\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"efe9d6f5-6b8a-4cf6-af22-12746d49291b\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"shipped\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221764832671\\\\n        }\\\\n      ],\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"parentId\\\\\\\": \\\\\\\"c20e410b7e8a76ad\\\\\\\",\\\\n      \\\\\\\"process\\\\\\\": {\\\\n        \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"tags\\\\\\\": {\\\\n          \\\\\\\"deployment.environment\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"deployment.environment.name\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"host.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.cluster.uid\\\\\\\": \\\\\\\"d741423f-01f4-4389-aa34-c914259651b1\\\\\\\",\\\\n          \\\\\\\"k8s.deployment.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"k8s.namespace.name\\\\\\\": \\\\\\\"demo\\\\\\\",\\\\n          \\\\\\\"k8s.node.name\\\\\\\": \\\\\\\"otel-cli-20261214-control-plane\\\\\\\",\\\\n          \\\\\\\"k8s.pod.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.pod.start_time\\\\\\\": \\\\\\\"2026-12-14T03:36:41Z\\\\\\\",\\\\n          \\\\\\\"k8s.pod.uid\\\\\\\": \\\\\\\"c18822a4-925e-4012-972a-4ce8090b07ca\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.name\\\\\\\": \\\\\\\"checkout-7cc8847584\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.uid\\\\\\\": \\\\\\\"a0c4d0ff-1605-4073-a8d5-58d86f548bd0\\\\\\\",\\\\n          \\\\\\\"os.description\\\\\\\": \\\\\\\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-7cc8847584-255g6 example-linuxkit example-kernel-build aarch64)\\\\\\\",\\\\n          \\\\\\\"os.type\\\\\\\": \\\\\\\"linux\\\\\\\",\\\\n          \\\\\\\"process.command_args\\\\\\\": \\\\\\\"[\\\\\\\\\\\\\\\"./checkout\\\\\\\\\\\\\\\"]\\\\\\\",\\\\n          \\\\\\\"process.executable.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"process.executable.path\\\\\\\": \\\\\\\"/usr/src/app/checkout\\\\\\\",\\\\n          \\\\\\\"process.owner\\\\\\\": \\\\\\\"nonroot\\\\\\\",\\\\n          \\\\\\\"process.pid\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n          \\\\\\\"process.runtime.description\\\\\\\": \\\\\\\"go version go1.27.1 linux/arm64\\\\\\\",\\\\n          \\\\\\\"process.runtime.name\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"process.runtime.version\\\\\\\": \\\\\\\"go1.27.1\\\\\\\",\\\\n          \\\\\\\"service.criticality\\\\\\\": \\\\\\\"critical\\\\\\\",\\\\n          \\\\\\\"service.namespace\\\\\\\": \\\\\\\"opentelemetry-demo\\\\\\\",\\\\n          \\\\\\\"service.version\\\\\\\": \\\\\\\"3.1.0\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.language\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.name\\\\\\\": \\\\\\\"opentelemetry\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.version\\\\\\\": \\\\\\\"1.46.0\\\\\\\"\\\\n        }\\\\n      },\\\\n      \\\\\\\"references\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"refType\\\\\\\": \\\\\\\"CHILD_OF\\\\\\\",\\\\n          \\\\\\\"spanID\\\\\\\": \\\\\\\"c20e410b7e8a76ad\\\\\\\",\\\\n          \\\\\\\"traceID\\\\\\\": \\\\\\\"b1476e7d799042675372e74bab831f7d\\\\\\\"\\\\n        }\\\\n      ],\\\\n      \\\\\\\"spanID\\\\\\\": \\\\\\\"5c4b7fd4148e3e8c\\\\\\\",\\\\n      \\\\\\\"startTime\\\\\\\": 1797221764794366,\\\\n      \\\\\\\"startTimeMillis\\\\\\\": 1797221764794,\\\\n      \\\\\\\"tags\\\\\\\": {\\\\n        \\\\\\\"cx.application.name\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n        \\\\\\\"cx.event.id\\\\\\\": \\\\\\\"e153d3a2-18f9-4bf3-b0f8-a8e6dcd75de3\\\\\\\",\\\\n        \\\\\\\"cx.subsystem.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"demo.order.amount\\\\\\\": \\\\\\\"1253.89\\\\\\\",\\\\n        \\\\\\\"demo.order.id\\\\\\\": \\\\\\\"143ca90e-f775-11f1-9948-3e2dff3c8db2\\\\\\\",\\\\n        \\\\\\\"demo.order.items.count\\\\\\\": \\\\\\\"2\\\\\\\",\\\\n        \\\\\\\"demo.shipping.amount\\\\\\\": \\\\\\\"89.9\\\\\\\",\\\\n        \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"efe9d6f5-6b8a-4cf6-af22-12746d49291b\\\\\\\",\\\\n        \\\\\\\"demo.user_context.selected_currency\\\\\\\": \\\\\\\"USD\\\\\\\",\\\\n        \\\\\\\"otel.library.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.library.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.scope.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.scope.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.span.parent.origin\\\\\\\": \\\\\\\"remote\\\\\\\",\\\\n        \\\\\\\"rpc.method\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n        \\\\\\\"rpc.response.status_code\\\\\\\": \\\\\\\"OK\\\\\\\",\\\\n        \\\\\\\"rpc.system.name\\\\\\\": \\\\\\\"grpc\\\\\\\",\\\\n        \\\\\\\"server.address\\\\\\\": \\\\\\\"10.244.0.29\\\\\\\",\\\\n        \\\\\\\"server.port\\\\\\\": \\\\\\\"8080\\\\\\\",\\\\n        \\\\\\\"span.kind\\\\\\\": \\\\\\\"server\\\\\\\",\\\\n        \\\\\\\"user.id\\\\\\\": \\\\\\\"143836f4-f775-11f1-9d34-127368b16f98\\\\\\\"\\\\n      },\\\\n      \\\\\\\"traceID\\\\\\\": \\\\\\\"b1476e7d799042675372e74bab831f7d\\\\\\\"\\\\n    }\\\\n  }\\\\n]\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "result_size_bytes": 17289,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"[\\\\n  {\\\\n    \\\\\\\"metadata\\\\\\\": {\\\\n      \\\\\\\"cxEventId\\\\\\\": \\\\\\\"6895ab82-8962-4f40-a6fd-37db21b5d98b\\\\\\\",\\\\n      \\\\\\\"duration\\\\\\\": \\\\\\\"68665\\\\\\\",\\\\n      \\\\\\\"endTime\\\\\\\": \\\\\\\"1797221747966994\\\\\\\",\\\\n      \\\\\\\"priorityClass\\\\\\\": \\\\\\\"high\\\\\\\",\\\\n      \\\\\\\"timestamp\\\\\\\": \\\\\\\"1797221747898329000\\\\\\\",\\\\n      \\\\\\\"timestampMillis\\\\\\\": \\\\\\\"1797221747898\\\\\\\"\\\\n    },\\\\n    \\\\\\\"labels\\\\\\\": {\\\\n      \\\\\\\"applicationName\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n      \\\\\\\"env\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"subsystemName\\\\\\\": \\\\\\\"checkout\\\\\\\"\\\\n    },\\\\n    \\\\\\\"userData\\\\\\\": {\\\\n      \\\\\\\"duration\\\\\\\": 68665,\\\\n      \\\\\\\"endTime\\\\\\\": 1797221747966994,\\\\n      \\\\\\\"flags\\\\\\\": 1,\\\\n      \\\\\\\"flattenedLinks\\\\\\\": \\\\\\\"traceId-6b112bd6dfe55c24961038dc39040bf5:spanId-1c09754f6307398f:linkType-CHILD_OF\\\\\\\",\\\\n      \\\\\\\"logs\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"prepared\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221747927722\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.payment.transaction.id\\\\\\\": \\\\\\\"85504563-7147-4d0a-8239-305ea700a627\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"charged\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221747937725\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"bdacdf46-282a-427e-9bab-08535a79e324\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"shipped\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221747938360\\\\n        }\\\\n      ],\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"parentId\\\\\\\": \\\\\\\"1c09754f6307398f\\\\\\\",\\\\n      \\\\\\\"process\\\\\\\": {\\\\n        \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"tags\\\\\\\": {\\\\n          \\\\\\\"deployment.environment\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"deployment.environment.name\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"host.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.cluster.uid\\\\\\\": \\\\\\\"d741423f-01f4-4389-aa34-c914259651b1\\\\\\\",\\\\n          \\\\\\\"k8s.deployment.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"k8s.namespace.name\\\\\\\": \\\\\\\"demo\\\\\\\",\\\\n          \\\\\\\"k8s.node.name\\\\\\\": \\\\\\\"otel-cli-20261214-control-plane\\\\\\\",\\\\n          \\\\\\\"k8s.pod.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.pod.start_time\\\\\\\": \\\\\\\"2026-12-14T03:36:41Z\\\\\\\",\\\\n          \\\\\\\"k8s.pod.uid\\\\\\\": \\\\\\\"c18822a4-925e-4012-972a-4ce8090b07ca\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.name\\\\\\\": \\\\\\\"checkout-7cc8847584\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.uid\\\\\\\": \\\\\\\"a0c4d0ff-1605-4073-a8d5-58d86f548bd0\\\\\\\",\\\\n          \\\\\\\"os.description\\\\\\\": \\\\\\\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-7cc8847584-255g6 example-linuxkit example-kernel-build aarch64)\\\\\\\",\\\\n          \\\\\\\"os.type\\\\\\\": \\\\\\\"linux\\\\\\\",\\\\n          \\\\\\\"process.command_args\\\\\\\": \\\\\\\"[\\\\\\\\\\\\\\\"./checkout\\\\\\\\\\\\\\\"]\\\\\\\",\\\\n          \\\\\\\"process.executable.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"process.executable.path\\\\\\\": \\\\\\\"/usr/src/app/checkout\\\\\\\",\\\\n          \\\\\\\"process.owner\\\\\\\": \\\\\\\"nonroot\\\\\\\",\\\\n          \\\\\\\"process.pid\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n          \\\\\\\"process.runtime.description\\\\\\\": \\\\\\\"go version go1.27.1 linux/arm64\\\\\\\",\\\\n          \\\\\\\"process.runtime.name\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"process.runtime.version\\\\\\\": \\\\\\\"go1.27.1\\\\\\\",\\\\n          \\\\\\\"service.criticality\\\\\\\": \\\\\\\"critical\\\\\\\",\\\\n          \\\\\\\"service.namespace\\\\\\\": \\\\\\\"opentelemetry-demo\\\\\\\",\\\\n          \\\\\\\"service.version\\\\\\\": \\\\\\\"3.1.0\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.language\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.name\\\\\\\": \\\\\\\"opentelemetry\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.version\\\\\\\": \\\\\\\"1.46.0\\\\\\\"\\\\n        }\\\\n      },\\\\n      \\\\\\\"references\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"refType\\\\\\\": \\\\\\\"CHILD_OF\\\\\\\",\\\\n          \\\\\\\"spanID\\\\\\\": \\\\\\\"1c09754f6307398f\\\\\\\",\\\\n          \\\\\\\"traceID\\\\\\\": \\\\\\\"6b112bd6dfe55c24961038dc39040bf5\\\\\\\"\\\\n        }\\\\n      ],\\\\n      \\\\\\\"spanID\\\\\\\": \\\\\\\"6b9bd5b19b0a7b66\\\\\\\",\\\\n      \\\\\\\"startTime\\\\\\\": 1797221747898329,\\\\n      \\\\\\\"startTimeMillis\\\\\\\": 1797221747898,\\\\n      \\\\\\\"tags\\\\\\\": {\\\\n        \\\\\\\"cx.application.name\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n        \\\\\\\"cx.event.id\\\\\\\": \\\\\\\"6895ab82-8962-4f40-a6fd-37db21b5d98b\\\\\\\",\\\\n        \\\\\\\"cx.subsystem.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"demo.order.amount\\\\\\\": \\\\\\\"18178.88\\\\\\\",\\\\n        \\\\\\\"demo.order.id\\\\\\\": \\\\\\\"0a2a7d92-f775-11f1-9948-3e2dff3c8db2\\\\\\\",\\\\n        \\\\\\\"demo.order.items.count\\\\\\\": \\\\\\\"2\\\\\\\",\\\\n        \\\\\\\"demo.shipping.amount\\\\\\\": \\\\\\\"53.93\\\\\\\",\\\\n        \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"bdacdf46-282a-427e-9bab-08535a79e324\\\\\\\",\\\\n        \\\\\\\"demo.user_context.selected_currency\\\\\\\": \\\\\\\"USD\\\\\\\",\\\\n        \\\\\\\"otel.library.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.library.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.scope.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.scope.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.span.parent.origin\\\\\\\": \\\\\\\"remote\\\\\\\",\\\\n        \\\\\\\"rpc.method\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n        \\\\\\\"rpc.response.status_code\\\\\\\": \\\\\\\"OK\\\\\\\",\\\\n        \\\\\\\"rpc.system.name\\\\\\\": \\\\\\\"grpc\\\\\\\",\\\\n        \\\\\\\"server.address\\\\\\\": \\\\\\\"10.244.0.29\\\\\\\",\\\\n        \\\\\\\"server.port\\\\\\\": \\\\\\\"8080\\\\\\\",\\\\n        \\\\\\\"span.kind\\\\\\\": \\\\\\\"server\\\\\\\",\\\\n        \\\\\\\"user.id\\\\\\\": \\\\\\\"0a2515c4-f775-11f1-9d34-127368b16f98\\\\\\\"\\\\n      },\\\\n      \\\\\\\"traceID\\\\\\\": \\\\\\\"6b112bd6dfe55c24961038dc39040bf5\\\\\\\"\\\\n    }\\\\n  },\\\\n  {\\\\n    \\\\\\\"metadata\\\\\\\": {\\\\n      \\\\\\\"cxEventId\\\\\\\": \\\\\\\"d2a5a9e5-3df8-41ec-91b1-a8696a81f0d5\\\\\\\",\\\\n      \\\\\\\"duration\\\\\\\": \\\\\\\"29336\\\\\\\",\\\\n      \\\\\\\"endTime\\\\\\\": \\\\\\\"1797221749572428\\\\\\\",\\\\n      \\\\\\\"priorityClass\\\\\\\": \\\\\\\"high\\\\\\\",\\\\n      \\\\\\\"timestamp\\\\\\\": \\\\\\\"1797221749543092000\\\\\\\",\\\\n      \\\\\\\"timestampMillis\\\\\\\": \\\\\\\"1797221749543\\\\\\\"\\\\n    },\\\\n    \\\\\\\"labels\\\\\\\": {\\\\n      \\\\\\\"applicationName\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n      \\\\\\\"env\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"subsystemName\\\\\\\": \\\\\\\"checkout\\\\\\\"\\\\n    },\\\\n    \\\\\\\"userData\\\\\\\": {\\\\n      \\\\\\\"duration\\\\\\\": 29336,\\\\n      \\\\\\\"endTime\\\\\\\": 1797221749572428,\\\\n      \\\\\\\"flags\\\\\\\": 1,\\\\n      \\\\\\\"flattenedLinks\\\\\\\": \\\\\\\"traceId-429ba2e08d59c0f0845f5c26196246d6:spanId-fef91d196c2f2755:linkType-CHILD_OF\\\\\\\",\\\\n      \\\\\\\"logs\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"prepared\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221749552007\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.payment.transaction.id\\\\\\\": \\\\\\\"92e952bb-d00b-40af-9ade-c58c28e9cadf\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"charged\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221749556342\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"47880f71-5846-40a8-a8df-2810a0798fcb\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"shipped\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221749556737\\\\n        }\\\\n      ],\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"parentId\\\\\\\": \\\\\\\"fef91d196c2f2755\\\\\\\",\\\\n      \\\\\\\"process\\\\\\\": {\\\\n        \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"tags\\\\\\\": {\\\\n          \\\\\\\"deployment.environment\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"deployment.environment.name\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"host.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.cluster.uid\\\\\\\": \\\\\\\"d741423f-01f4-4389-aa34-c914259651b1\\\\\\\",\\\\n          \\\\\\\"k8s.deployment.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"k8s.namespace.name\\\\\\\": \\\\\\\"demo\\\\\\\",\\\\n          \\\\\\\"k8s.node.name\\\\\\\": \\\\\\\"otel-cli-20261214-control-plane\\\\\\\",\\\\n          \\\\\\\"k8s.pod.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.pod.start_time\\\\\\\": \\\\\\\"2026-12-14T03:36:41Z\\\\\\\",\\\\n          \\\\\\\"k8s.pod.uid\\\\\\\": \\\\\\\"c18822a4-925e-4012-972a-4ce8090b07ca\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.name\\\\\\\": \\\\\\\"checkout-7cc8847584\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.uid\\\\\\\": \\\\\\\"a0c4d0ff-1605-4073-a8d5-58d86f548bd0\\\\\\\",\\\\n          \\\\\\\"os.description\\\\\\\": \\\\\\\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-7cc8847584-255g6 example-linuxkit example-kernel-build aarch64)\\\\\\\",\\\\n          \\\\\\\"os.type\\\\\\\": \\\\\\\"linux\\\\\\\",\\\\n          \\\\\\\"process.command_args\\\\\\\": \\\\\\\"[\\\\\\\\\\\\\\\"./checkout\\\\\\\\\\\\\\\"]\\\\\\\",\\\\n          \\\\\\\"process.executable.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"process.executable.path\\\\\\\": \\\\\\\"/usr/src/app/checkout\\\\\\\",\\\\n          \\\\\\\"process.owner\\\\\\\": \\\\\\\"nonroot\\\\\\\",\\\\n          \\\\\\\"process.pid\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n          \\\\\\\"process.runtime.description\\\\\\\": \\\\\\\"go version go1.27.1 linux/arm64\\\\\\\",\\\\n          \\\\\\\"process.runtime.name\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"process.runtime.version\\\\\\\": \\\\\\\"go1.27.1\\\\\\\",\\\\n          \\\\\\\"service.criticality\\\\\\\": \\\\\\\"critical\\\\\\\",\\\\n          \\\\\\\"service.namespace\\\\\\\": \\\\\\\"opentelemetry-demo\\\\\\\",\\\\n          \\\\\\\"service.version\\\\\\\": \\\\\\\"3.1.0\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.language\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.name\\\\\\\": \\\\\\\"opentelemetry\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.version\\\\\\\": \\\\\\\"1.46.0\\\\\\\"\\\\n        }\\\\n      },\\\\n      \\\\\\\"references\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"refType\\\\\\\": \\\\\\\"CHILD_OF\\\\\\\",\\\\n          \\\\\\\"spanID\\\\\\\": \\\\\\\"fef91d196c2f2755\\\\\\\",\\\\n          \\\\\\\"traceID\\\\\\\": \\\\\\\"429ba2e08d59c0f0845f5c26196246d6\\\\\\\"\\\\n        }\\\\n      ],\\\\n      \\\\\\\"spanID\\\\\\\": \\\\\\\"6eec7d8e09be39c7\\\\\\\",\\\\n      \\\\\\\"startTime\\\\\\\": 1797221749543092,\\\\n      \\\\\\\"startTimeMillis\\\\\\\": 1797221749543,\\\\n      \\\\\\\"tags\\\\\\\": {\\\\n        \\\\\\\"cx.application.name\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n        \\\\\\\"cx.event.id\\\\\\\": \\\\\\\"d2a5a9e5-3df8-41ec-91b1-a8696a81f0d5\\\\\\\",\\\\n        \\\\\\\"cx.subsystem.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"demo.order.amount\\\\\\\": \\\\\\\"437.87\\\\\\\",\\\\n        \\\\\\\"demo.order.id\\\\\\\": \\\\\\\"0b256a70-f775-11f1-9948-3e2dff3c8db2\\\\\\\",\\\\n        \\\\\\\"demo.order.items.count\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n        \\\\\\\"demo.shipping.amount\\\\\\\": \\\\\\\"17.98\\\\\\\",\\\\n        \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"47880f71-5846-40a8-a8df-2810a0798fcb\\\\\\\",\\\\n        \\\\\\\"demo.user_context.selected_currency\\\\\\\": \\\\\\\"USD\\\\\\\",\\\\n        \\\\\\\"otel.library.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.library.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.scope.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.scope.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.span.parent.origin\\\\\\\": \\\\\\\"remote\\\\\\\",\\\\n        \\\\\\\"rpc.method\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n        \\\\\\\"rpc.response.status_code\\\\\\\": \\\\\\\"OK\\\\\\\",\\\\n        \\\\\\\"rpc.system.name\\\\\\\": \\\\\\\"grpc\\\\\\\",\\\\n        \\\\\\\"server.address\\\\\\\": \\\\\\\"10.244.0.29\\\\\\\",\\\\n        \\\\\\\"server.port\\\\\\\": \\\\\\\"8080\\\\\\\",\\\\n        \\\\\\\"span.kind\\\\\\\": \\\\\\\"server\\\\\\\",\\\\n        \\\\\\\"user.id\\\\\\\": \\\\\\\"0b22c598-f775-11f1-9d34-127368b16f98\\\\\\\"\\\\n      },\\\\n      \\\\\\\"traceID\\\\\\\": \\\\\\\"429ba2e08d59c0f0845f5c26196246d6\\\\\\\"\\\\n    }\\\\n  },\\\\n  {\\\\n    \\\\\\\"metadata\\\\\\\": {\\\\n      \\\\\\\"cxEventId\\\\\\\": \\\\\\\"e153d3a2-18f9-4bf3-b0f8-a8e6dcd75de3\\\\\\\",\\\\n      \\\\\\\"duration\\\\\\\": \\\\\\\"74228\\\\\\\",\\\\n      \\\\\\\"endTime\\\\\\\": \\\\\\\"1797221764868594\\\\\\\",\\\\n      \\\\\\\"priorityClass\\\\\\\": \\\\\\\"high\\\\\\\",\\\\n      \\\\\\\"timestamp\\\\\\\": \\\\\\\"1797221764794366000\\\\\\\",\\\\n      \\\\\\\"timestampMillis\\\\\\\": \\\\\\\"1797221764794\\\\\\\"\\\\n    },\\\\n    \\\\\\\"labels\\\\\\\": {\\\\n      \\\\\\\"applicationName\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n      \\\\\\\"env\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n      \\\\\\\"subsystemName\\\\\\\": \\\\\\\"checkout\\\\\\\"\\\\n    },\\\\n    \\\\\\\"userData\\\\\\\": {\\\\n      \\\\\\\"duration\\\\\\\": 74228,\\\\n      \\\\\\\"endTime\\\\\\\": 1797221764868594,\\\\n      \\\\\\\"flags\\\\\\\": 1,\\\\n      \\\\\\\"flattenedLinks\\\\\\\": \\\\\\\"traceId-b1476e7d799042675372e74bab831f7d:spanId-c20e410b7e8a76ad:linkType-CHILD_OF\\\\\\\",\\\\n      \\\\\\\"logs\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"prepared\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221764815402\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.payment.transaction.id\\\\\\\": \\\\\\\"5fe77890-cbab-4256-870d-2eb0f604d38f\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"charged\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221764831232\\\\n        },\\\\n        {\\\\n          \\\\\\\"fields\\\\\\\": {\\\\n            \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"efe9d6f5-6b8a-4cf6-af22-12746d49291b\\\\\\\",\\\\n            \\\\\\\"event\\\\\\\": \\\\\\\"shipped\\\\\\\"\\\\n          },\\\\n          \\\\\\\"timestamp\\\\\\\": 1797221764832671\\\\n        }\\\\n      ],\\\\n      \\\\\\\"operationName\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n      \\\\\\\"parentId\\\\\\\": \\\\\\\"c20e410b7e8a76ad\\\\\\\",\\\\n      \\\\\\\"process\\\\\\\": {\\\\n        \\\\\\\"serviceName\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"tags\\\\\\\": {\\\\n          \\\\\\\"deployment.environment\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"deployment.environment.name\\\\\\\": \\\\\\\"production\\\\\\\",\\\\n          \\\\\\\"host.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.cluster.uid\\\\\\\": \\\\\\\"d741423f-01f4-4389-aa34-c914259651b1\\\\\\\",\\\\n          \\\\\\\"k8s.deployment.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"k8s.namespace.name\\\\\\\": \\\\\\\"demo\\\\\\\",\\\\n          \\\\\\\"k8s.node.name\\\\\\\": \\\\\\\"otel-cli-20261214-control-plane\\\\\\\",\\\\n          \\\\\\\"k8s.pod.name\\\\\\\": \\\\\\\"checkout-7cc8847584-255g6\\\\\\\",\\\\n          \\\\\\\"k8s.pod.start_time\\\\\\\": \\\\\\\"2026-12-14T03:36:41Z\\\\\\\",\\\\n          \\\\\\\"k8s.pod.uid\\\\\\\": \\\\\\\"c18822a4-925e-4012-972a-4ce8090b07ca\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.name\\\\\\\": \\\\\\\"checkout-7cc8847584\\\\\\\",\\\\n          \\\\\\\"k8s.replicaset.uid\\\\\\\": \\\\\\\"a0c4d0ff-1605-4073-a8d5-58d86f548bd0\\\\\\\",\\\\n          \\\\\\\"os.description\\\\\\\": \\\\\\\"Debian GNU/Linux Debian GNU/Linux 12 (bookworm) (Linux checkout-7cc8847584-255g6 example-linuxkit example-kernel-build aarch64)\\\\\\\",\\\\n          \\\\\\\"os.type\\\\\\\": \\\\\\\"linux\\\\\\\",\\\\n          \\\\\\\"process.command_args\\\\\\\": \\\\\\\"[\\\\\\\\\\\\\\\"./checkout\\\\\\\\\\\\\\\"]\\\\\\\",\\\\n          \\\\\\\"process.executable.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n          \\\\\\\"process.executable.path\\\\\\\": \\\\\\\"/usr/src/app/checkout\\\\\\\",\\\\n          \\\\\\\"process.owner\\\\\\\": \\\\\\\"nonroot\\\\\\\",\\\\n          \\\\\\\"process.pid\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n          \\\\\\\"process.runtime.description\\\\\\\": \\\\\\\"go version go1.27.1 linux/arm64\\\\\\\",\\\\n          \\\\\\\"process.runtime.name\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"process.runtime.version\\\\\\\": \\\\\\\"go1.27.1\\\\\\\",\\\\n          \\\\\\\"service.criticality\\\\\\\": \\\\\\\"critical\\\\\\\",\\\\n          \\\\\\\"service.namespace\\\\\\\": \\\\\\\"opentelemetry-demo\\\\\\\",\\\\n          \\\\\\\"service.version\\\\\\\": \\\\\\\"3.1.0\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.language\\\\\\\": \\\\\\\"go\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.name\\\\\\\": \\\\\\\"opentelemetry\\\\\\\",\\\\n          \\\\\\\"telemetry.sdk.version\\\\\\\": \\\\\\\"1.46.0\\\\\\\"\\\\n        }\\\\n      },\\\\n      \\\\\\\"references\\\\\\\": [\\\\n        {\\\\n          \\\\\\\"refType\\\\\\\": \\\\\\\"CHILD_OF\\\\\\\",\\\\n          \\\\\\\"spanID\\\\\\\": \\\\\\\"c20e410b7e8a76ad\\\\\\\",\\\\n          \\\\\\\"traceID\\\\\\\": \\\\\\\"b1476e7d799042675372e74bab831f7d\\\\\\\"\\\\n        }\\\\n      ],\\\\n      \\\\\\\"spanID\\\\\\\": \\\\\\\"5c4b7fd4148e3e8c\\\\\\\",\\\\n      \\\\\\\"startTime\\\\\\\": 1797221764794366,\\\\n      \\\\\\\"startTimeMillis\\\\\\\": 1797221764794,\\\\n      \\\\\\\"tags\\\\\\\": {\\\\n        \\\\\\\"cx.application.name\\\\\\\": \\\\\\\"otel-prod\\\\\\\",\\\\n        \\\\\\\"cx.event.id\\\\\\\": \\\\\\\"e153d3a2-18f9-4bf3-b0f8-a8e6dcd75de3\\\\\\\",\\\\n        \\\\\\\"cx.subsystem.name\\\\\\\": \\\\\\\"checkout\\\\\\\",\\\\n        \\\\\\\"demo.order.amount\\\\\\\": \\\\\\\"1253.89\\\\\\\",\\\\n        \\\\\\\"demo.order.id\\\\\\\": \\\\\\\"143ca90e-f775-11f1-9948-3e2dff3c8db2\\\\\\\",\\\\n        \\\\\\\"demo.order.items.count\\\\\\\": \\\\\\\"2\\\\\\\",\\\\n        \\\\\\\"demo.shipping.amount\\\\\\\": \\\\\\\"89.9\\\\\\\",\\\\n        \\\\\\\"demo.shipping.tracking.id\\\\\\\": \\\\\\\"efe9d6f5-6b8a-4cf6-af22-12746d49291b\\\\\\\",\\\\n        \\\\\\\"demo.user_context.selected_currency\\\\\\\": \\\\\\\"USD\\\\\\\",\\\\n        \\\\\\\"otel.library.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.library.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.scope.name\\\\\\\": \\\\\\\"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc\\\\\\\",\\\\n        \\\\\\\"otel.scope.version\\\\\\\": \\\\\\\"0.71.0\\\\\\\",\\\\n        \\\\\\\"otel.span.parent.origin\\\\\\\": \\\\\\\"remote\\\\\\\",\\\\n        \\\\\\\"rpc.method\\\\\\\": \\\\\\\"oteldemo.CheckoutService/PlaceOrder\\\\\\\",\\\\n        \\\\\\\"rpc.response.status_code\\\\\\\": \\\\\\\"OK\\\\\\\",\\\\n        \\\\\\\"rpc.system.name\\\\\\\": \\\\\\\"grpc\\\\\\\",\\\\n        \\\\\\\"server.address\\\\\\\": \\\\\\\"10.244.0.29\\\\\\\",\\\\n        \\\\\\\"server.port\\\\\\\": \\\\\\\"8080\\\\\\\",\\\\n        \\\\\\\"span.kind\\\\\\\": \\\\\\\"server\\\\\\\",\\\\n        \\\\\\\"user.id\\\\\\\": \\\\\\\"143836f4-f775-11f1-9d34-127368b16f98\\\\\\\"\\\\n      },\\\\n      \\\\\\\"traceID\\\\\\\": \\\\\\\"b1476e7d799042675372e74bab831f7d\\\\\\\"\\\\n    }\\\\n  }\\\\n]\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:50.626000Z",
+      "ended_at": "2026-12-14T09:31:51.160000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01AK4sUyZ24VQTULSqV93VHh",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' && $l.operationName == 'oteldemo.CheckoutService/PlaceOrder' | groupby $d.tags.`rpc.response.status_code` as status aggregate count() as requests",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "20",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Querying...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Compilation errors:\\\\n     - malformed aggregation expression at [0:114-0:115]: .\\\\n     - expected keyword ',' at [0:115-0:141]: `rpc.response.status_code`\\\\n     - excessive input at [0:152-0:181]: aggregate count() as requests\\\\n\\\"}\"}",
+      "result_size_bytes": 393,
+      "classification": "rejected",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 1, \\\"stdout\\\": \\\"\\\", \\\"stderr\\\": \\\"Querying...\\\\nError: profile 'default' failed\\\\n\\\\nCaused by:\\\\n    API request failed (400): Compilation errors:\\\\n     - malformed aggregation expression at [0:114-0:115]: .\\\\n     - expected keyword ',' at [0:115-0:141]: `rpc.response.status_code`\\\\n     - excessive input at [0:152-0:181]: aggregate count() as requests\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exit 1: error flag, protocol error, or error envelope",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:54.576000Z",
+      "ended_at": "2026-12-14T09:31:55.001000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01BoYsU1UMkPsxEnBANrCS34",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' && $l.operationName == 'oteldemo.CheckoutService/PlaceOrder' | groupby $d.tags['rpc.response.status_code'] as status aggregate count() as requests",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "20",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"requests\\\\\\\": 124,\\\\n  \\\\\\\"status\\\\\\\": \\\\\\\"OK\\\\\\\"\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"dbb65ef1-1921-4839-b46c-b7b195badb2c\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"358\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"128019\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"2624\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "result_size_bytes": 1196,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"requests\\\\\\\": 124,\\\\n  \\\\\\\"status\\\\\\\": \\\\\\\"OK\\\\\\\"\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"dbb65ef1-1921-4839-b46c-b7b195badb2c\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"358\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"128019\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"2624\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:56.296000Z",
+      "ended_at": "2026-12-14T09:31:57.082000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019p7ux4ruuJ8xkAaVWw3NbU",
+      "name": "mcp__coralogix__cx",
+      "arguments": {
+        "argv": [
+          "spans",
+          "filter $l.serviceName == 'checkout' && $l.operationName == 'oteldemo.CheckoutService/PlaceOrder' && $d.tags['span.kind'] == 'server' | aggregate count() as requests",
+          "--start",
+          "2026-12-14T04:04:43Z",
+          "--end",
+          "2026-12-14T04:34:43Z",
+          "--limit",
+          "20",
+          "--tier",
+          "archive",
+          "--extended-information"
+        ]
+      },
+      "raw_result": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"fdca20d3-a96f-4b15-884c-70647dc6892b\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"216\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"142255\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"1856\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "result_size_bytes": 1164,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"result\":\"{\\\"exit_code\\\": 0, \\\"stdout\\\": \\\"{\\\\n  \\\\\\\"requests\\\\\\\": 124\\\\n}\\\\n\\\\n{\\\\n  \\\\\\\"queryId\\\\\\\": \\\\\\\"fdca20d3-a96f-4b15-884c-70647dc6892b\\\\\\\",\\\\n  \\\\\\\"warnings\\\\\\\": [],\\\\n  \\\\\\\"statistics\\\\\\\": {\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"COMPLETED\\\\\\\",\\\\n    \\\\\\\"e2eDurationMs\\\\\\\": \\\\\\\"216\\\\\\\",\\\\n    \\\\\\\"outputRowCount\\\\\\\": \\\\\\\"1\\\\\\\",\\\\n    \\\\\\\"storage\\\\\\\": {\\\\n      \\\\\\\"objectStore\\\\\\\": {\\\\n        \\\\\\\"bytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"crossRegionBytesRead\\\\\\\": \\\\\\\"0\\\\\\\",\\\\n        \\\\\\\"limits\\\\\\\": {\\\\n          \\\\\\\"scan\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"21342000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"142255\\\\\\\"\\\\n          },\\\\n          \\\\\\\"shuffleSize\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"limit\\\\\\\": \\\\\\\"1000000000\\\\\\\",\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"1856\\\\\\\"\\\\n          },\\\\n          \\\\\\\"filesRead\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false,\\\\n            \\\\\\\"measuredValue\\\\\\\": \\\\\\\"0\\\\\\\"\\\\n          },\\\\n          \\\\\\\"column\\\\\\\": {\\\\n            \\\\\\\"reached\\\\\\\": false\\\\n          }\\\\n        }\\\\n      }\\\\n    }\\\\n  }\\\\n}\\\\n\\\", \\\"stderr\\\": \\\"Querying...\\\\n\\\"}\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "cx exited successfully",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-14T09:31:56.844000Z",
+      "ended_at": "2026-12-14T09:31:57.712000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 11,
+  "final_answer": "**Checkout \"place order\" over 2026-12-14T04:04:43Z to 04:34:43Z (30 minutes):**\n\n| Metric | Value |\n|---|---|\n| Order rate | 124 orders in 30 min ≈ **4.13 orders/min** |\n| Error rate | **0%** (0 of 124 failed) |\n| p95 latency | **≈ 88.2 ms** (88,177 µs) |\n\n**Operation measured:** `oteldemo.CheckoutService/PlaceOrder`, service `checkout`, production.\n\n**Evidence from cx:**\n- Operation breakdown (`cx spans ... groupby $l.operationName`): `oteldemo.CheckoutService/PlaceOrder` had 124 spans. The same count appears for `orders publish`, `PaymentService/Charge`, and `prepareOrderItemsAndShippingQuoteFromCart`, which is consistent with one order per PlaceOrder call.\n- Status breakdown (`groupby $d.tags['rpc.response.status_code']`): all 124 spans have status `OK`.\n- Latency (`percentile(0.95, $m.duration)`): p95 = 88,177.35. Span durations are in microseconds; I confirmed this by checking that a sample span's `endTime − startTime` equals its `duration` value (68,665 µs).\n- Service catalog (`service-catalog entity-data service checkout`) for the same window: `totalRequests` 125, `totalErrors` 0, `errorRate` 0, `p95` 117.2 ms. This covers all checkout operations, not just PlaceOrder, so it is a cross-check rather than the answer.\n\n**Uncertainty and caveats:**\n- I counted PlaceOrder server spans as orders. I did not confirm that each span maps to a distinct order ID.\n- The order rate is a count over the window, not a measured per-second rate.\n- The p95 comes from 124 spans, so it is a small sample. The exact percentile method is up to the query engine.\n- The service-catalog total of 125 differs from PlaceOrder's 124 by one request. I did not identify which operation that request belongs to.\n- The spans were queried from the archive tier, which is the CLI default. I did not check the frequent tier, so I can't say whether it returns the same numbers.\n- The service-catalog p95 (117 ms) is higher than the PlaceOrder p95 (88 ms). That is expected if it includes other operations, but I did not verify that directly.",
+  "tokens": {
+    "input": 22,
+    "output": 4805,
+    "cache_read": 142326,
+    "cache_write": 25900,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.00900796,
+  "model_time_seconds": null,
+  "tool_time_seconds": 6.207,
+  "started_at": "2026-12-14T09:31:31.283286Z",
+  "ended_at": "2026-12-14T09:32:03.960944Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

@@ -50,6 +50,17 @@ class HTTPConnection(Contract):
     type: Literal["http"] = "http"
     url: Annotated[str, Field(pattern=r"^https?://[^\s]+$")]
     headers: dict[NonEmpty, EnvironmentHeader] = Field(default_factory=dict)
+    # A public protocol switch, separate from the credentials redacted from transcripts.
+    public_headers: dict[Literal["mcp-read-only"], Literal["true"]] = Field(default_factory=dict)
+
+    @field_validator("headers")
+    @classmethod
+    def credential_headers(
+        cls, headers: dict[str, EnvironmentHeader]
+    ) -> dict[str, EnvironmentHeader]:
+        if any(name.lower() == "mcp-read-only" for name in headers):
+            raise ValueError("set mcp-read-only in public_headers")
+        return headers
 
 
 class StdioConnection(Contract):
@@ -66,7 +77,25 @@ class StdioConnection(Contract):
         return Client.absolute_path(value)
 
 
-MCPConnection = Annotated[HTTPConnection | StdioConnection, Field(discriminator="type")]
+class CxConnection(Contract):
+    """One local argv tool. Credentials are read only by the launcher."""
+
+    type: Literal["cx"]
+    binary: Path
+    credential: Path
+    region: Literal["eu2"]
+
+    @field_validator("binary", "credential")
+    @classmethod
+    def absolute_file(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            raise ValueError("cx paths must be absolute")
+        return value
+
+
+MCPConnection = Annotated[
+    HTTPConnection | StdioConnection | CxConnection, Field(discriminator="type")
+]
 
 
 class HarnessSettings(Contract):

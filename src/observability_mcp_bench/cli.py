@@ -7,6 +7,7 @@ import shlex
 import sys
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
@@ -35,7 +36,7 @@ from .answer_keys import (
     clickhouse_http,
     judge_input,
 )
-from .config import BenchmarkConfig
+from .config import BenchmarkConfig, CxConnection
 from .contracts import (
     AbsoluteWindow,
     Contract,
@@ -54,12 +55,17 @@ from .judge import VETO_MODEL, codex_judge, codex_veto, grade, mask, needs_veto
 from .questions import load_question, render_question
 from .report import load_trials, report
 from .schedule import Catalog, Schedule, Timeline, build_schedule
-from .vendors import clickstack, dash0, datadog, grafana, sentry
+from .vendors import clickstack, coralogix, dash0, datadog, grafana, sentry
+from .vendors.cx_cli import is_cli_session, post_run_gap
 from .vendors.signoz import PARITY as SIGNOZ_PARITY
 from .vendors.signoz import SigNozAlerts, http_request
 
 # Vendor-specific call classification, applied after the generic rules (docs/harness.md).
-HOOKS: dict[str, VendorHook] = {"datadog": datadog.classify, "sentry": sentry.classify}
+HOOKS: dict[str, VendorHook] = {
+    "coralogix": coralogix.classify,
+    "datadog": datadog.classify,
+    "sentry": sentry.classify,
+}
 
 SCHEMAS: dict[str, type[Contract]] = {
     "config": BenchmarkConfig,
@@ -120,6 +126,18 @@ def vendor_parity(
     and Mimir on this machine when `--grafana` is set, or with Datadog when `--datadog-site` is
     set (DATADOG_API_KEY and DATADOG_APP_KEY)."""
     metric = args.parity_metric or None
+    if args.coralogix:
+        if not (token := os.environ.get(coralogix.READ)):
+            raise SystemExit(f"set {coralogix.READ}")
+        return parity.check(
+            copy,
+            coralogix.parity_runner(coralogix.http_request(token, region=args.coralogix)),
+            "Coralogix",
+            coralogix.PARITY,
+            start,
+            end,
+            metric=metric,
+        )
     if args.datadog_site:
         vendor = datadog.parity_runner(datadog_request(args.datadog_site))
         return parity.check(
@@ -191,6 +209,8 @@ def print_parity(checked: parity.ParityReport) -> None:
 
 def question_vendor(records: Path, record: SessionRecord) -> str:
     """The vendor whose name is masked in evidence: the server name in the session's tools."""
+    if is_cli_session(record):
+        return "coralogix"
     names = [name.split("__")[1] for name in record.tool_list if name.startswith("mcp__")]
     return names[0] if names else "signoz"
 
@@ -287,6 +307,9 @@ def main() -> None:
     summary.add_argument("--keys", type=Path, help="the run's answer keys, for the HTML report")
     summary.add_argument(
         "--title", help="name the report: a heading in Markdown, the page title in HTML"
+    )
+    summary.add_argument(
+        "--configuration-note", help="a configuration caveat to show above the results"
     )
     summary.add_argument(
         "--max-output-chars", type=int, default=4000, help="tool output kept per call in HTML"
@@ -404,6 +427,12 @@ def main() -> None:
         "--datadog-site", type=datadog.valid_site, help="keys in DATADOG_API_KEY, DATADOG_APP_KEY"
     )
     parity_check.add_argument("--output", type=Path, help="private JSON of the parity report")
+    for target_store in (vendor, against):
+        target_store.add_argument(
+            "--coralogix",
+            choices=coralogix.REGIONS,
+            help="Coralogix archive and metrics region, using CORALOGIX_READ_KEY",
+        )
     for command in (keys, parity_check):
         command.add_argument("--dash0-region", default="eu-west-1", help="Dash0's AWS region")
         command.add_argument(
@@ -436,6 +465,10 @@ def main() -> None:
     alerts.add_argument("action", choices=["create", "delete"])
     alerts.add_argument("--rules", type=Path, required=True, help="environment/alerts.yaml")
     target = alerts.add_mutually_exclusive_group(required=True)
+    target.add_argument(
+        "--coralogix", choices=coralogix.REGIONS, help="region using CORALOGIX_SETUP_KEY"
+    )
+    alerts.add_argument("--coralogix-ids", type=Path, help="private journal of created alert IDs")
     target.add_argument("--url", help="SigNoz base URL; the key is SIGNOZ_API_KEY")
     target.add_argument(
         "--dash0-dataset",
@@ -533,7 +566,9 @@ def main() -> None:
         values = scripted_values(args.log)
         runner = copy_runner(args.clickhouse_url, args.clickhouse_command)
         implied = (
-            "datadog"
+            "coralogix"
+            if args.coralogix
+            else "datadog"
             if args.datadog_site
             else "grafana"
             if args.grafana
@@ -588,6 +623,7 @@ def main() -> None:
             or args.sentry_org
             or args.grafana
             or args.datadog_site
+            or args.coralogix
         ) and spans:
             checked = vendor_parity(
                 args,
@@ -646,8 +682,16 @@ def main() -> None:
             | grafana.GrafanaAlerts
             | sentry.SentryAlerts
             | datadog.DatadogAlerts
+            | coralogix.CoralogixAlerts
         )
-        if args.datadog_site:
+        if args.coralogix:
+            if not args.coralogix_ids or not (setup_key := os.environ.get(coralogix.SETUP)):
+                parser.error("supply --coralogix-ids and CORALOGIX_SETUP_KEY")
+            client = coralogix.CoralogixAlerts(
+                coralogix.http_request(setup_key, setup=True, region=args.coralogix),
+                args.coralogix_ids,
+            )
+        elif args.datadog_site:
             client = datadog.DatadogAlerts(datadog_request(args.datadog_site))
         elif args.sentry_org:
             client = sentry.SentryAlerts(sentry_request(args), args.sentry_org, args.sentry_project)
@@ -703,7 +747,7 @@ def main() -> None:
             variant_id: str,
             n: int,
             timed: bool = False,
-        ) -> None:
+        ) -> float:
             name = f"{variant_id}/{candidate.id}-{n}"
             line: dict[str, object] = {"question": candidate.id, "variant": variant_id}
             session = None
@@ -766,6 +810,14 @@ def main() -> None:
                 shown = {k: v for k, v in line.items() if k not in {"question", "variant"}}
                 print(name, json.dumps(shown), flush=True)
 
+            if (
+                session is not None
+                and variant.harness is not None
+                and isinstance(variant.harness.connection, CxConnection)
+            ):
+                return post_run_gap(session.record)
+            return 0.0
+
         attempts = [(v, n) for v in args.variants for n in range(1, args.passes + 1)]
         candidates = [load_question(path) for path in args.questions]
         if args.live:
@@ -814,6 +866,11 @@ def main() -> None:
                 list(pool.map(ask_live_in_turn if args.max_concurrent else ask_live, asked_live))
         else:
             values = scripted_values(args.log)
+            settings = [config.resolve(v).harness for v in args.variants]
+            if all(h and isinstance(h.connection, CxConnection) for h in settings):
+                # The serial cx workload alternates models within each pass.
+                attempts.sort(key=lambda job: job[1])
+            next_start = 0.0
             matched: set[str] = set()
             for candidate in candidates:
                 if candidate.ask:
@@ -833,7 +890,10 @@ def main() -> None:
                     done = args.output_dir / variant_id / f"{candidate.id}-{n}.stream.jsonl"
                     if args.resume and done.exists():
                         continue
-                    ask(candidate, rendered, variant_id, n)
+                    if (delay := next_start - time.monotonic()) > 0:
+                        time.sleep(delay)
+                    gap = ask(candidate, rendered, variant_id, n)
+                    next_start = time.monotonic() + gap
             for slot in sorted(only - matched):
                 print(f"{slot}: not asked (not an attempt of this batch)", flush=True)
     elif args.command == "grade-sessions":
@@ -947,12 +1007,17 @@ def main() -> None:
         print(f"{changed} records {'rewritten' if args.write else 'would change'}", flush=True)
     elif args.command == "comparison":
         try:
-            page = comparison.render_report(args.config, args.output.resolve())
-            if args.check:
-                if not args.output.is_file() or args.output.read_text() != page:
-                    parser.exit(1, f"{args.output} needs updating; run the comparison command\n")
-            else:
-                write_private(args.output, page)
+            reports: dict[Path, str] = {}
+            canonical = args.output.resolve() == args.config.resolve().with_name("comparison.html")
+            reports[args.output] = comparison.render_report(
+                args.config, args.output.resolve(), reports=reports if canonical else None
+            )
+            for path, page in reports.items():
+                if args.check:
+                    if not path.is_file() or path.read_text() != page:
+                        parser.exit(1, f"{path} needs updating; run the comparison command\n")
+                else:
+                    write_private(path, page)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         print(args.output)
@@ -962,12 +1027,12 @@ def main() -> None:
             report_keys = (
                 RunAnswerKeys.model_validate_json(args.keys.read_text()) if args.keys else None
             )
-            page = html_report.render(
-                html_report.report_data(
-                    args.records, catalog, report_keys, max_output_chars=args.max_output_chars
-                ),
-                title=args.title,
+            data = html_report.report_data(
+                args.records, catalog, report_keys, max_output_chars=args.max_output_chars
             )
+            if args.configuration_note:
+                data["run"]["configuration_note"] = args.configuration_note
+            page = html_report.render(data, title=args.title)
             # The page embeds answers and tool outputs; keep it private like the records.
             args.html.touch(mode=0o600)
             args.html.chmod(0o600)
@@ -977,6 +1042,8 @@ def main() -> None:
             flagged: set[tuple[str, str]] = set()
             if args.title:
                 print(f"# {args.title}\n")
+            if args.configuration_note:
+                print(f"> **Configuration.** {args.configuration_note}\n")
             print(report(load_trials(args.records, catalog, flagged), flagged), end="")
     elif args.command == "review":
         if not args.report.is_file():

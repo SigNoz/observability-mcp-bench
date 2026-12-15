@@ -228,10 +228,141 @@ QUERIES = frozenset(
 )
 
 
+CORALOGIX_SETUP = frozenset(
+    {
+        "ai_center_get_model_pricing",
+        "ai_center_list_applications",
+        "ai_center_list_evaluations",
+        "describe_dataprime_construct",
+        "describe_infrastructure",
+        "fetch_doc",
+        "get_data_usage_capabilities",
+        "get_dataset_field_values",
+        "get_datetime",
+        "get_metric_label_values",
+        "get_metric_labels",
+        "get_system_dataset_info",
+        "get_view",
+        "get_view_folder",
+        "list_dashboard_folders",
+        "list_dataprime_commands",
+        "list_dataprime_constructs",
+        "list_datasets",
+        "list_view_folders",
+        "list_views",
+        "read_alerts",
+        "read_alerts_scheduler",
+        "read_custom_roles",
+        "read_dashboards",
+        "read_data_enrichments",
+        "read_events2metrics",
+        "read_fleet_configuration_groups",
+        "read_fleet_configuration_overlays",
+        "read_global_routers",
+        "read_integrations",
+        "read_parsing_rules",
+        "read_presets",
+        "read_product_analytics_settings",
+        "read_quota_allocation_rule_set",
+        "read_recording_rules_groups_set",
+        "read_rum_sdk_docs",
+        "read_saved_funnels",
+        "read_saved_heatmaps",
+        "read_saved_pathways",
+        "read_slo_v2s",
+        "read_tco_log_policies",
+        "read_tco_rum_policies",
+        "read_tco_trace_policies",
+        "search_alert_definitions",
+        "search_dashboard",
+        "search_docs",
+        "search_for_fields",
+        "search_labels",
+        "search_queries",
+        "search_relevant_metrics",
+        "show_dataprime_command_details",
+    }
+)
+
+CORALOGIX_QUERIES = frozenset(
+    {
+        "get_ai_center_insights",
+        "get_case_events",
+        "get_infrastructure_resource_details",
+        "get_service_map_relations_graph",
+        "list_infrastructure_resources",
+        "query_data_usage",
+        "query_dataprime",
+        "query_promql_instant",
+        "query_promql_range",
+        "query_slos",
+        "read_cases",
+    }
+)
+
+
+def _coralogix_role(tool: str, call: ToolCall) -> Role:
+    if tool in CORALOGIX_SETUP:
+        return "setup"
+    if tool in CORALOGIX_QUERIES:
+        return "query"
+    # Several v2 tools combine discovery and data retrieval. Only named actions
+    # decide the role, never query text or an ID's appearance.
+    if tool == "get_alerts_object":
+        hint = call.arguments.get("object_type_hint")
+        if hint in ("alert_definition_by_id", "alert_definition_by_version_id"):
+            return "setup"
+        return "query" if hint in ("alert_event", "case") else "unknown"
+    action = call.arguments.get("action")
+    if tool == "query_service_catalog":
+        request = call.arguments.get("request")
+        action = request.get("action") if isinstance(request, dict) else None
+        if action in ("list_entity_types", "get_entity_type_schema", "list_entities"):
+            return "setup"
+        if action in (
+            "get_entities_data",
+            "get_insights",
+            "get_entity_insights",
+            "get_insight_drilldown",
+        ):
+            return "query"
+    if tool == "query_profiling":
+        if action in ("service_metadata", "filters"):
+            return "setup"
+        if action in ("metrics", "flame_graph", "list_services"):
+            return "query"
+    if tool == "query_product_analytics":
+        if action in (
+            "get_settings",
+            "list_filter_values",
+            "list_funnels",
+            "get_funnel",
+            "list_pathways",
+            "get_pathway",
+            "list_heatmaps",
+            "get_heatmap",
+        ):
+            return "setup"
+        if action in (
+            "list_applications",
+            "list_rum_views",
+            "list_actions",
+            "funnel_conversion",
+            "funnel_matching_users",
+            "pathway_paths",
+            "heatmap_clicks",
+            "heatmap_scroll_map",
+        ):
+            return "query"
+    return "unknown"
+
+
 def role(call: ToolCall) -> Role:
     if not call.name.startswith("mcp__"):
         return "setup"
     tool = call.name.split("__")[-1]
+    if call.name.startswith("mcp__coralogix__"):
+        return _coralogix_role(tool, call)
     if tool == "execute_sentry_tool":
         inner = call.arguments.get("name")
         tool = inner if isinstance(inner, str) else ""

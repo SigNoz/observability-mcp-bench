@@ -66,3 +66,21 @@ def test_the_first_query_comes_after_setup_and_discovery() -> None:
         "unknown"
     )
     assert first_query([call("ToolSearch"), call("mcp__datadog__list_datadog_skills")]) is None
+
+
+def test_coralogix_v2_discovery_and_mixed_operations() -> None:
+    prefix = "mcp__coralogix__"
+    assert role(call(prefix + "search_relevant_metrics")) == "setup"
+    assert role(call(prefix + "read_alerts")) == "setup"
+    assert role(call(prefix + "query_dataprime")) == "query"
+    assert role(call(prefix + "query_promql_range")) == "query"
+    assert role(call(prefix + "describe_infrastructure")) == "setup"
+    assert role(call(prefix + "list_infrastructure_resources")) == "query"
+    name = prefix + "query_service_catalog"
+    assert role(call(name, arguments={"request": {"action": "list_entities"}})) == "setup"
+    assert role(call(name, arguments={"request": {"action": "get_entities_data"}})) == "query"
+    assert role(call(name, arguments={"request": {"action": "new"}})) == "unknown"
+    obj = prefix + "get_alerts_object"
+    assert role(call(obj, arguments={"object_type_hint": "alert_definition_by_id"})) == "setup"
+    assert role(call(obj, arguments={"object_type_hint": "alert_event"})) == "query"
+    assert role(call(obj)) == "unknown"

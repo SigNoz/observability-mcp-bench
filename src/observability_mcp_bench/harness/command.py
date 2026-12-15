@@ -3,12 +3,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ..config import HTTPConnection, MCPConnection, URLBuild, Variant
+from ..config import CxConnection, HTTPConnection, MCPConnection, URLBuild, Variant
 
 BUILTIN_TOOLS = ("Read", "ToolSearch", "ListMcpResourcesTool", "ReadMcpResourceTool")
 REQUIRED_FLAGS = (
@@ -56,6 +57,7 @@ PUBLIC_ENVIRONMENT = frozenset(
         "TMPDIR",
         "MCP_TIMEOUT",
         "MCP_TOOL_TIMEOUT",
+        "ENABLE_TOOL_SEARCH",
         "XDG_CONFIG_HOME",
         "XDG_CACHE_HOME",
         "GIT_CEILING_DIRECTORIES",
@@ -103,17 +105,39 @@ def server_name_for(variant: Variant) -> str:
     return name
 
 
-def mcp_config(variant: Variant) -> dict[str, object]:
+def mcp_config(variant: Variant, session: Path | None = None) -> dict[str, object]:
     connection = connection_for(variant)
     assert variant.harness is not None
     server: dict[str, object] = {"type": connection.type, "timeout": variant.harness.mcp_timeout_ms}
-    if isinstance(connection, HTTPConnection):
+    if isinstance(connection, CxConnection):
+        if (
+            session is None
+            or variant.vendor != "coralogix"
+            or variant.harness.server_name
+            or variant.harness.allowed_tools != ["cx"]
+            or variant.excluded_tools
+        ):
+            raise HarnessError("cx requires one local Coralogix tool and a private session")
+        server.update(
+            type="stdio",
+            command=sys.executable,
+            args=[
+                "-I",
+                "-m",
+                "observability_mcp_bench.vendors.cx_cli",
+                str(connection.binary),
+                str(connection.credential),
+                str(session / "commands.jsonl"),
+            ],
+        )
+    elif isinstance(connection, HTTPConnection):
         parts = urlsplit(connection.url)
         if not parts.hostname or parts.username or parts.password or parts.fragment:
             raise HarnessError("MCP URL must not contain credentials or fragments")
         server.update(
             url=connection.url,
-            headers={
+            headers=dict(connection.public_headers)
+            | {
                 key: f"{header.prefix}${{{header.variable}}}"
                 for key, header in connection.headers.items()
             },
@@ -150,6 +174,10 @@ def minimal_environment(variant: Variant, session: Path, source: dict[str, str])
     if credential:
         env[credential] = source[credential]
     connection = connection_for(variant)
+    if isinstance(connection, CxConnection):
+        # One eager tool. No deferred schema search or other client capabilities.
+        env["ENABLE_TOOL_SEARCH"] = "false"
+        return env
     if isinstance(connection, HTTPConnection):
         variables = [header.variable for header in connection.headers.values()]
         # A stdio server's own variables are set in its process, so their names count too.
@@ -245,7 +273,8 @@ def prepare_session(
             "allow": [f"Read(//{projects.as_posix().lstrip('/')}/*/{session_id}/tool-results/**)"],
         },
     }
-    config = mcp_config(variant)
+    config = mcp_config(variant, session)
+    builtins = ("Read",) if isinstance(connection_for(variant), CxConnection) else BUILTIN_TOOLS
     # The server's tools the client may call without asking (and, in dontAsk mode, at all).
     assert variant.harness is not None
     allowed = variant.harness.allowed_tools
@@ -264,9 +293,9 @@ def prepare_session(
         "--mcp-config",
         str(config_path),
         "--tools",
-        ",".join(BUILTIN_TOOLS),
+        ",".join(builtins),
         "--allowedTools",
-        ",".join((*BUILTIN_TOOLS[1:], *mcp_allowed)),
+        ",".join((*builtins[1:], *mcp_allowed)),
         "--permission-mode",
         "dontAsk",
         "--permission-prompts",

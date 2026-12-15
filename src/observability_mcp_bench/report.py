@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence, Set
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from statistics import median
 from typing import Any
 
+from .answer_keys import AnswerKeys, RunAnswerKeys
 from .contracts import Question, SessionRecord, SessionResult, Tier, Trial, Verdict
 from .grading import session_result
 from .judge import GradedSession
@@ -63,17 +66,47 @@ def trial(record: SessionRecord, graded: GradedSession, question: Question) -> T
     )
 
 
-def load_sessions(
-    records: Path, questions: Mapping[str, Question]
-) -> Iterator[tuple[SessionRecord, GradedSession, Question]]:
-    """Every graded session under `records` (run-questions' layout) whose question is in the
-    catalog, in a stable order."""
+@dataclass(frozen=True)
+class Attempt:
+    """Keep the rendered question and key from the workload that produced the answer."""
+
+    record: SessionRecord
+    grade: GradedSession
+    question: Question
+    number: int | None
+    key: AnswerKeys | None
+
+    @cached_property
+    def trial(self) -> Trial:
+        return trial(self.record, self.grade, self.question)
+
+
+def load_attempts(
+    records: Path, questions: Mapping[str, Question], keys: RunAnswerKeys | None = None
+) -> Iterator[Attempt]:
+    keyed = {key.question_id: key for key in keys.keys} if keys else {}
     for path in sorted(records.glob("*/*.grade.json")):
-        record_path = path.with_name(path.name.removesuffix(".grade.json") + ".json")
+        stem = path.name.removesuffix(".grade.json")
+        record_path = path.with_name(stem + ".json")
         record = SessionRecord.model_validate_json(record_path.read_text())
         question = questions.get(record.question_id)
         if question is not None:
-            yield record, GradedSession.model_validate_json(path.read_text()), question
+            number = stem.removeprefix(f"{question.id}-")
+            yield Attempt(
+                record,
+                GradedSession.model_validate_json(path.read_text()),
+                question,
+                int(number) if number.isdigit() else None,
+                keyed.get(question.id),
+            )
+
+
+def load_sessions(
+    records: Path, questions: Mapping[str, Question]
+) -> Iterator[tuple[SessionRecord, GradedSession, Question]]:
+    """Every graded session whose question is in the catalog, in a stable order."""
+    for attempt in load_attempts(records, questions):
+        yield attempt.record, attempt.grade, attempt.question
 
 
 def load_trials(
@@ -108,6 +141,7 @@ def variant_summaries(
                 "variant": variant,
                 "model": mine[0].model,
                 "sessions": len(mine),
+                "eligible": sum(t.quality_eligible for t in mine),
                 "passed": len(passes),
                 "results": {result.value: count for result, count in counts.items() if count},
                 "pass_rate": pass_rate(mine),
@@ -139,7 +173,7 @@ def report(trials: Sequence[Trial], ungrounded: Set[tuple[str, str]] = frozenset
         per_correct = s["cost_per_correct"]
         lines.append(
             f"| {s['variant']} | {s['model']} | {_percent(s['pass_rate'])}"
-            f" ({s['passed']} of {s['sessions']}) | {clean} / {s['passed'] - clean}"
+            f" ({s['passed']} of {s['eligible']}) | {clean} / {s['passed'] - clean}"
             f" | {_percent(s['mean_score'])} | {_percent(s['critical_failure_rate'])}"
             f" | {s['ungrounded']} | {s['median_turns']:.1f} | {s['median_calls']:.1f}"
             f" | {s['median_tokens']:.0f} | {s['median_seconds']:.1f} | ${s['median_cost']:.3f}"

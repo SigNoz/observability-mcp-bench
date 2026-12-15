@@ -16,7 +16,7 @@ from pathlib import Path
 
 import psutil
 
-from ..config import Variant
+from ..config import CxConnection, Variant
 from ..contracts import RenderedQuestion, SessionRecord
 from .classification import VendorHook
 from .command import (
@@ -184,13 +184,14 @@ def verify_client(variant: Variant, prepared: PreparedSession) -> str:
     return version
 
 
-def session_prompt(question: RenderedQuestion, now: datetime) -> str:
+def session_prompt(question: RenderedQuestion, now: datetime, *, cx_cli: bool = False) -> str:
     if now.tzinfo is None:
         raise HarnessError("prompt time must include a UTC offset")
+    source = "cx CLI" if cx_cli else "available MCP server"
     return (
         f"Current time (UTC): {now.astimezone(UTC).isoformat().replace('+00:00', 'Z')}\n\n"
         f"{question.text}\n\n"
-        "Answer the question with supporting evidence from the available MCP server. "
+        f"Answer the question with supporting evidence from the {source}. "
         "Nobody can answer follow-up questions; use the information provided and state "
         "any uncertainty."
     )
@@ -273,6 +274,11 @@ def run_session(
     """`before_launch` gets the moment the prompt states, just before the client starts; if it
     raises, no client is started (a live question's attempt that would start late)."""
     session_id = session_id or str(uuid.uuid4())
+    if variant.harness and isinstance(variant.harness.connection, CxConnection):
+        from ..vendors import cx_cli
+
+        cx_cli.verify_binary(variant.harness.connection.binary)
+        cx_cli.verify_credential_file(variant.harness.connection.credential)
     with tempfile.TemporaryDirectory(prefix="session-", dir=session_parent()) as directory:
         cwd = Path(directory)
         prepared = prepare_session(variant, cwd, session_id, source_environment=source_environment)
@@ -283,6 +289,7 @@ def run_session(
             )
         options = variant.harness
         assert options is not None
+        is_cli = isinstance(options.connection, CxConnection)
         started = datetime.now(UTC)
         if before_launch is not None:
             before_launch(started)
@@ -291,7 +298,7 @@ def run_session(
                 prepared.command,
                 cwd=prepared.cwd,
                 environment=prepared.environment,
-                stdin=session_prompt(question, started),
+                stdin=session_prompt(question, started, cx_cli=is_cli),
                 wall_clock_seconds=options.wall_clock_seconds,
                 interrupt_grace_seconds=options.interrupt_grace_seconds,
                 terminate_grace_seconds=options.terminate_grace_seconds,

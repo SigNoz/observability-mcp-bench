@@ -110,8 +110,9 @@ def test_moves_never_overwrite_and_a_move_cut_half_way_is_finished(tmp_path: Pat
     assert held(sessions) == {"sonnet/q-2.json": "first", "sonnet/q-2.stream.jsonl": "first\n"}
 
 
+@pytest.mark.parametrize("use_cx", [False, True])
 def test_run_questions_only_asks_exactly_the_named_attempts(
-    question: Question, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    question: Question, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_cx: bool
 ) -> None:
     """--only asks the named attempts and no other: with passes 1 and 3 of a question named,
     pass 2 isn't asked, even with --resume and nothing recorded for it."""
@@ -154,20 +155,49 @@ def test_run_questions_only_asks_exactly_the_named_attempts(
 
     monkeypatch.setattr(cli, "run_session", session)
     config = Path(__file__).parents[1] / "examples/config.yaml"
-    only = ["baseline/q-a-1", "baseline/q-a-3", "candidate/q-a-1", "candidate/q-b-2", "x/q-z-1"]
+    gaps: list[float] = []
+    monkeypatch.setattr(cli, "time", SimpleNamespace(monotonic=lambda: 100.0, sleep=gaps.append))
+    if use_cx:
+        settings = yaml.safe_load(config.read_text())
+        settings["base"]["vendor"] = "coralogix"
+        settings["base"]["harness"] = {
+            "cost_cap_usd": 1.5,
+            "allowed_tools": ["cx"],
+            "connection": {
+                "type": "cx",
+                "binary": "/example/cx",
+                "credential": "/example/key",
+                "region": "eu2",
+            },
+        }
+        config = tmp_path / "cx.yaml"
+        config.write_text(yaml.safe_dump(settings))
+    only = [
+        "baseline/q-a-1",
+        "baseline/q-a-3",
+        "candidate/q-a-1",
+        "candidate/q-a-2",
+        "candidate/q-b-2",
+        "x/q-z-1",
+    ]
     argv = ["observability-mcp-bench", "run-questions", *map(str, paths), "--config", str(config)]
     argv += ["--variants", "baseline", "candidate", "--passes", "3", "--resume", "--only", *only]
     argv += ["--schedule", str(tmp_path / "schedule.json"), "--log", str(tmp_path / "log.jsonl")]
     argv += ["--run-id", "test", "--output-dir", str(sessions)]
     monkeypatch.setattr(sys, "argv", argv)
     cli.main()
+    # Only gaps between executed CLI sessions incur a pause.
+    assert gaps == ([5.0] * 3 if use_cx else [])
     # candidate/q-a-1 is already recorded, so --resume leaves it; the unknown slot is reported.
-    assert asked == [("baseline", "q-a"), ("baseline", "q-a"), ("candidate", "q-b")]
+    first = ("baseline", "q-a")
+    middle = [("candidate", "q-a"), first]
+    assert asked == [first, *(middle if use_cx else reversed(middle)), ("candidate", "q-b")]
     written = sorted(str(p.relative_to(sessions)) for p in sessions.glob("*/*.stream.jsonl"))
     assert written == [
         "baseline/q-a-1.stream.jsonl",
         "baseline/q-a-3.stream.jsonl",
         "candidate/q-a-1.stream.jsonl",
+        "candidate/q-a-2.stream.jsonl",
         "candidate/q-b-2.stream.jsonl",
     ]
     monkeypatch.setattr(sys, "argv", [*argv, "--live"])

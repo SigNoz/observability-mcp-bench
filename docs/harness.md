@@ -128,8 +128,10 @@ The environment is built from scratch: fixed PATH/LANG, session-local HOME, XDG 
 `CLAUDE_CONFIG_DIR` and `TMPDIR`, the isolation switches above with `DISABLE_AUTOUPDATER=1`,
 one `MCP_TIMEOUT` and `MCP_TOOL_TIMEOUT`, explicitly referenced vendor variables, and one
 credential: `ANTHROPIC_API_KEY` if set, otherwise `CLAUDE_CODE_OAUTH_TOKEN`.
-`ENABLE_TOOL_SEARCH`, proxy variables, provider selection, and result-limit overrides are
-absent. The server config also has the same tool timeout in milliseconds.
+Proxy variables, provider selection and result-limit overrides are absent.
+`ENABLE_TOOL_SEARCH` is absent for hosted and local MCP servers. The CLI sets it to
+`false` to expose its one local tool immediately. The server config also has the same
+tool timeout in milliseconds.
 Credential values are omitted from object representations and replaced if echoed in captured
 output. The generated configuration contains no credential values.
 
@@ -232,6 +234,11 @@ call. `VendorHook(evidence, generic)` runs after generic rules and may override 
 or mark field/tool discovery. Generic ToolSearch and resource-listing calls are discovery.
 The ambiguity flag and raw evidence are the seam for a future offline LLM-assisted review.
 
+For Coralogix the HTTP configuration sets the fixed public header `mcp-read-only: true`.
+The bearer token still comes from the environment. The classifier checks the hosted v2
+response envelope for DataPrime and service catalog errors or empty results and for empty
+PromQL vectors and matrices. It treats DataPrime warnings as content, even with no records.
+
 A failed call counts as a transport failure only for what its result itself reports. The words
 are not read in the input schema Claude Code appends to a failed call of a deferred tool, nor in
 the field names of a JSON result: a schema's examples (`e.g. timeout`) and a batch summary's
@@ -297,3 +304,20 @@ Sources: the pinned 2.1.330 `--help`/`--version`,
 [MCP configuration and tool search](https://code.claude.com/docs/en/mcp),
 [official Python SDK](https://github.com/modelcontextprotocol/python-sdk/tree/v2.3.0), and
 [psutil process APIs](https://psutil.readthedocs.io/en/latest/).
+
+## Coralogix CLI
+
+The [CLI configuration](../runs/coralogix-cli-2026-12-14/config.yaml) uses a `cx` connection.
+Claude Code gets one local tool, `mcp__coralogix__cx`, and `Read` for saved output.
+The launcher uses MCP over stdio to receive an argument list. It runs the signed CLI
+directly, with no shell, no deferred tool discovery and no connection to hosted MCP.
+The model gets the command’s stdout, stderr and exit code or a launcher denial.
+The prompt asks for supporting evidence “from the cx CLI” in place of “from the
+available MCP server”. Both use the same question template.
+
+Before starting the client the harness checks the Apple Silicon executable digest and
+the credential file’s permissions. Only the [launcher](../src/observability_mcp_bench/vendors/cx_cli.py)
+loads the read key. It checks each command against an allowlist.
+Each invocation uses a temporary home, the EU2 region and the query credential. The
+agent cannot choose another host, profile or credential. See the [run card](../runs/coralogix-cli-2026-12-14/README.md)
+for the release, command limits and spacing between sessions.

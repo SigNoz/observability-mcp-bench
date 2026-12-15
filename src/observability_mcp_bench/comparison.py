@@ -5,18 +5,21 @@ from __future__ import annotations
 import html
 import json
 import os
-from collections import Counter
+from collections import Counter, defaultdict
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
+from pydantic import PositiveInt
 
+from . import html_report
 from .answer_keys import RunAnswerKeys
 from .contracts import CallClassification, Contract, Question, SessionRecord, SessionResult, Trial
 from .grading import first_unexpected_failure
 from .judge import GradedSession
 from .questions import load_question
-from .report import load_sessions, trial
+from .report import Attempt, load_attempts, report
 from .statistics import (
     BootstrapDifference,
     incident_bootstrap,
@@ -25,6 +28,8 @@ from .statistics import (
     pass_rate,
 )
 from .tool_roles import first_query
+from .vendors.cx_cli import TOOL as CX_LAUNCHER
+from .vendors.cx_cli import command_counts, is_cli_session
 
 TEMPLATE = Path(__file__).with_name("comparison.template.html")
 # Outcomes of a session's first telemetry query (`tool_roles.first_query`), by trial column code.
@@ -61,7 +66,12 @@ def call_counts(record: SessionRecord) -> tuple[int, int, int]:
     server does not offer, which the client refuses itself, counts by its classification: a
     rejected, so failed, call.
     """
-    classes = [call.classification for call in record.tool_calls if call.name.startswith("mcp__")]
+    # The local CLI launcher uses MCP only for transport. Count its exits separately.
+    classes = [
+        call.classification
+        for call in record.tool_calls
+        if call.name.startswith("mcp__") and call.name != CX_LAUNCHER
+    ]
     failed = sum(c in FAILED_CALLS for c in classes)
     infrastructure = sum(c == CallClassification.INFRASTRUCTURE for c in classes)
     return failed, infrastructure, len(classes)
@@ -77,6 +87,8 @@ def call_error_rate(records: list[SessionRecord]) -> float | None:
 
 def first_query_code(record: SessionRecord) -> int | None:
     """The `FIRST_QUERY` index of the session's first telemetry query, None without one."""
+    if is_cli_session(record):
+        return None
     found = first_query(record.tool_calls)
     if found is None:
         return None
@@ -89,6 +101,8 @@ def first_query_code(record: SessionRecord) -> int | None:
 
 def calls_after_unexpected_failure(record: SessionRecord, question: Question) -> int | None:
     """Calls the session made after its first unexpected rejected or server-error call."""
+    if is_cli_session(record):
+        return None
     position = first_unexpected_failure(record.tool_calls, question.expected_errors)
     return None if position is None else len(record.tool_calls) - position - 1
 
@@ -102,15 +116,25 @@ def correct_rate(trials: list[Trial]) -> float | None:
     return sum(rates) / len(rates) if rates else None
 
 
-class Dataset(Contract):
-    id: str
-    name: str
+class Source(Contract):
     records: Path
     keys: Path
+
+
+class Rerun(Source):
+    passes: PositiveInt
+
+
+class Dataset(Source):
+    id: str
+    name: str
+    rerun: Rerun | None = None
+    configuration_note: str | None = None
     exclude_metrics: bool = False
     short_name: str | None = None
     family: str | None = None
     historical: bool = False
+    interface: Literal["mcp", "cli"] = "mcp"
     # The graders this dataset's saved grades were made with, when not the comparison's.
     grading: dict[str, Grader] | None = None
 
@@ -185,14 +209,14 @@ def check_graders(
             )
 
 
-def dataset_results(
+def read_source(
     dataset: Dataset,
+    source: Source,
     root: Path,
     questions: dict[str, Question],
-    output: Path,
     graders: dict[str, Grader],
-) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, list[Trial]]]:
-    records = root / dataset.records
+) -> tuple[list[Attempt], RunAnswerKeys]:
+    records = root / source.records
     saved = {p for p in records.glob("*/*.json") if not p.name.endswith(".grade.json")}
     graded = {
         p.with_name(p.name.removesuffix(".grade.json") + ".json")
@@ -200,17 +224,111 @@ def dataset_results(
     }
     if not saved or saved != graded:
         raise ValueError(f"{dataset.id}: every saved session needs exactly one current grade")
-    loaded = list(load_sessions(records, questions))
-    check_graders(dataset, graders, [graded for _, graded, _ in loaded])
-    sessions = [
-        (trial(record, graded, question), record, question) for record, graded, question in loaded
-    ]
-    trials = [t for t, _, _ in sessions]
-    if len(trials) != len(saved):
+    keys = RunAnswerKeys.model_validate_json((root / source.keys).read_text())
+    loaded = list(load_attempts(records, questions, keys))
+    check_graders(dataset, graders, [a.grade for a in loaded])
+    if any(is_cli_session(a.record) != (dataset.interface == "cli") for a in loaded):
+        raise ValueError(f"{dataset.id}: interface differs from the recorded tool catalog")
+    if len(loaded) != len(saved):
         raise ValueError(f"{dataset.id}: a saved session's question is missing from the catalog")
-    keys = RunAnswerKeys.model_validate_json((root / dataset.keys).read_text())
+    return loaded, keys
+
+
+def _rerun_pins(a: Attempt) -> tuple[str, str, str, str, tuple[str, ...]]:
+    """Compare the recorded invocation, ignoring the binary path and session-local values."""
+    record = a.record
+    local = {"--mcp-config", "--settings", "--session-id", "--add-dir"}
+    options = tuple(v for flag, v in pairwise(record.command_line) if flag not in local)
+    return record.variant_id, record.served_model, record.client_version, a.trial.vendor, options
+
+
+def integrate_rerun(
+    original: list[Attempt],
+    original_keys: RunAnswerKeys,
+    rerun: list[Attempt],
+    keys: RunAnswerKeys,
+    passes: int,
+) -> tuple[list[Attempt], set[str]]:
+    """Choose a whole batch per model and question, without consulting answer correctness."""
+
+    def batches(attempts: list[Attempt]) -> dict[tuple[str, str], list[Attempt]]:
+        groups: dict[tuple[str, str], list[Attempt]] = defaultdict(list)
+        for a in attempts:
+            groups[a.record.variant_id, a.question.id].append(a)
+        return groups
+
+    scored = {k.question_id for k in original_keys.keys} - set(original_keys.excluded)
+    selected = batches(original)
+    pins = {_rerun_pins(a) for a in original}
+    ids = {a.record.id for a in original}
+    for a in rerun:
+        record = a.record
+        if not (record.model_verified and record.result_recorded and record.usage_complete):
+            raise ValueError(f"{record.id}: unverified model or incomplete rerun result or usage")
+        if _rerun_pins(a) not in pins:
+            raise ValueError(
+                f"{record.id}: rerun differs from the original model, client settings or vendor"
+            )
+        if record.id in ids or a.grade.question_id != record.question_id:
+            raise ValueError(f"{record.id}: duplicate session or mismatched rerun grade")
+        ids.add(record.id)
+    replacements = batches(rerun)
+    restored: set[str] = set()
+    variants = {variant for variant, _ in selected}
+    for pair, batch in replacements.items():
+        variant, qid = pair
+        if len(batch) != passes or {a.number for a in batch} != set(range(1, passes + 1)):
+            raise ValueError(f"{variant}/{qid}: incomplete rerun batch")
+        first = batch[0].record
+        if any(
+            a.record.run_id != first.run_id or a.record.rendered_question != first.rendered_question
+            for a in batch[1:]
+        ):
+            raise ValueError(f"{variant}/{qid}: mixed workloads or prompts in rerun batch")
+        prior = selected.get(pair, [])
+        if not prior and qid not in original_keys.excluded:
+            raise ValueError(f"{variant}/{qid}: no original batch or exclusion")
+        if prior and len(prior) != passes:
+            raise ValueError(f"{variant}/{qid}: rerun attempt count differs from original")
+        if qid in keys.excluded or batch[0].key is None:
+            continue
+        if qid in scored:
+            # Infrastructure affects individual models. Never replace a usable attempt.
+            if not any(a.trial.quality_eligible for a in prior) and any(
+                a.trial.quality_eligible for a in batch
+            ):
+                selected[pair] = batch
+        else:
+            # Telemetry and missing keys affect the whole question. A restored workload
+            # must account for every model, even when all its attempts hit infrastructure.
+            if not all((model, qid) in replacements for model in variants):
+                raise ValueError(f"{qid}: incomplete model coverage for restored question")
+            selected[pair] = batch
+            restored.add(qid)
+
+    return [a for pair in sorted(selected) for a in selected[pair]], restored
+
+
+def dataset_results(
+    dataset: Dataset,
+    root: Path,
+    questions: dict[str, Question],
+    output: Path,
+    graders: dict[str, Grader],
+    reports: dict[Path, str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, list[Trial]]]:
+    records = root / dataset.records
+    loaded, keys = read_source(dataset, dataset, root, questions, graders)
+    original_ids = sorted({a.record.run_id for a in loaded})
     scored = {key.question_id for key in keys.keys} - set(keys.excluded)
     excluded = dict(keys.excluded)
+    if dataset.rerun:
+        extra, new_keys = read_source(dataset, dataset.rerun, root, questions, graders)
+        loaded, restored = integrate_rerun(loaded, keys, extra, new_keys, dataset.rerun.passes)
+        scored.update(restored)
+        excluded = {q: reason for q, reason in excluded.items() if q not in scored}
+    sessions = [(a.trial, a.record, a.question) for a in loaded]
+    trials = [t for t, _, _ in sessions]
     if dataset.exclude_metrics:
         metric_questions = {
             q.id
@@ -225,6 +343,26 @@ def dataset_results(
         )
     for question_id in sorted({t.question_id for t in trials} - scored):
         excluded.setdefault(question_id, "No answer key is available for this question.")
+    if dataset.rerun and reports is not None:
+        data = html_report.from_attempts(loaded, excluded)
+        # The original report used these IDs to locate reviewers' browser notes.
+        data["run"]["original_ids"] = original_ids
+        data["run"]["ids"] = [dataset.id]
+        data["run"]["last_session"] = max(a.record.ended_at for a in loaded).isoformat()
+        del data["run"]["generated_at"]
+        intro = f"# {dataset.name}\n\n"
+        if dataset.configuration_note:
+            data["run"]["configuration_note"] = dataset.configuration_note
+            intro += f"> **Configuration.** {dataset.configuration_note}\n\n"
+        reports[records.parent / "report.html"] = html_report.render(data, title=dataset.name)
+        flagged = {
+            (a.record.variant_id, a.question.id)
+            for a in loaded
+            if a.grade.ungrounded and a.question.id in scored
+        }
+        reports[records.parent / "report.md"] = intro + report(
+            [t for t in trials if t.question_id in scored], flagged
+        )
     result_codes = {
         SessionResult.CLEAN_PASS: 0,
         SessionResult.RECOVERED_PASS: 1,
@@ -233,6 +371,7 @@ def dataset_results(
         SessionResult.INFRASTRUCTURE: 4,
     }
     variants: dict[str, list[list[Any]]] = {}
+    commands: dict[str, dict[str, tuple[int, int]]] = {}
     eligible_by_variant: dict[str, list[Trial]] = {}
     rows = []
     for variant in sorted({t.variant_id for t in trials}):
@@ -240,6 +379,12 @@ def dataset_results(
         eligible = [t for t in mine if t.question_id in scored and t.quality_eligible]
         attempted = [t for t in mine if t.question_id in scored and t.result is not None]
         eligible_by_variant[variant] = eligible
+        if dataset.interface == "cli":
+            commands[variant] = command_counts(
+                record
+                for t, record, _ in sessions
+                if t.variant_id == variant and t.question_id in scored
+            )
         variants[variant] = [
             [
                 t.question_id,
@@ -293,10 +438,12 @@ def dataset_results(
             "id": dataset.id,
             "name": dataset.name,
             "short_name": dataset.short_name or dataset.name,
+            "interface": dataset.interface,
             "html": os.path.relpath(records.parent / "report.html", output.parent),
             "markdown": os.path.relpath(records.parent / "report.md", output.parent),
             "excluded": excluded,
             "variants": variants,
+            **({"commands": commands} if commands else {}),
         },
         eligible_by_variant,
     )
@@ -307,7 +454,7 @@ def comparison_views(datasets: list[Dataset]) -> list[dict[str, Any]]:
         {
             "id": "vendors",
             "name": "Across vendors",
-            "datasets": [d.id for d in datasets if not d.historical],
+            "datasets": [d.id for d in datasets if not d.historical and d.interface == "mcp"],
         }
     ]
     for family in sorted({d.family for d in datasets if d.family is not None}):
@@ -316,7 +463,9 @@ def comparison_views(datasets: list[Dataset]) -> list[dict[str, Any]]:
             views.append(
                 {
                     "id": f"family:{family}",
-                    "name": f"{family} versions",
+                    "name": f"{family} MCP and CLI"
+                    if any(d.interface == "cli" and d.family == family for d in datasets)
+                    else f"{family} versions",
                     "datasets": members,
                 }
             )
@@ -330,7 +479,9 @@ def comparison_views(datasets: list[Dataset]) -> list[dict[str, Any]]:
     return [v for v in views if v["datasets"]]
 
 
-def render_report(config_path: Path, output: Path) -> str:
+def render_report(
+    config_path: Path, output: Path, *, reports: dict[Path, str] | None = None
+) -> str:
     config = Comparison.model_validate(yaml.safe_load(config_path.read_text()))
     if not config.datasets or len({d.id for d in config.datasets}) != len(config.datasets):
         raise ValueError("comparison needs a nonempty dataset list with unique IDs")
@@ -342,7 +493,7 @@ def render_report(config_path: Path, output: Path) -> str:
     if config.reference is not None and config.reference not in {d.id for d in config.datasets}:
         raise ValueError(f"comparison reference {config.reference!r} is not a configured dataset")
     results = [
-        dataset_results(d, root, questions, output, d.grading or config.grading)
+        dataset_results(d, root, questions, output, d.grading or config.grading, reports)
         for d in config.datasets
     ]
     rows = [row for dataset_rows, _, _ in results for row in dataset_rows]

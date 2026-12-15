@@ -29,6 +29,10 @@ K8S = profile.LOCAL / 'k8s'
 CHARTS = K8S / 'charts'
 NAMESPACE = 'demo'
 CONTEXT = 'docker-desktop'
+CORALOGIX_ENDPOINTS = {
+    region: f'ingress.{region}.coralogix.com:443'
+    for region in ('ap1', 'ap2', 'ap3', 'eu1', 'eu2', 'us1', 'us2', 'us3')
+}
 HELM = 'alpine/helm:3.19.0'
 CHART = '0.42.6'
 CHART_SHA256 = 'e36bbd1053b7f367c8abfc156ddf7b6c665aaa33f6c0faebf86b8e06a6695294'
@@ -274,7 +278,11 @@ def copy_config(local, signoz, name):
 
 
 def prepare(fork, signoz=False, dash0=None, clickstack=False, sentry=None, grafana=False, datadog=None,
-            name=DEFAULT_PROJECT):
+            name=DEFAULT_PROJECT, coralogix=False):
+    if coralogix and (signoz or dash0 or clickstack or sentry or grafana or datadog or name == DEFAULT_PROJECT):
+        raise RuntimeError('Coralogix needs a separate --project with no other vendor')
+    if coralogix and coralogix not in CORALOGIX_ENDPOINTS:
+        raise RuntimeError('unsupported Coralogix region')
     if signoz and (dash0 or clickstack or sentry or grafana or datadog):
         raise RuntimeError('Run other vendors without SigNoz: SigNoz comes from the local profile')
     if clickstack and grafana:
@@ -304,6 +312,11 @@ def prepare(fork, signoz=False, dash0=None, clickstack=False, sentry=None, grafa
             DASH0_DATASET=dash0['dataset'],
             # Compose fills it in from the shell at `up`, so the token is never in a file.
             DASH0_AUTH_TOKEN='${DASH0_AUTH_TOKEN}')
+    if coralogix:
+        collector['command'].append('--config=/etc/otelcol/vendors/coralogix.yaml')
+        collector.setdefault('environment', {}).update(
+            CORALOGIX_OTLP_ENDPOINT=CORALOGIX_ENDPOINTS[coralogix],
+            CORALOGIX_SEND_KEY='${CORALOGIX_SEND_KEY}')
     if datadog:
         collector['command'].append('--config=/etc/otelcol/vendors/datadog.yaml')
         collector.setdefault('environment', {}).update(
@@ -351,7 +364,7 @@ def prepare(fork, signoz=False, dash0=None, clickstack=False, sentry=None, grafa
     profile.write_json(COPY, config)
     profile.write_json(K8S / 'profile.json', {'fork': fork, 'signoz': signoz, 'dash0': dash0,
                                               'clickstack': clickstack, 'sentry': sentry, 'grafana': grafana,
-                                              'datadog': datadog, 'project': name})
+                                              'datadog': datadog, 'coralogix': coralogix, 'project': name})
     render(fork)
     print(f'Rendered the demo and cluster collector for {CONTEXT}{" with the demo fork" if fork else ""}'
           f'{", with SigNoz" if signoz else ""}{", with Grafana" if grafana else ""}'
@@ -426,6 +439,12 @@ def up():
     settings = check_prepared()
     if settings.get('dash0') and not os.environ.get('DASH0_AUTH_TOKEN'):
         raise RuntimeError('Set DASH0_AUTH_TOKEN to a Dash0 ingest token for the collector')
+    if settings.get('coralogix') and not os.environ.get('CORALOGIX_SEND_KEY'):
+        raise RuntimeError('Set CORALOGIX_SEND_KEY to a SendData key for the collector')
+    if region := settings.get('coralogix'):
+        env = json.loads(COPY.read_text())['services']['collector']['environment']
+        if region not in CORALOGIX_ENDPOINTS or env.get('CORALOGIX_OTLP_ENDPOINT') != CORALOGIX_ENDPOINTS[region]:
+            raise RuntimeError('Collector region differs from prepared Coralogix region')
     if settings.get('datadog') and not os.environ.get('DATADOG_API_KEY'):
         raise RuntimeError('Set DATADOG_API_KEY to a Datadog API key for the collector')
     if settings.get('sentry') and not os.environ.get('SENTRY_AUTH_HEADER', '').startswith('sentry sentry_key='):
@@ -506,6 +525,8 @@ def main():
                              '(SENTRY_AUTH_HEADER at up)')
     parser.add_argument('--with-grafana', action='store_true',
                         help='Also run Grafana, Tempo, Loki, Mimir and mcp-grafana, and send them the telemetry')
+    parser.add_argument('--with-coralogix', choices=tuple(CORALOGIX_ENDPOINTS),
+                        help='Send cleaned telemetry to this region (CORALOGIX_SEND_KEY at up)')
     parser.add_argument('--with-datadog', action='store_true',
                         help="Also send the telemetry to Datadog's OTLP intake (DATADOG_API_KEY at up)")
     parser.add_argument('--datadog-site', default='datadoghq.com', help="The Datadog org's site",
@@ -519,7 +540,7 @@ def main():
     dash0 = {'region': args.dash0_region, 'dataset': args.dash0_dataset} if args.with_dash0 else None
     datadog = {'site': args.datadog_site} if args.with_datadog else None
     commands = {'prepare': lambda: prepare(args.demo_fork, args.with_signoz, dash0, args.with_clickstack,
-                                           args.with_sentry, args.with_grafana, datadog, args.project),
+                                           args.with_sentry, args.with_grafana, datadog, args.project, args.with_coralogix),
                 'up': up, 'down': down,
                 'status': status,
                 'render': lambda: render_release(args.values)}
