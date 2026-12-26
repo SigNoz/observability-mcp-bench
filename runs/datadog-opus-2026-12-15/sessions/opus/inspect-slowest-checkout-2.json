@@ -1,0 +1,532 @@
+{
+  "id": "d9cf8dc3-a46c-43fc-98ac-e2cf9ca4530c",
+  "run_id": "datadog-opus-2026-12-15-second-post",
+  "question_id": "inspect-slowest-checkout",
+  "variant_id": "opus",
+  "rendered_question": {
+    "question_id": "inspect-slowest-checkout",
+    "text": "Find the slowest order placed between 2026-12-15T16:24:47Z and 2026-12-15T16:54:47Z. Which service spent the most time on its own work in that order, not counting time waiting on other services?",
+    "windows": {
+      "window": {
+        "start": "2026-12-15T16:24:47Z",
+        "end": "2026-12-15T16:54:47Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "self-time": "WITH candidates AS (\n  -- The slowest order by checkout's PlaceOrder span and by the frontend's checkout request. When\n  -- they pick different orders, the two are near-tied and either is the slowest order.\n  SELECT TraceId, measure, ms, rank FROM (\n    SELECT argMax(TraceId, Duration) AS TraceId, 'checkout''s PlaceOrder span' AS measure,\n           round(max(Duration) / 1e6) AS ms, 1 AS rank\n    FROM otel.traces_dedup\n    WHERE ServiceName = 'checkout' AND SpanName = 'oteldemo.CheckoutService/PlaceOrder' AND Timestamp >= parseDateTime64BestEffort('2026-12-15T16:24:47Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T16:54:47Z', 9)\n    UNION ALL\n    SELECT argMax(TraceId, Duration), 'the frontend''s POST /api/checkout span', round(max(Duration) / 1e6), 2\n    FROM otel.traces_dedup\n    WHERE ServiceName = 'frontend' AND SpanName = 'POST /api/checkout' AND Timestamp >= parseDateTime64BestEffort('2026-12-15T16:24:47Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T16:54:47Z', 9)\n  )\n  ORDER BY rank\n  LIMIT 1 BY TraceId\n),\nspans AS (\n  SELECT TraceId, SpanId, ParentSpanId, ServiceName, SpanKind,\n         if(SpanName = 'oteldemo.CheckoutService/PlaceOrder', SpanAttributes['demo.order.id'], '') AS order_id,\n         toInt64(toUnixTimestamp64Nano(Timestamp)) AS start_ns,\n         start_ns + toInt64(Duration) AS end_ns\n  FROM otel.traces_dedup\n  WHERE TraceId IN (SELECT TraceId FROM candidates) AND Timestamp >= parseDateTime64BestEffort('2026-12-15T16:24:47Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T16:54:47Z', 9)\n),\nwaits AS (\n  -- Union length of the children's intervals, each clipped to the parent.\n  SELECT p.TraceId AS TraceId, p.SpanId AS SpanId,\n         arrayFold(\n           (acc, interval) -> (acc.1 + greatest(toInt64(0), interval.2 - greatest(interval.1, acc.2)),\n                               greatest(acc.2, interval.2)),\n           arraySort(groupArray((greatest(c.start_ns, p.start_ns), least(c.end_ns, p.end_ns)))),\n           (toInt64(0), toInt64(0))\n         ).1 AS waited\n  FROM spans AS p\n  INNER JOIN spans AS c ON c.TraceId = p.TraceId AND c.ParentSpanId = p.SpanId\n  GROUP BY p.TraceId, p.SpanId\n),\ntraces AS (\n  -- Services within 1.5x of the most own work are near-tied: which leads depends on how it's\n  -- counted, so each is a valid answer.\n  SELECT TraceId,\n         max(order_id) AS order_id,\n         arrayReverseSort(x -> x.2, groupArray((service, self_ns))) AS ranked,\n         arrayMap(x -> x.1, arrayFilter(x -> 1.5 * x.2 >= ranked[1].2, ranked)) AS near,\n         if(length(near) = 1, near[1],\n            concat('one of the near-tied ', arrayStringConcat(arrayPopBack(near), ', '), ' or ', near[-1])) AS top,\n         arrayStringConcat(arraySort(groupArray(service)), ', ') AS services\n  FROM (\n    -- Client and producer spans are waits on another service, so they add no work of their own.\n    SELECT s.TraceId AS TraceId, s.ServiceName AS service, max(s.order_id) AS order_id,\n           sumIf(greatest(s.end_ns - s.start_ns - w.waited, 0), s.SpanKind NOT IN ('Client', 'Producer')) AS self_ns\n    FROM spans AS s\n    LEFT JOIN waits AS w ON s.TraceId = w.TraceId AND s.SpanId = w.SpanId\n    GROUP BY TraceId, service\n  )\n  GROUP BY TraceId\n  HAVING ranked[1].2 > 0\n)\nSELECT arraySort(x -> x.1, groupArray((c.rank, c.TraceId, c.measure, c.ms, t.order_id, t.top, t.services))) AS found,\n       if(length(found) = 1,\n          concat('trace ', found[1].2, ', order ', found[1].5, ', ', toString(found[1].4), ' ms'),\n          concat('either ', arrayStringConcat(arrayMap(x -> concat('trace ', x.2, ', order ', x.5, ', ', toString(x.4), ' ms (', x.3, ')'), found), ' or '),\n                 ', which are near-tied')) AS slowest,\n       if(length(found) = 1, found[1].6,\n          arrayStringConcat(arrayMap(x -> concat(x.6, ' for trace ', x.2), found), ', or ')) AS top_service,\n       if(length(found) = 1, found[1].7,\n          arrayStringConcat(arrayMap(x -> concat(x.7, ' for trace ', x.2), found), '; ')) AS services\nFROM candidates AS c\nINNER JOIN traces AS t ON t.TraceId = c.TraceId\nHAVING notEmpty(found)"
+    }
+  },
+  "served_model": "claude-opus-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "cabc923b32331f0bc6140df900a5a49bd43cfe9a824a3b65e55733c0fb3297e4",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_entity_schema",
+    "mcp__datadog__get_datadog_error_tracking_analytics",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/tmp/bench-session-1064/workspace",
+    "session_id": "d9cf8dc3-a46c-43fc-98ac-e2cf9ca4530c",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_entity_schema",
+      "mcp__datadog__get_datadog_error_tracking_analytics",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-opus-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "316e2a2c-b387-45f0-b109-1cca917e0921",
+    "original_cwd": "/tmp/bench-session-1064/workspace",
+    "additional_directories": [
+      "/tmp/bench-session-1064/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/agent/client.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/tmp/bench-session-1064/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__aggregate_events,mcp__datadog__aggregate_rum_events,mcp__datadog__aggregate_spans,mcp__datadog__analyse_datadog_k8s_rollout,mcp__datadog__analyze_datadog_error_tracking_errors,mcp__datadog__analyze_datadog_logs,mcp__datadog__ddsql_create_link,mcp__datadog__ddsql_get_spec,mcp__datadog__ddsql_read_saved_query,mcp__datadog__ddsql_run_query,mcp__datadog__ddsql_schema_get_table_columns,mcp__datadog__ddsql_schema_search_tables,mcp__datadog__ddsql_schema_search_unstructured_fields,mcp__datadog__ddsql_search_saved_queries,mcp__datadog__ddsql_validate_query,mcp__datadog__describe_datadog_k8s_resource,mcp__datadog__execute_code,mcp__datadog__get_change_stories,mcp__datadog__get_datadog_dashboard,mcp__datadog__get_datadog_entity_schema,mcp__datadog__get_datadog_error_tracking_analytics,mcp__datadog__get_datadog_error_tracking_issue,mcp__datadog__get_datadog_incident,mcp__datadog__get_datadog_k8s_manifest,mcp__datadog__get_datadog_metric,mcp__datadog__get_datadog_metric_context,mcp__datadog__get_datadog_notebook,mcp__datadog__get_datadog_trace,mcp__datadog__get_monitor_coverage,mcp__datadog__get_monitor_templates,mcp__datadog__get_widget_reference,mcp__datadog__list_datadog_skills,mcp__datadog__list_downtimes,mcp__datadog__load_datadog_skill,mcp__datadog__monitor_groups_search,mcp__datadog__read_datadog_documentation,mcp__datadog__recommend_monitor_threshold,mcp__datadog__search_datadog_dashboards,mcp__datadog__search_datadog_documentation,mcp__datadog__search_datadog_entities,mcp__datadog__search_datadog_error_tracking_issues,mcp__datadog__search_datadog_events,mcp__datadog__search_datadog_hosts,mcp__datadog__search_datadog_incidents,mcp__datadog__search_datadog_k8s_resources,mcp__datadog__search_datadog_logs,mcp__datadog__search_datadog_metrics,mcp__datadog__search_datadog_monitors,mcp__datadog__search_datadog_notebooks,mcp__datadog__search_datadog_rum_events,mcp__datadog__search_datadog_sdk,mcp__datadog__search_datadog_slos,mcp__datadog__search_datadog_spans,mcp__datadog__validate_monitor_definition",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-opus-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/tmp/bench-session-1064/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "d9cf8dc3-a46c-43fc-98ac-e2cf9ca4530c",
+    "--add-dir",
+    "/tmp/bench-session-1064/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01NWhm16Hvp4s728H2QMiGCF",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills,mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk,mcp__datadog__search_datadog_spans,mcp__datadog__get_datadog_trace,mcp__datadog__aggregate_spans",
+        "max_results": 7
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_spans"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__get_datadog_trace"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__aggregate_spans"
+        }
+      ],
+      "result_size_bytes": 503,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_spans\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__get_datadog_trace\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__aggregate_spans\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:45:11.409000Z",
+      "ended_at": "2026-12-15T23:45:11.425000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01P4TXhRfRcN4NKxpgWocPWf",
+      "name": "mcp__datadog__load_datadog_skill",
+      "arguments": {
+        "skill_name": "datadog/traces",
+        "telemetry": {
+          "intent": "Find slowest order trace and compute self time per service"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "---\nname: traces\ndescription: Use this skill to find the root cause of errors, failures, 4xx or 5xx responses, permission denials, timeouts or latency on a service or endpoint when the answer needs more than span counts, such as which dependency, downstream operation or caller is failing or slow, or where a failure originated. For those questions, load it at the start, alongside any other APM investigation skill, even if you begin with a span aggregation. Span queries show where errors cluster, but only this skill covers reading a trace's span tree to explain them, including failures that start in a dependency's own dependency. It shows how to expand hidden spans, follow an error to its last downstream hop, tell caller from callee, and correlate a trace with its logs. Also load it when the user gives a trace ID. Also for AAP/AppSec traces and Spark, Databricks and Airflow jobs.\nmetadata:\n  com.datadoghq.skills/related-skills: \"datadog/core/querying-patterns datadog/logs/search datadog/dashboards/visualizations datadog/data-observability/overview datadog/change-tracking/overview\"\n---\n\n# Datadog Traces (APM)\n\n## Query Syntax\n\n### Security Traces — Application & API Protection (AAP / AppSec)\n\nWhen the user asks to view, search, or investigate **security traces** (AppSec, AAP, security activity, attacks, security signals on traces), you **must** include `@appsec.security_activity:*` in the `query`. Without this filter, results will include unrelated non-security spans. Do **not** substitute keyword guesses like `service:*security*`, `resource_name:*auth*`, or `@http.status_code:401` — those do not identify security traces.\n\n- Always AND `@appsec.security_activity:*` with any other user-specified constraints.\n- Apply the filter to every span search and aggregation on security traces, including follow-ups.\n\n#### AAP standard attributes on APM spans\n\n| Attribute | Type | Description |\n|---|---|---|\n| `@appsec.security_activity` | string | The kind of security activity detected on the request, expressed as `<category>.<type>` (e.g. `attack_attempt.sql_injection`, `business_logic.users.login.failure`). A span can have more than one value when multiple rules match. |\n| `@appsec.category` | string | The top-level classification of the detected security activity (e.g. `attack_attempt`, `business_logic`). |\n| `@appsec.type` | string | The specific threat or event type within the category (e.g. `sql_injection`, `xss`, `users.login.failure`). |\n| `@appsec.rule_id` | string | The identifier of the AAP rule that matched the request (e.g. `crs-942-100`). A span can have multiple values when more than one rule triggers. |\n| `@appsec.blocked` | string | Whether the request was blocked by AAP. `true` if blocked, `false` otherwise. |\n\n> If traces show `@appsec.blocked:false` but the user expects them to be blocked, check the org's AAP blocking configuration first — org-wide blocking being disabled is the most common cause.\n\n#### Examples\n\n```\n# All security traces for a service\n@appsec.security_activity:* service:payments\n\n# Only attack attempts (not business-logic events)\n@appsec.security_activity:* @appsec.category:attack_attempt\n\n# SQL injection attempts that were blocked\n@appsec.security_activity:* @appsec.type:sql_injection @appsec.blocked:true\n\n# Hits from a specific WAF rule\n@appsec.security_activity:* @appsec.rule_id:crs-942-100\n\n# Login failures (business-logic security activity)\n@appsec.security_activity:business_logic.users.login.failure\n```\n\n### Reserved Attributes (NO @ prefix)\n- `service` — Service name\n- `resource_name` — Resource path/operation\n- `operation_name` — Span operation type\n- `status` — Span status (`ok`, `error`)\n- `trace_id` — Specific trace ID\n- `type` — Span type, e.g. `web`, `http`, `rpc`, `db`, `cache`, `custom`\n\n### Span Attributes (@ prefix required)\n- `@http.status_code` — HTTP status\n- `@http.method` — HTTP method (GET, POST, etc.)\n- `@http.url` — Request URL\n- `@error.message` — Error message\n- `@error.type` — Error type/class\n- `@duration` — Span duration in nanoseconds\n- Custom attributes: `@user.id`, `@order.total`, etc.\n\n### Duration Queries\n\n`@duration` values are in nanoseconds:\n\n| Human-readable | Nanoseconds |\n|---|---|\n| 1ms | 1,000,000 |\n| 5ms | 5,000,000 |\n| 100ms | 100,000,000 |\n| 1s | 1,000,000,000 |\n\n### Examples\n```\n# All errors in checkout service\nservice:checkout status:error\n\n# Slow API requests (>100ms)\nservice:api resource_name:/api/* @duration:>100000000\n\n# Database queries with errors\noperation_name:db.query status:error\n\n# HTTP 5xx errors\nservice:web @http.status_code:[500 TO 599]\n\n# Multiple span types\ntype:(http OR rpc OR db)\n\n# Exclude health checks\nservice:api -resource_name:/health\n\n# Specific error type\n@error.type:\"TimeoutException\"\n\n# Spans between 1ms and 10ms\n@duration:[1000000 TO 10000000]\n```\n\n## Typical Workflow\n\n1. **Search spans** to find interesting spans, e.g. `service:api status:error`\n2. **Get the trace** using the `trace_id` from span results, starting with only the service entry spans for a service-level overview. To explain an error, a slowdown or a request's path, also follow the deep-dive steps below.\n3. **Expand the slow or erroring spans** to see their hidden child spans. If the trace is wide, narrow it to one service; if it is small, fetch every span for full detail\n4. **Analyze the trace** to understand the distributed call chain, identify bottlenecks, and find root causes\n\n### Deep dives: explaining a failure or slowdown\n\nWhen the question is about a spike, an onset or a change over time, first check what changed around the onset: deployments, configuration, infrastructure and service-wide error logs (the `datadog/change-tracking/overview` skill covers this). A trace shows how requests fail, but not why the failures started.\n\nWhen you open a trace to explain why a request failed or was slow, or to follow it across services, go further than the steps above:\n\n1. **Keep the response complete.** When the trace call has a maximum token count, set it to 20,000 or more. A truncated response can leave out the error. If a token limit cut it, filter it to one service. If the trace itself came back incomplete, filtering cannot recover the missing spans: say which evidence is missing instead of concluding there are no other errors.\n2. **Expand every span on the error or slow path that has hidden children.** The summary collapses them, so the failing query, RPC or retry stays invisible until you expand it.\n3. **Follow the error to its last downstream hop.** The first service that reports an error is usually only passing it on. `span.kind:server` means this service failed; `span.kind:client` means the dependency it called failed, and `peer.service` names that dependency. Keep going until you reach the database, external API or queue that failed. When database, cache or queue spans appear, request the `db.*`, `out.*` and `net.*` fields.\n4. **Treat separate error spans as separate failures** until the trace shows they share a cause.\n5. **Search logs for `trace_id:<trace_id> status:error`** when a span's error is generic or has no stack trace. The `datadog/logs/search` skill covers log query syntax.\n6. **Stop when you can name** the hop that failed or took the time, the error or duration it shows, and how it reached the user-facing service.\n\nFor more detail, load `references/trace-analysis.md`, especially when several services in the trace report errors, statuses disagree (`grpc.code: OK` with an error flag, HTTP 200 over downstream errors), a span says `error.handling: handled`, or a long span shows no work inside it.\n\n## Deep Analysis References\n\nFor in-depth trace investigation methodology, load the appropriate reference:\n\n- **Trace Analysis**: Load `references/trace-analysis.md` for the full deep-dive method: span interpretation rules (`error.handling: handled`, `grpc.code: OK` with errors, EOF, long spans with no work), error and latency workflows, root-cause categories, span-link citations and the before-you-answer checklist\n- **Spark Analysis**: Load `references/spark-analysis.md` for specialized guidance on analyzing Spark job traces — SQL plan interpretation, stage metrics, task distributions, configuration tuning, and Spark-specific optimization workflows\n- **Databricks Serverless Analysis**: Load `references/databricks-serverless-analysis.md` for specialized guidance on analyzing Databricks Serverless job traces — SQL query optimization, execution metrics, and serverless-specific tuning recommendations\n- **Airflow DAG Analysis**: Load `references/airflow-dag-analysis.md` for specialized guidance on analyzing Airflow DAG traces — task / sensor / queue timing, data observability lineage walks, data quality monitor correlation, and upstream-pipeline root-cause workflows\n\n## Best Practices\n\n- Filter by `service` first to scope your search\n- Use `@duration` for performance investigations\n\n### Span queries through code execution\n\nThese return a plausible result with no error:\n- Span aggregation uses retained/indexed spans, including for windows of 15 minutes or less; a zero count does not by itself prove that a service received no traffic. For \"is it receiving traffic\" checks, preserve the requested time window and use `trace.<operation_name>.hits` metrics over that same window when span coverage is insufficient. Report any wider-window query separately as historical context.\n- Indexed spans are retention-sampled and can hide traffic spikes (in one incident `trace.grpc.server.hits` rose 4× while indexed spans rose only 20%). Use `trace.<operation_name>.hits` metrics for total request volume and traffic anomalies (discovering `<operation_name>` first by grouping spans on `operation_name`, because `trace.*.hits` wildcards return HTTP 400).\n- In span queries, `@span.kind:server` requires the `@` prefix (`span.kind:server` matches 0), and database spans match `type:sql` or `@db.system:*` (`span.type:sql` matches 0).\n- A group-by returns 10 buckets unless you set its `limit`. Set it explicitly, and if the bucket count equals the limit, the list is truncated. When sorting `groupBy` buckets by a count or metric in span aggregation, always include `type: \"measure\"` (`sort: { aggregation: \"count\", order: \"desc\", type: \"measure\" }`); omitting `type: \"measure\"` returns HTTP 400 (`\"Field 'aggregation' is invalid: Unrecognized parameter\"`).\n- Grouping spans by `version` sorted by `pc95` alone omits high-volume versions outside top-N; request `count` and `pc95` together sorted by `count` (`type: \"measure\"`).\n- Grouping by several tags at once (for example `env`, `version` and `@git.commit.sha`) can return no buckets when one of them is untagged. Group one key at a time, or check tag coverage first.\n- Span search sorts only by timestamp. For \"the N slowest requests\", get an initial threshold from an aggregation (`pc99` or `max` of `@duration`), search `@duration:>=<threshold>`, and page through all matches; if that yields fewer than N candidates, lower the threshold and fully page again until at least N candidates are collected (or the matching population is exhausted), then sort them locally. Sorting the newest page is not an answer.\n"
+        }
+      ],
+      "result_size_bytes": 11227,
+      "classification": "accepted with data",
+      "raw_result_text": "---\nname: traces\ndescription: Use this skill to find the root cause of errors, failures, 4xx or 5xx responses, permission denials, timeouts or latency on a service or endpoint when the answer needs more than span counts, such as which dependency, downstream operation or caller is failing or slow, or where a failure originated. For those questions, load it at the start, alongside any other APM investigation skill, even if you begin with a span aggregation. Span queries show where errors cluster, but only this skill covers reading a trace's span tree to explain them, including failures that start in a dependency's own dependency. It shows how to expand hidden spans, follow an error to its last downstream hop, tell caller from callee, and correlate a trace with its logs. Also load it when the user gives a trace ID. Also for AAP/AppSec traces and Spark, Databricks and Airflow jobs.\nmetadata:\n  com.datadoghq.skills/related-skills: \"datadog/core/querying-patterns datadog/logs/search datadog/dashboards/visualizations datadog/data-observability/overview datadog/change-tracking/overview\"\n---\n\n# Datadog Traces (APM)\n\n## Query Syntax\n\n### Security Traces — Application & API Protection (AAP / AppSec)\n\nWhen the user asks to view, search, or investigate **security traces** (AppSec, AAP, security activity, attacks, security signals on traces), you **must** include `@appsec.security_activity:*` in the `query`. Without this filter, results will include unrelated non-security spans. Do **not** substitute keyword guesses like `service:*security*`, `resource_name:*auth*`, or `@http.status_code:401` — those do not identify security traces.\n\n- Always AND `@appsec.security_activity:*` with any other user-specified constraints.\n- Apply the filter to every span search and aggregation on security traces, including follow-ups.\n\n#### AAP standard attributes on APM spans\n\n| Attribute | Type | Description |\n|---|---|---|\n| `@appsec.security_activity` | string | The kind of security activity detected on the request, expressed as `<category>.<type>` (e.g. `attack_attempt.sql_injection`, `business_logic.users.login.failure`). A span can have more than one value when multiple rules match. |\n| `@appsec.category` | string | The top-level classification of the detected security activity (e.g. `attack_attempt`, `business_logic`). |\n| `@appsec.type` | string | The specific threat or event type within the category (e.g. `sql_injection`, `xss`, `users.login.failure`). |\n| `@appsec.rule_id` | string | The identifier of the AAP rule that matched the request (e.g. `crs-942-100`). A span can have multiple values when more than one rule triggers. |\n| `@appsec.blocked` | string | Whether the request was blocked by AAP. `true` if blocked, `false` otherwise. |\n\n> If traces show `@appsec.blocked:false` but the user expects them to be blocked, check the org's AAP blocking configuration first — org-wide blocking being disabled is the most common cause.\n\n#### Examples\n\n```\n# All security traces for a service\n@appsec.security_activity:* service:payments\n\n# Only attack attempts (not business-logic events)\n@appsec.security_activity:* @appsec.category:attack_attempt\n\n# SQL injection attempts that were blocked\n@appsec.security_activity:* @appsec.type:sql_injection @appsec.blocked:true\n\n# Hits from a specific WAF rule\n@appsec.security_activity:* @appsec.rule_id:crs-942-100\n\n# Login failures (business-logic security activity)\n@appsec.security_activity:business_logic.users.login.failure\n```\n\n### Reserved Attributes (NO @ prefix)\n- `service` — Service name\n- `resource_name` — Resource path/operation\n- `operation_name` — Span operation type\n- `status` — Span status (`ok`, `error`)\n- `trace_id` — Specific trace ID\n- `type` — Span type, e.g. `web`, `http`, `rpc`, `db`, `cache`, `custom`\n\n### Span Attributes (@ prefix required)\n- `@http.status_code` — HTTP status\n- `@http.method` — HTTP method (GET, POST, etc.)\n- `@http.url` — Request URL\n- `@error.message` — Error message\n- `@error.type` — Error type/class\n- `@duration` — Span duration in nanoseconds\n- Custom attributes: `@user.id`, `@order.total`, etc.\n\n### Duration Queries\n\n`@duration` values are in nanoseconds:\n\n| Human-readable | Nanoseconds |\n|---|---|\n| 1ms | 1,000,000 |\n| 5ms | 5,000,000 |\n| 100ms | 100,000,000 |\n| 1s | 1,000,000,000 |\n\n### Examples\n```\n# All errors in checkout service\nservice:checkout status:error\n\n# Slow API requests (>100ms)\nservice:api resource_name:/api/* @duration:>100000000\n\n# Database queries with errors\noperation_name:db.query status:error\n\n# HTTP 5xx errors\nservice:web @http.status_code:[500 TO 599]\n\n# Multiple span types\ntype:(http OR rpc OR db)\n\n# Exclude health checks\nservice:api -resource_name:/health\n\n# Specific error type\n@error.type:\"TimeoutException\"\n\n# Spans between 1ms and 10ms\n@duration:[1000000 TO 10000000]\n```\n\n## Typical Workflow\n\n1. **Search spans** to find interesting spans, e.g. `service:api status:error`\n2. **Get the trace** using the `trace_id` from span results, starting with only the service entry spans for a service-level overview. To explain an error, a slowdown or a request's path, also follow the deep-dive steps below.\n3. **Expand the slow or erroring spans** to see their hidden child spans. If the trace is wide, narrow it to one service; if it is small, fetch every span for full detail\n4. **Analyze the trace** to understand the distributed call chain, identify bottlenecks, and find root causes\n\n### Deep dives: explaining a failure or slowdown\n\nWhen the question is about a spike, an onset or a change over time, first check what changed around the onset: deployments, configuration, infrastructure and service-wide error logs (the `datadog/change-tracking/overview` skill covers this). A trace shows how requests fail, but not why the failures started.\n\nWhen you open a trace to explain why a request failed or was slow, or to follow it across services, go further than the steps above:\n\n1. **Keep the response complete.** When the trace call has a maximum token count, set it to 20,000 or more. A truncated response can leave out the error. If a token limit cut it, filter it to one service. If the trace itself came back incomplete, filtering cannot recover the missing spans: say which evidence is missing instead of concluding there are no other errors.\n2. **Expand every span on the error or slow path that has hidden children.** The summary collapses them, so the failing query, RPC or retry stays invisible until you expand it.\n3. **Follow the error to its last downstream hop.** The first service that reports an error is usually only passing it on. `span.kind:server` means this service failed; `span.kind:client` means the dependency it called failed, and `peer.service` names that dependency. Keep going until you reach the database, external API or queue that failed. When database, cache or queue spans appear, request the `db.*`, `out.*` and `net.*` fields.\n4. **Treat separate error spans as separate failures** until the trace shows they share a cause.\n5. **Search logs for `trace_id:<trace_id> status:error`** when a span's error is generic or has no stack trace. The `datadog/logs/search` skill covers log query syntax.\n6. **Stop when you can name** the hop that failed or took the time, the error or duration it shows, and how it reached the user-facing service.\n\nFor more detail, load `references/trace-analysis.md`, especially when several services in the trace report errors, statuses disagree (`grpc.code: OK` with an error flag, HTTP 200 over downstream errors), a span says `error.handling: handled`, or a long span shows no work inside it.\n\n## Deep Analysis References\n\nFor in-depth trace investigation methodology, load the appropriate reference:\n\n- **Trace Analysis**: Load `references/trace-analysis.md` for the full deep-dive method: span interpretation rules (`error.handling: handled`, `grpc.code: OK` with errors, EOF, long spans with no work), error and latency workflows, root-cause categories, span-link citations and the before-you-answer checklist\n- **Spark Analysis**: Load `references/spark-analysis.md` for specialized guidance on analyzing Spark job traces — SQL plan interpretation, stage metrics, task distributions, configuration tuning, and Spark-specific optimization workflows\n- **Databricks Serverless Analysis**: Load `references/databricks-serverless-analysis.md` for specialized guidance on analyzing Databricks Serverless job traces — SQL query optimization, execution metrics, and serverless-specific tuning recommendations\n- **Airflow DAG Analysis**: Load `references/airflow-dag-analysis.md` for specialized guidance on analyzing Airflow DAG traces — task / sensor / queue timing, data observability lineage walks, data quality monitor correlation, and upstream-pipeline root-cause workflows\n\n## Best Practices\n\n- Filter by `service` first to scope your search\n- Use `@duration` for performance investigations\n\n### Span queries through code execution\n\nThese return a plausible result with no error:\n- Span aggregation uses retained/indexed spans, including for windows of 15 minutes or less; a zero count does not by itself prove that a service received no traffic. For \"is it receiving traffic\" checks, preserve the requested time window and use `trace.<operation_name>.hits` metrics over that same window when span coverage is insufficient. Report any wider-window query separately as historical context.\n- Indexed spans are retention-sampled and can hide traffic spikes (in one incident `trace.grpc.server.hits` rose 4× while indexed spans rose only 20%). Use `trace.<operation_name>.hits` metrics for total request volume and traffic anomalies (discovering `<operation_name>` first by grouping spans on `operation_name`, because `trace.*.hits` wildcards return HTTP 400).\n- In span queries, `@span.kind:server` requires the `@` prefix (`span.kind:server` matches 0), and database spans match `type:sql` or `@db.system:*` (`span.type:sql` matches 0).\n- A group-by returns 10 buckets unless you set its `limit`. Set it explicitly, and if the bucket count equals the limit, the list is truncated. When sorting `groupBy` buckets by a count or metric in span aggregation, always include `type: \"measure\"` (`sort: { aggregation: \"count\", order: \"desc\", type: \"measure\" }`); omitting `type: \"measure\"` returns HTTP 400 (`\"Field 'aggregation' is invalid: Unrecognized parameter\"`).\n- Grouping spans by `version` sorted by `pc95` alone omits high-volume versions outside top-N; request `count` and `pc95` together sorted by `count` (`type: \"measure\"`).\n- Grouping by several tags at once (for example `env`, `version` and `@git.commit.sha`) can return no buckets when one of them is untagged. Group one key at a time, or check tag coverage first.\n- Span search sorts only by timestamp. For \"the N slowest requests\", get an initial threshold from an aggregation (`pc99` or `max` of `@duration`), search `@duration:>=<threshold>`, and page through all matches; if that yields fewer than N candidates, lower the threshold and fully page again until at least N candidates are collected (or the matching population is exhausted), then sort them locally. Sorting the newest page is not an answer.\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:45:13.047000Z",
+      "ended_at": "2026-12-15T23:45:13.769000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_016Yovc3xUxqaX7GxqkS4FaF",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "traces spans latency self time",
+        "telemetry": {
+          "intent": "Find slowest order trace and compute self time per service"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- datadog/ci-app/software-delivery\n- datadog/ci-app/triage-flaky-test (resources: references/fix-patterns.md)\n- datadog/networks/cloud-network-monitoring\n- datadog/core/querying-patterns\n- datadog/llmobs/trace-rca\n- datadog/error-tracking/analytics\n- datadog/llmobs/eval-trace-rca\n- datadog/database-monitoring/postgresql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md)\n- datadog/ddsql/overview (resources: references/llm-observability.md, references/rum.md)\n- datadog/llmobs/experiment-promoter\n- datadog/database-monitoring/oracle/investigate\n- datadog/apm/service-remapping (resources: references/domain-knowledge.md)\n- datadog/database-monitoring/postgresql/investigate\n- datadog/security/triage-signals\n- datadog/database-monitoring/mysql/investigate\n- datadog/database-monitoring/sqlserver/investigate\n- datadog/kubernetes/cpu-contention (resources: references/metric-catalog.md)\n- datadog/metrics/formulas-and-functions\n- datadog/networks/paths\n- datadog/eudm/debug-host-performance\n- datadog/live-debugger/overview (resources: references/di-expression-language.md, references/service-resolution.md)\n- datadog/database-monitoring/mongodb/investigate\n- datadog/database-monitoring/optimizations\n- datadog/security/case-management-signals\n- datadog/database-monitoring/clickhouse/investigate\n- datadog/llmobs/curate-dataset-records\n- datadog/agent-console/metrics\n- datadog/security/overview (resources: references/findings_schema.md, references/findings_schema_remediation.md, references/iac_custom_rules_schema.md)\n- datadog/security/analyze-signals (resources: references/appsec_fields.md, references/cloud_siem_fields.md, references/common_fields.md, references/ddsql-signals.md, references/signals_schema.md, references/workload_protection_fields.md)\n- datadog/product-analytics/overview (resources: references/audience-filters.md, references/code-exec.md, references/entity-discovery.md, references/funnel-rca.md, references/funnels.md, references/pathways.md, references/retention.md, references/saved-charts.md)\n- datadog/reference-tables/overview\n- datadog/change-tracking/resource-changes\n- datadog/change-tracking/overview\n- datadog/kubernetes/bulk-dpa-generator\n- datadog/code-exec/overview (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/database-monitoring/clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/apm/traces (resources: references/airflow-dag-analysis.md, references/databricks-serverless-analysis.md, references/spark-analysis.md, references/trace-analysis.md)\n- datadog/observability-graph/neighbors\n- datadog/database-monitoring/oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/database-monitoring/mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)"
+        }
+      ],
+      "result_size_bytes": 3834,
+      "classification": "accepted with data",
+      "raw_result_text": "- datadog/ci-app/software-delivery\n- datadog/ci-app/triage-flaky-test (resources: references/fix-patterns.md)\n- datadog/networks/cloud-network-monitoring\n- datadog/core/querying-patterns\n- datadog/llmobs/trace-rca\n- datadog/error-tracking/analytics\n- datadog/llmobs/eval-trace-rca\n- datadog/database-monitoring/postgresql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md)\n- datadog/ddsql/overview (resources: references/llm-observability.md, references/rum.md)\n- datadog/llmobs/experiment-promoter\n- datadog/database-monitoring/oracle/investigate\n- datadog/apm/service-remapping (resources: references/domain-knowledge.md)\n- datadog/database-monitoring/postgresql/investigate\n- datadog/security/triage-signals\n- datadog/database-monitoring/mysql/investigate\n- datadog/database-monitoring/sqlserver/investigate\n- datadog/kubernetes/cpu-contention (resources: references/metric-catalog.md)\n- datadog/metrics/formulas-and-functions\n- datadog/networks/paths\n- datadog/eudm/debug-host-performance\n- datadog/live-debugger/overview (resources: references/di-expression-language.md, references/service-resolution.md)\n- datadog/database-monitoring/mongodb/investigate\n- datadog/database-monitoring/optimizations\n- datadog/security/case-management-signals\n- datadog/database-monitoring/clickhouse/investigate\n- datadog/llmobs/curate-dataset-records\n- datadog/agent-console/metrics\n- datadog/security/overview (resources: references/findings_schema.md, references/findings_schema_remediation.md, references/iac_custom_rules_schema.md)\n- datadog/security/analyze-signals (resources: references/appsec_fields.md, references/cloud_siem_fields.md, references/common_fields.md, references/ddsql-signals.md, references/signals_schema.md, references/workload_protection_fields.md)\n- datadog/product-analytics/overview (resources: references/audience-filters.md, references/code-exec.md, references/entity-discovery.md, references/funnel-rca.md, references/funnels.md, references/pathways.md, references/retention.md, references/saved-charts.md)\n- datadog/reference-tables/overview\n- datadog/change-tracking/resource-changes\n- datadog/change-tracking/overview\n- datadog/kubernetes/bulk-dpa-generator\n- datadog/code-exec/overview (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/database-monitoring/clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/apm/traces (resources: references/airflow-dag-analysis.md, references/databricks-serverless-analysis.md, references/spark-analysis.md, references/trace-analysis.md)\n- datadog/observability-graph/neighbors\n- datadog/database-monitoring/oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/database-monitoring/mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:45:13.662000Z",
+      "ended_at": "2026-12-15T23:45:14.073000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WiPQb5572kocE5xbt2LCQ3",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "*",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          },
+          {
+            "aggregation": "MAX",
+            "field": "@duration",
+            "output": "max_dur"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "service",
+            "resource_name"
+          ],
+          "limit": 100
+        },
+        "from": "2026-12-15T16:24:47Z",
+        "to": "2026-12-15T16:54:47Z",
+        "telemetry": {
+          "intent": "Discover services and resources for order requests in window"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>76</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797353687000&historicalData=true&paused=true&query=%2A&start=1797351887000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\tresource_name\tcount\tmax_dur\nproduct-catalog\tsql.conn.query\t2166\t6563292\nfrontend-proxy\trouter frontend egress\t2152\t112135000\nproduct-catalog\toteldemo.ProductCatalogService/GetProduct\t2003\t25901875\nfrontend\tGET /api/products/[productId]/index\t1826\t26057792\nfrontend\tGetProduct oteldemo.ProductCatalogService\t1784\t28463584\nfrontend-proxy\tGET\t1680\t54821000\nload-generator\tGET\t1482\t83027959\ncart\tHGET\t974\t2162700\nfrontend\texecuting api route (pages) /api/products/[productId]/index\t913\t22604292\nfrontend\tPOST /api/cart\t690\t15912167\ncart\tPOST /oteldemo.CartService/GetCart\t629\t3156100\nload-generator\tuser_browse_product\t568\t37004417\nfrontend\tGetCart oteldemo.CartService\t502\t12239333\nfrontend\texecuting api route (pages) /api/cart\t502\t14880917\ncart\tEXPIRE\t472\t1208300\ncart\tHMSET\t472\t3965800\nfrontend-proxy\tPOST\t472\t112547000\nload-generator\tPOST\t472\t113700666\nfrontend\tGET /api/data\t396\t44079584\ncheckout\tPOST\t381\t33068875\ncheckout\toteldemo.CurrencyService/Convert\t346\t12029583\ncurrency\toteldemo.CurrencyService/Convert\t346\t1084042\ncart\tPOST /oteldemo.CartService/AddItem\t345\t7105700\nfrontend\tAddItem oteldemo.CartService\t345\t10298292\nload-generator\tuser_add_to_cart\t345\t42439625\nfrontend\tGET /api/recommendations\t326\t53416542\nfrontend\tGET /api/cart\t314\t13499958\nemail\tsinatra.render_template\t254\t3214541\nfrontend\tPOST /api/checkout\t254\t111567292\ncheckout\toteldemo.ProductCatalogService/GetProduct\t219\t7007708\nad\tGetAds oteldemo.AdService\t198\t36152584\nfrontend\tGET\t198\t3700750\nfrontend\tGetAds oteldemo.AdService\t198\t41497917\nfrontend\texecuting api route (pages) /api/data\t198\t42366792\nload-generator\tuser_get_ads\t198\t83838125\nad\tgetAdsByCategory\t165\t5819209\nfrontend\tListRecommendations oteldemo.RecommendationService\t163\t42839000\nfrontend\texecuting api route (pages) /api/recommendations\t163\t51505250\nload-generator\tuser_get_recommendations\t163\t57379625\nproduct-catalog\toteldemo.ProductCatalogService/ListProducts\t163\t3631625\nrecommendation\tListProducts oteldemo.ProductCatalogService\t163\t11356458\nrecommendation\tListRecommendations oteldemo.RecommendationService\t163\t16371792\nrecommendation\tget_product_list\t163\t12901000\nload-generator\tuser_view_cart\t157\t24581750\naccounting\torder-consumed\t127\t72627335400\naccounting\tpostgresql\t127\t7630400\naccounting\treceive orders\t127\t100867800\ncart\tPOST /oteldemo.CartService/EmptyCart\t127\t11874900\ncheckout\toteldemo.CartService/EmptyCart\t127\t12540833\ncheckout\toteldemo.CartService/GetCart\t127\t3989833\ncheckout\toteldemo.CheckoutService/PlaceOrder\t127\t93636875\ncheckout\toteldemo.PaymentService/Charge\t127\t18478542\ncheckout\tprepareOrderItemsAndShippingQuoteFromCart\t127\t32180667\ncheckout\tpublish orders\t127\t3058125\nemail\tPOST /send_order_confirmation\t127\t28186000\nemail\tsend_email\t127\t26064917\nfraud-detection\tprocess orders\t127\t12086792\nfraud-detection\treceive orders\t127\t109804834\nfrontend\tPlaceOrder oteldemo.CheckoutService\t127\t96934833\nfrontend\texecuting api route (pages) /api/checkout\t127\t109199750\npayment\tCharge oteldemo.PaymentService\t127\t11704542\npayment\tcharge\t127\t9420584\nquote\tPOST /getquote\t127\t3294667\nquote\tcalculate-quote\t127\t437917\nquote\t{closure}\t127\t1868125\nshipping\tPOST\t127\t11565291\nshipping\tPOST /get-quote\t127\t12126833\nshipping\tPOST /ship-order\t127\t9892375\nfrontend\tGET /\t102\t24625208\nload-generator\tuser_checkout_single\t73\t149105750\nad\tgetRandomAds\t60\t6629292\nload-generator\tuser_checkout_multi\t54\t160266501\nfrontend\trender route (pages) /\t51\t12147792\nfrontend\tresolve page components\t51\t680958\nload-generator\tuser_index\t51\t29485625\naccounting\tCONNECT astronomy_db\t5\t14782900\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 3784,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>76</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797353687000&historicalData=true&paused=true&query=%2A&start=1797351887000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\tresource_name\tcount\tmax_dur\nproduct-catalog\tsql.conn.query\t2166\t6563292\nfrontend-proxy\trouter frontend egress\t2152\t112135000\nproduct-catalog\toteldemo.ProductCatalogService/GetProduct\t2003\t25901875\nfrontend\tGET /api/products/[productId]/index\t1826\t26057792\nfrontend\tGetProduct oteldemo.ProductCatalogService\t1784\t28463584\nfrontend-proxy\tGET\t1680\t54821000\nload-generator\tGET\t1482\t83027959\ncart\tHGET\t974\t2162700\nfrontend\texecuting api route (pages) /api/products/[productId]/index\t913\t22604292\nfrontend\tPOST /api/cart\t690\t15912167\ncart\tPOST /oteldemo.CartService/GetCart\t629\t3156100\nload-generator\tuser_browse_product\t568\t37004417\nfrontend\tGetCart oteldemo.CartService\t502\t12239333\nfrontend\texecuting api route (pages) /api/cart\t502\t14880917\ncart\tEXPIRE\t472\t1208300\ncart\tHMSET\t472\t3965800\nfrontend-proxy\tPOST\t472\t112547000\nload-generator\tPOST\t472\t113700666\nfrontend\tGET /api/data\t396\t44079584\ncheckout\tPOST\t381\t33068875\ncheckout\toteldemo.CurrencyService/Convert\t346\t12029583\ncurrency\toteldemo.CurrencyService/Convert\t346\t1084042\ncart\tPOST /oteldemo.CartService/AddItem\t345\t7105700\nfrontend\tAddItem oteldemo.CartService\t345\t10298292\nload-generator\tuser_add_to_cart\t345\t42439625\nfrontend\tGET /api/recommendations\t326\t53416542\nfrontend\tGET /api/cart\t314\t13499958\nemail\tsinatra.render_template\t254\t3214541\nfrontend\tPOST /api/checkout\t254\t111567292\ncheckout\toteldemo.ProductCatalogService/GetProduct\t219\t7007708\nad\tGetAds oteldemo.AdService\t198\t36152584\nfrontend\tGET\t198\t3700750\nfrontend\tGetAds oteldemo.AdService\t198\t41497917\nfrontend\texecuting api route (pages) /api/data\t198\t42366792\nload-generator\tuser_get_ads\t198\t83838125\nad\tgetAdsByCategory\t165\t5819209\nfrontend\tListRecommendations oteldemo.RecommendationService\t163\t42839000\nfrontend\texecuting api route (pages) /api/recommendations\t163\t51505250\nload-generator\tuser_get_recommendations\t163\t57379625\nproduct-catalog\toteldemo.ProductCatalogService/ListProducts\t163\t3631625\nrecommendation\tListProducts oteldemo.ProductCatalogService\t163\t11356458\nrecommendation\tListRecommendations oteldemo.RecommendationService\t163\t16371792\nrecommendation\tget_product_list\t163\t12901000\nload-generator\tuser_view_cart\t157\t24581750\naccounting\torder-consumed\t127\t72627335400\naccounting\tpostgresql\t127\t7630400\naccounting\treceive orders\t127\t100867800\ncart\tPOST /oteldemo.CartService/EmptyCart\t127\t11874900\ncheckout\toteldemo.CartService/EmptyCart\t127\t12540833\ncheckout\toteldemo.CartService/GetCart\t127\t3989833\ncheckout\toteldemo.CheckoutService/PlaceOrder\t127\t93636875\ncheckout\toteldemo.PaymentService/Charge\t127\t18478542\ncheckout\tprepareOrderItemsAndShippingQuoteFromCart\t127\t32180667\ncheckout\tpublish orders\t127\t3058125\nemail\tPOST /send_order_confirmation\t127\t28186000\nemail\tsend_email\t127\t26064917\nfraud-detection\tprocess orders\t127\t12086792\nfraud-detection\treceive orders\t127\t109804834\nfrontend\tPlaceOrder oteldemo.CheckoutService\t127\t96934833\nfrontend\texecuting api route (pages) /api/checkout\t127\t109199750\npayment\tCharge oteldemo.PaymentService\t127\t11704542\npayment\tcharge\t127\t9420584\nquote\tPOST /getquote\t127\t3294667\nquote\tcalculate-quote\t127\t437917\nquote\t{closure}\t127\t1868125\nshipping\tPOST\t127\t11565291\nshipping\tPOST /get-quote\t127\t12126833\nshipping\tPOST /ship-order\t127\t9892375\nfrontend\tGET /\t102\t24625208\nload-generator\tuser_checkout_single\t73\t149105750\nad\tgetRandomAds\t60\t6629292\nload-generator\tuser_checkout_multi\t54\t160266501\nfrontend\trender route (pages) /\t51\t12147792\nfrontend\tresolve page components\t51\t680958\nload-generator\tuser_index\t51\t29485625\naccounting\tCONNECT astronomy_db\t5\t14782900\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:45:16.934000Z",
+      "ended_at": "2026-12-15T23:45:17.349000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_018EFTJBSaud5iT7N4tckN8q",
+      "name": "mcp__datadog__search_datadog_sdk",
+      "arguments": {
+        "code": "const op = catalog.operations.find(o=>o.api===\"SpansApi\"&&o.method===\"listSpans\");\nconst ids=[...op.typeRefs]; const out=[]; const seen=new Set();\nwhile(ids.length&&out.length<15){const id=ids.shift(); if(seen.has(id))continue; seen.add(id); const t=catalog.types[id]; if(!t)continue; out.push(t.declaration.slice(0,1500)); ids.push(...t.refs);}\nreturn {sig:op.signature, notes:op.usageNotes, out};",
+        "telemetry": {
+          "intent": "Discover listSpans request shape"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"notes\":[\"Use aggregateSpans for rankings, counts, and percentiles before fetching span samples.\"],\"out\":[\"export interface SpansApiListSpansRequest {\\n  body: SpansListRequest;\\n}\",\"/** Response object with all spans matching the request and pagination information. */\\nexport declare class SpansListResponse {\\n  /** Array of spans matching the request. */\\n  data?: Array\\u003cSpan\\u003e;\\n  /** Links attributes. */\\n  links?: SpansListResponseLinks;\\n  /** The metadata associated with a request. */\\n  meta?: SpansListResponseMetadata;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The request for a spans list. */\\nexport declare class SpansListRequest {\\n  /** The object containing the query content. */\\n  data?: SpansListRequestData;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** Object description of a spans after being processed and stored by Datadog. */\\nexport declare class Span {\\n  /** JSON object containing all span attributes and their associated values. */\\n  attributes?: SpansAttributes;\\n  /**\\n   * Unique ID of the Span.\\n   * @example \\\"AAAAAWgN8Xwgr1vKDQAAAABBV2dOOFh3ZzZobm1mWXJFYTR0OA\\\"\\n   */\\n  id?: string;\\n  /**\\n   * Type of the span.\\n   * @default \\\"spans\\\"\\n   * @example \\\"spans\\\"\\n   */\\n  type?: SpansType;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** Links attributes. */\\nexport declare class SpansListResponseLinks {\\n  /**\\n   * Link for the next set of results. Note that the request can also be made using the POST endpoint.\\n   * @example \\\"https://app.datadoghq.com/api/v2/spans/event?filter[query]=foo\\u0026page[cursor]=eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\\\"\\n   */\\n  next?: string;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The metadata associated with a request. */\\nexport declare class SpansListResponseMetadata {\\n  /**\\n   * The time elapsed in milliseconds.\\n   * @format int64\\n   * @example 132\\n   */\\n  elapsed?: number;\\n  /** Paging attributes. */\\n  page?: SpansResponseMetadataPage;\\n  /**\\n   * The identifier of the request.\\n   * @example \\\"MWlFUjVaWGZTTTZPYzM0VXp1OXU2d3xLSVpEMjZKQ0VKUTI0dEYtM3RSOFVR\\\"\\n   */\\n  requestId?: string;\\n  /**\\n   * The status of the response.\\n   * @example \\\"done\\\"\\n   */\\n  status?: SpansAggregateResponseStatus;\\n  /** A list of warnings (non fatal errors) encountered, partial results might be returned if warnings are present in the response. */\\n  warnings?: Array\\u003cSpansWarning\\u003e;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The object containing the query content. */\\nexport declare class SpansListRequestData {\\n  /** The object containing all the query parameters. */\\n  attributes?: SpansListRequestAttributes;\\n  /**\\n   * The type of resource. The value should always be search_request.\\n   * @default \\\"search_request\\\"\\n   * @example \\\"search_request\\\"\\n   */\\n  type?: SpansListRequestType;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** JSON object containing all span attributes and their associated values. */\\nexport declare class SpansAttributes {\\n  /** Custom span metadata returned by the Spans API, including non-core fields such as `http.status_code`, `grpc.code`, and `duration`. */\\n  custom?: { [key: string]: any; };\\n  /**\\n   * End timestamp of your span.\\n   * @format date-time\\n   * @example \\\"2023-01-02T09:42:36.420Z\\\"\\n   */\\n  endTimestamp?: Date;\\n  /**\\n   * Name of the environment from where the spans are being sent.\\n   * @example \\\"prod\\\"\\n   */\\n  env?: string;\\n  /**\\n   * Name of the machine from where the spans are being sent.\\n   * @example \\\"i-0123\\\"\\n   */\\n  host?: string;\\n  /**\\n   * The reason why the span was ingested.\\n   * @example \\\"rule\\\"\\n   */\\n  ingestionReason?: string;\\n  /**\\n   * Id of the span that's parent of this span.\\n   * @example \\\"0\\\"\\n   */\\n  parentId?: string;\\n  /**\\n   * Unique identifier of the resource.\\n   * @example \\\"a12345678b91c23d\\\"\\n   */\\n  resourceHash?: string;\\n  /**\\n   * The name of the resource.\\n   * @example \\\"agent\\\"\\n   */\\n  resourceName?: string;\\n  /**\\n   * The reason why the span was indexed.\\n   * @example \\\"retention_filter\\\"\\n   */\\n  retainedBy?: string;\\n  /**\\n   * The name of the application or service generating the span events. It is used to switch from APM to Logs, so make sure you define the same value when you use both products.\\n   * @example \\\"agent\\\"\\n   */\\n  service?: string;\\n  /**\\n   * Whether or not the span was collected as a stand-alone span. Always associated to \\\"single\",\"/**\\n * Type of the span.\\n * @default \\\"spans\\\"\\n * @example \\\"spans\\\"\\n */\\nexport declare type SpansType = typeof SPANS | UnparsedObject;\\nexport declare const SPANS = \\\"spans\\\";\",\"/**\\n * The status of the response.\\n * @example \\\"done\\\"\\n */\\nexport declare type SpansAggregateResponseStatus = typeof DONE | typeof TIMEOUT | UnparsedObject;\\nexport declare const DONE = \\\"done\\\";\\nexport declare const TIMEOUT = \\\"timeout\\\";\",\"/** Paging attributes. */\\nexport declare class SpansResponseMetadataPage {\\n  /**\\n   * The cursor to use to get the next results, if any. To make the next request, use the same parameters with the addition of the `page[cursor]`.\\n   * @example \\\"eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\\\"\\n   */\\n  after?: string;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** A warning message indicating something that went wrong with the query. */\\nexport declare class SpansWarning {\\n  /**\\n   * A unique code for this type of warning.\\n   * @example \\\"unknown_index\\\"\\n   */\\n  code?: string;\\n  /**\\n   * A detailed explanation of this specific warning.\\n   * @example \\\"indexes: foo, bar\\\"\\n   */\\n  detail?: string;\\n  /**\\n   * A short human-readable summary of the warning.\\n   * @example \\\"One or several indexes are missing or invalid, results hold data from the other indexes\\\"\\n   */\\n  title?: string;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The object containing all the query parameters. */\\nexport declare class SpansListRequestAttributes {\\n  /** The search and filter query settings. */\\n  filter?: SpansQueryFilter;\\n  /** Global query options that are used during the query. Note: You should only supply timezone or time offset but not both otherwise the query will fail. */\\n  options?: SpansQueryOptions;\\n  /** Paging attributes for listing spans. */\\n  page?: SpansListRequestPage;\\n  /** Sort parameters when querying spans. */\\n  sort?: SpansSort;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/**\\n * The type of resource. The value should always be search_request.\\n * @default \\\"search_request\\\"\\n * @example \\\"search_request\\\"\\n */\\nexport declare type SpansListRequestType = typeof SEARCH_REQUEST | UnparsedObject;\\nexport declare const SEARCH_REQUEST = \\\"search_request\\\";\",\"export declare class UnparsedObject {\\n  _data: any;\\n  constructor(data: any);\\n}\"],\"sig\":\"listSpans(param: SpansApiListSpansRequest, options?: Configuration): Promise\\u003cSpansListResponse\\u003e\"}"
+        }
+      ],
+      "result_size_bytes": 8737,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"notes\":[\"Use aggregateSpans for rankings, counts, and percentiles before fetching span samples.\"],\"out\":[\"export interface SpansApiListSpansRequest {\\n  body: SpansListRequest;\\n}\",\"/** Response object with all spans matching the request and pagination information. */\\nexport declare class SpansListResponse {\\n  /** Array of spans matching the request. */\\n  data?: Array\\u003cSpan\\u003e;\\n  /** Links attributes. */\\n  links?: SpansListResponseLinks;\\n  /** The metadata associated with a request. */\\n  meta?: SpansListResponseMetadata;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The request for a spans list. */\\nexport declare class SpansListRequest {\\n  /** The object containing the query content. */\\n  data?: SpansListRequestData;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** Object description of a spans after being processed and stored by Datadog. */\\nexport declare class Span {\\n  /** JSON object containing all span attributes and their associated values. */\\n  attributes?: SpansAttributes;\\n  /**\\n   * Unique ID of the Span.\\n   * @example \\\"AAAAAWgN8Xwgr1vKDQAAAABBV2dOOFh3ZzZobm1mWXJFYTR0OA\\\"\\n   */\\n  id?: string;\\n  /**\\n   * Type of the span.\\n   * @default \\\"spans\\\"\\n   * @example \\\"spans\\\"\\n   */\\n  type?: SpansType;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** Links attributes. */\\nexport declare class SpansListResponseLinks {\\n  /**\\n   * Link for the next set of results. Note that the request can also be made using the POST endpoint.\\n   * @example \\\"https://app.datadoghq.com/api/v2/spans/event?filter[query]=foo\\u0026page[cursor]=eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\\\"\\n   */\\n  next?: string;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The metadata associated with a request. */\\nexport declare class SpansListResponseMetadata {\\n  /**\\n   * The time elapsed in milliseconds.\\n   * @format int64\\n   * @example 132\\n   */\\n  elapsed?: number;\\n  /** Paging attributes. */\\n  page?: SpansResponseMetadataPage;\\n  /**\\n   * The identifier of the request.\\n   * @example \\\"MWlFUjVaWGZTTTZPYzM0VXp1OXU2d3xLSVpEMjZKQ0VKUTI0dEYtM3RSOFVR\\\"\\n   */\\n  requestId?: string;\\n  /**\\n   * The status of the response.\\n   * @example \\\"done\\\"\\n   */\\n  status?: SpansAggregateResponseStatus;\\n  /** A list of warnings (non fatal errors) encountered, partial results might be returned if warnings are present in the response. */\\n  warnings?: Array\\u003cSpansWarning\\u003e;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The object containing the query content. */\\nexport declare class SpansListRequestData {\\n  /** The object containing all the query parameters. */\\n  attributes?: SpansListRequestAttributes;\\n  /**\\n   * The type of resource. The value should always be search_request.\\n   * @default \\\"search_request\\\"\\n   * @example \\\"search_request\\\"\\n   */\\n  type?: SpansListRequestType;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** JSON object containing all span attributes and their associated values. */\\nexport declare class SpansAttributes {\\n  /** Custom span metadata returned by the Spans API, including non-core fields such as `http.status_code`, `grpc.code`, and `duration`. */\\n  custom?: { [key: string]: any; };\\n  /**\\n   * End timestamp of your span.\\n   * @format date-time\\n   * @example \\\"2023-01-02T09:42:36.420Z\\\"\\n   */\\n  endTimestamp?: Date;\\n  /**\\n   * Name of the environment from where the spans are being sent.\\n   * @example \\\"prod\\\"\\n   */\\n  env?: string;\\n  /**\\n   * Name of the machine from where the spans are being sent.\\n   * @example \\\"i-0123\\\"\\n   */\\n  host?: string;\\n  /**\\n   * The reason why the span was ingested.\\n   * @example \\\"rule\\\"\\n   */\\n  ingestionReason?: string;\\n  /**\\n   * Id of the span that's parent of this span.\\n   * @example \\\"0\\\"\\n   */\\n  parentId?: string;\\n  /**\\n   * Unique identifier of the resource.\\n   * @example \\\"a12345678b91c23d\\\"\\n   */\\n  resourceHash?: string;\\n  /**\\n   * The name of the resource.\\n   * @example \\\"agent\\\"\\n   */\\n  resourceName?: string;\\n  /**\\n   * The reason why the span was indexed.\\n   * @example \\\"retention_filter\\\"\\n   */\\n  retainedBy?: string;\\n  /**\\n   * The name of the application or service generating the span events. It is used to switch from APM to Logs, so make sure you define the same value when you use both products.\\n   * @example \\\"agent\\\"\\n   */\\n  service?: string;\\n  /**\\n   * Whether or not the span was collected as a stand-alone span. Always associated to \\\"single\",\"/**\\n * Type of the span.\\n * @default \\\"spans\\\"\\n * @example \\\"spans\\\"\\n */\\nexport declare type SpansType = typeof SPANS | UnparsedObject;\\nexport declare const SPANS = \\\"spans\\\";\",\"/**\\n * The status of the response.\\n * @example \\\"done\\\"\\n */\\nexport declare type SpansAggregateResponseStatus = typeof DONE | typeof TIMEOUT | UnparsedObject;\\nexport declare const DONE = \\\"done\\\";\\nexport declare const TIMEOUT = \\\"timeout\\\";\",\"/** Paging attributes. */\\nexport declare class SpansResponseMetadataPage {\\n  /**\\n   * The cursor to use to get the next results, if any. To make the next request, use the same parameters with the addition of the `page[cursor]`.\\n   * @example \\\"eyJzdGFydEF0IjoiQVFBQUFYS2tMS3pPbm40NGV3QUFBQUJCV0V0clRFdDZVbG8zY3pCRmNsbHJiVmxDWlEifQ==\\\"\\n   */\\n  after?: string;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** A warning message indicating something that went wrong with the query. */\\nexport declare class SpansWarning {\\n  /**\\n   * A unique code for this type of warning.\\n   * @example \\\"unknown_index\\\"\\n   */\\n  code?: string;\\n  /**\\n   * A detailed explanation of this specific warning.\\n   * @example \\\"indexes: foo, bar\\\"\\n   */\\n  detail?: string;\\n  /**\\n   * A short human-readable summary of the warning.\\n   * @example \\\"One or several indexes are missing or invalid, results hold data from the other indexes\\\"\\n   */\\n  title?: string;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/** The object containing all the query parameters. */\\nexport declare class SpansListRequestAttributes {\\n  /** The search and filter query settings. */\\n  filter?: SpansQueryFilter;\\n  /** Global query options that are used during the query. Note: You should only supply timezone or time offset but not both otherwise the query will fail. */\\n  options?: SpansQueryOptions;\\n  /** Paging attributes for listing spans. */\\n  page?: SpansListRequestPage;\\n  /** Sort parameters when querying spans. */\\n  sort?: SpansSort;\\n  /** A container for additional, undeclared properties. This is a holder for any undeclared properties as specified with the 'additionalProperties' keyword in the OAS document. */\\n  additionalProperties?: { [key: string]: any; };\\n}\",\"/**\\n * The type of resource. The value should always be search_request.\\n * @default \\\"search_request\\\"\\n * @example \\\"search_request\\\"\\n */\\nexport declare type SpansListRequestType = typeof SEARCH_REQUEST | UnparsedObject;\\nexport declare const SEARCH_REQUEST = \\\"search_request\\\";\",\"export declare class UnparsedObject {\\n  _data: any;\\n  constructor(data: any);\\n}\"],\"sig\":\"listSpans(param: SpansApiListSpansRequest, options?: Configuration): Promise\\u003cSpansListResponse\\u003e\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:45:22.665000Z",
+      "ended_at": "2026-12-15T23:45:23.475000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01PsBpMdiSqbvWKMGRoAVjyS",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "// Goal: rank order traces by duration\nimport { client, v2 } from \"@datadog/datadog-api-client\";\nconst api = new v2.SpansApi(client.createConfiguration());\nasync function all(query){ let out=[],cursor; do{ const r=await api.listSpans({body:{data:{type:\"search_request\",attributes:{filter:{query,from:\"2026-12-15T16:24:47Z\",to:\"2026-12-15T16:54:47Z\"},page:{limit:1000,cursor}}}}}); out.push(...(r.data??[])); cursor=r.meta?.page?.after; }while(cursor); return out;}\nconst q = 'resource_name:(\"oteldemo.CheckoutService/PlaceOrder\" OR user_checkout_single OR user_checkout_multi OR order-consumed OR \"/api/checkout\" OR \"POST /api/checkout\" OR \"executing api route (pages) /api/checkout\")';\nconst s = await all(q);\nconst by={};\nfor(const x of s){const a=x.attributes; const t=a.traceId; by[t]=by[t]||{}; by[t][a.service+\"|\"+a.resourceName]={d:(a.custom?.duration??0)/1e6, st:a.startTimestamp, en:a.endTimestamp};}\nconst rows=Object.entries(by).map(([t,v])=>({t, place:v[\"checkout|oteldemo.CheckoutService/PlaceOrder\"]?.d, root:(v[\"load-generator|user_checkout_single\"]||v[\"load-generator|user_checkout_multi\"])?.d, rootStart:(v[\"load-generator|user_checkout_single\"]||v[\"load-generator|user_checkout_multi\"]||v[\"checkout|oteldemo.CheckoutService/PlaceOrder\"])?.st, fe:v[\"frontend|POST /api/checkout\"]?.d, acct:v[\"accounting|order-consumed\"]?.d}));\nconst top=(k)=>[...rows].sort((a,b)=>(b[k]??0)-(a[k]??0)).slice(0,5);\nreturn {n:s.length, traces:rows.length, byRoot:top(\"root\"), byPlace:top(\"place\"), byFe:top(\"fe\"), byAcct:top(\"acct\"), sampleKeys:Object.keys(s[0]?.attributes??{})};",
+        "telemetry": {
+          "intent": "Find slowest order trace in window"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"byAcct\":[{\"acct\":72627.3354,\"t\":\"79fbca56bc04732fbf16370fdffff111\"},{\"acct\":66106.9657,\"t\":\"0b8aa5233b5d11c43e770dc5b47dc25d\"},{\"acct\":53289.0363,\"t\":\"7e284d359ce4d48e1725d181791d392c\"},{\"acct\":48936.2161,\"t\":\"f58aacc2e3dbc2ecd6e0fbe59fd0afcb\"},{\"acct\":45606.9353,\"t\":\"e004c587aabfb3eca76cbb7fbfa2561c\"}],\"byFe\":[{\"fe\":109.737958,\"place\":93.636875,\"root\":149.10575,\"rootStart\":\"2026-12-15T16:52:42.048Z\",\"t\":\"f010bb313fe78f72af58d069aca7dc6b\"},{\"fe\":96.632875,\"place\":67.443417,\"root\":137.645166,\"rootStart\":\"2026-12-15T16:49:09.429Z\",\"t\":\"6585dbff49e2258d798f47b6c263fb7d\"},{\"fe\":92.247666,\"place\":59.197291,\"root\":150.292958,\"rootStart\":\"2026-12-15T16:37:05.820Z\",\"t\":\"4f5928d6c395cab67cc766a49aaaa4ee\"},{\"fe\":91.850458,\"place\":72.233666,\"root\":141.532541,\"rootStart\":\"2026-12-15T16:47:11.252Z\",\"t\":\"bb811e324ad57fdf72e0041823c6f0bf\"},{\"fe\":86.023875,\"place\":64.907833,\"root\":131.756041,\"rootStart\":\"2026-12-15T16:35:05.933Z\",\"t\":\"b819d02eebe526d96ff81285f2219f1b\"}],\"byPlace\":[{\"fe\":109.737958,\"place\":93.636875,\"root\":149.10575,\"rootStart\":\"2026-12-15T16:52:42.048Z\",\"t\":\"f010bb313fe78f72af58d069aca7dc6b\"},{\"fe\":91.850458,\"place\":72.233666,\"root\":141.532541,\"rootStart\":\"2026-12-15T16:47:11.252Z\",\"t\":\"bb811e324ad57fdf72e0041823c6f0bf\"},{\"fe\":79.736292,\"place\":70.264209,\"root\":97.692417,\"rootStart\":\"2026-12-15T16:32:13.419Z\",\"t\":\"c2c96feaa23fc27361bf34af83a4b92d\"},{\"fe\":81.886125,\"place\":69.118542,\"root\":108.778875,\"rootStart\":\"2026-12-15T16:26:20.499Z\",\"t\":\"a26ef93d1a0d3e98fa54edd1193ff571\"},{\"fe\":74.358209,\"place\":67.636084,\"root\":89.798667,\"rootStart\":\"2026-12-15T16:45:08.624Z\",\"t\":\"ac884c0309280522e8bd45de71da211c\"}],\"byRoot\":[{\"fe\":63.013542,\"place\":52.061833,\"root\":160.266501,\"rootStart\":\"2026-12-15T16:34:37.081Z\",\"t\":\"c45928b24686735f6e4d2e5d9e42fee4\"},{\"fe\":78.943083,\"place\":49.9415,\"root\":154.749916,\"rootStart\":\"2026-12-15T16:25:01.983Z\",\"t\":\"22dd8402f5e9c094b386bbbfec9339a5\"},{\"fe\":92.247666,\"place\":59.197291,\"root\":150.292958,\"rootStart\":\"2026-12-15T16:37:05.820Z\",\"t\":\"4f5928d6c395cab67cc766a49aaaa4ee\"},{\"fe\":109.737958,\"place\":93.636875,\"root\":149.10575,\"rootStart\":\"2026-12-15T16:52:42.048Z\",\"t\":\"f010bb313fe78f72af58d069aca7dc6b\"},{\"fe\":91.850458,\"place\":72.233666,\"root\":141.532541,\"rootStart\":\"2026-12-15T16:47:11.252Z\",\"t\":\"bb811e324ad57fdf72e0041823c6f0bf\"}],\"n\":762,\"sampleKeys\":[\"additionalProperties\",\"custom\",\"endTimestamp\",\"env\",\"host\",\"ingestionReason\",\"parentId\",\"resourceHash\",\"resourceName\",\"retainedBy\",\"service\",\"singleSpan\",\"spanId\",\"startTimestamp\",\"tags\",\"traceId\",\"type\",\"error\"],\"traces\":254},\"duration\":\"1.144s\",\"diagnostics\":{\"api_calls\":{\"total\":1,\"succeeded\":1,\"failed\":0,\"succeeded_operations\":[\"v2.SpansApi.listSpans\"]},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 3099,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"byAcct\":[{\"acct\":72627.3354,\"t\":\"79fbca56bc04732fbf16370fdffff111\"},{\"acct\":66106.9657,\"t\":\"0b8aa5233b5d11c43e770dc5b47dc25d\"},{\"acct\":53289.0363,\"t\":\"7e284d359ce4d48e1725d181791d392c\"},{\"acct\":48936.2161,\"t\":\"f58aacc2e3dbc2ecd6e0fbe59fd0afcb\"},{\"acct\":45606.9353,\"t\":\"e004c587aabfb3eca76cbb7fbfa2561c\"}],\"byFe\":[{\"fe\":109.737958,\"place\":93.636875,\"root\":149.10575,\"rootStart\":\"2026-12-15T16:52:42.048Z\",\"t\":\"f010bb313fe78f72af58d069aca7dc6b\"},{\"fe\":96.632875,\"place\":67.443417,\"root\":137.645166,\"rootStart\":\"2026-12-15T16:49:09.429Z\",\"t\":\"6585dbff49e2258d798f47b6c263fb7d\"},{\"fe\":92.247666,\"place\":59.197291,\"root\":150.292958,\"rootStart\":\"2026-12-15T16:37:05.820Z\",\"t\":\"4f5928d6c395cab67cc766a49aaaa4ee\"},{\"fe\":91.850458,\"place\":72.233666,\"root\":141.532541,\"rootStart\":\"2026-12-15T16:47:11.252Z\",\"t\":\"bb811e324ad57fdf72e0041823c6f0bf\"},{\"fe\":86.023875,\"place\":64.907833,\"root\":131.756041,\"rootStart\":\"2026-12-15T16:35:05.933Z\",\"t\":\"b819d02eebe526d96ff81285f2219f1b\"}],\"byPlace\":[{\"fe\":109.737958,\"place\":93.636875,\"root\":149.10575,\"rootStart\":\"2026-12-15T16:52:42.048Z\",\"t\":\"f010bb313fe78f72af58d069aca7dc6b\"},{\"fe\":91.850458,\"place\":72.233666,\"root\":141.532541,\"rootStart\":\"2026-12-15T16:47:11.252Z\",\"t\":\"bb811e324ad57fdf72e0041823c6f0bf\"},{\"fe\":79.736292,\"place\":70.264209,\"root\":97.692417,\"rootStart\":\"2026-12-15T16:32:13.419Z\",\"t\":\"c2c96feaa23fc27361bf34af83a4b92d\"},{\"fe\":81.886125,\"place\":69.118542,\"root\":108.778875,\"rootStart\":\"2026-12-15T16:26:20.499Z\",\"t\":\"a26ef93d1a0d3e98fa54edd1193ff571\"},{\"fe\":74.358209,\"place\":67.636084,\"root\":89.798667,\"rootStart\":\"2026-12-15T16:45:08.624Z\",\"t\":\"ac884c0309280522e8bd45de71da211c\"}],\"byRoot\":[{\"fe\":63.013542,\"place\":52.061833,\"root\":160.266501,\"rootStart\":\"2026-12-15T16:34:37.081Z\",\"t\":\"c45928b24686735f6e4d2e5d9e42fee4\"},{\"fe\":78.943083,\"place\":49.9415,\"root\":154.749916,\"rootStart\":\"2026-12-15T16:25:01.983Z\",\"t\":\"22dd8402f5e9c094b386bbbfec9339a5\"},{\"fe\":92.247666,\"place\":59.197291,\"root\":150.292958,\"rootStart\":\"2026-12-15T16:37:05.820Z\",\"t\":\"4f5928d6c395cab67cc766a49aaaa4ee\"},{\"fe\":109.737958,\"place\":93.636875,\"root\":149.10575,\"rootStart\":\"2026-12-15T16:52:42.048Z\",\"t\":\"f010bb313fe78f72af58d069aca7dc6b\"},{\"fe\":91.850458,\"place\":72.233666,\"root\":141.532541,\"rootStart\":\"2026-12-15T16:47:11.252Z\",\"t\":\"bb811e324ad57fdf72e0041823c6f0bf\"}],\"n\":762,\"sampleKeys\":[\"additionalProperties\",\"custom\",\"endTimestamp\",\"env\",\"host\",\"ingestionReason\",\"parentId\",\"resourceHash\",\"resourceName\",\"retainedBy\",\"service\",\"singleSpan\",\"spanId\",\"startTimestamp\",\"tags\",\"traceId\",\"type\",\"error\"],\"traces\":254},\"duration\":\"1.144s\",\"diagnostics\":{\"api_calls\":{\"total\":1,\"succeeded\":1,\"failed\":0,\"succeeded_operations\":[\"v2.SpansApi.listSpans\"]},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:45:36.683000Z",
+      "ended_at": "2026-12-15T23:45:38.247000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_017bBpRc4BEdGnDd3rZrLPcV",
+      "name": "mcp__datadog__execute_code",
+      "arguments": {
+        "code": "// Goal: compute exclusive (self) time per service for candidate traces\nimport { client, v2 } from \"@datadog/datadog-api-client\";\nconst api = new v2.SpansApi(client.createConfiguration());\nasync function all(query){ let out=[],cursor; do{ const r=await api.listSpans({body:{data:{type:\"search_request\",attributes:{filter:{query,from:\"2026-12-15T16:20:00Z\",to:\"2026-12-15T17:00:00Z\"},page:{limit:1000,cursor}}}}}); out.push(...(r.data??[])); cursor=r.meta?.page?.after; }while(cursor); return out;}\nfunction analyze(spans){\n  const S=spans.map(x=>{const a=x.attributes;return {id:a.spanId,p:a.parentId,svc:a.service,res:a.resourceName,st:Date.parse(a.startTimestamp),d:(a.custom?.duration??0)/1e6,kind:a.custom?.span?.kind}});\n  const ids=new Set(S.map(s=>s.id));\n  // child intervals: union of children intervals (ms) using start + duration\n  const kids={}; for(const s of S){(kids[s.p]=kids[s.p]||[]).push(s);}\n  const self={}, tree=[];\n  for(const s of S){\n    const ch=(kids[s.id]||[]).map(c=>[Math.max(c.st,s.st),Math.min(c.st+c.d,s.st+s.d)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0]);\n    let cov=0,cs=-1,ce=-1; for(const [a,b] of ch){ if(a>ce){ if(ce>cs)cov+=ce-cs; cs=a;ce=b;} else ce=Math.max(ce,b);} if(ce>cs)cov+=ce-cs;\n    const ex=Math.max(0,s.d-cov); self[s.svc]=(self[s.svc]||0)+ex;\n    tree.push({svc:s.svc,res:s.res,kind:s.kind,d:+s.d.toFixed(3),self:+ex.toFixed(3),depthParentMissing:!ids.has(s.p)&&s.p!==\"0\"});\n  }\n  const roots=S.filter(s=>!ids.has(s.p));\n  const t0=Math.min(...S.map(s=>s.st)), t1=Math.max(...S.map(s=>s.st+s.d));\n  return {nSpans:S.length, wall:+(t1-t0).toFixed(3), roots:roots.map(r=>r.svc+\"|\"+r.res+\"|\"+r.d), selfByService:Object.entries(self).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,+v.toFixed(3)]), topSelfSpans:tree.sort((a,b)=>b.self-a.self).slice(0,12)};\n}\nconst out={};\nfor(const t of [\"f010bb313fe78f72af58d069aca7dc6b\",\"c45928b24686735f6e4d2e5d9e42fee4\"]) out[t]=analyze(await all(`trace_id:${t}`));\nreturn out;",
+        "telemetry": {
+          "intent": "Compute per-service self time in slowest order trace"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"c45928b24686735f6e4d2e5d9e42fee4\":{\"nSpans\":156,\"roots\":[\"load-generator|user_checkout_multi|160.266501\"],\"selfByService\":[[\"load-generator\",160.716],[\"frontend\",56.866],[\"checkout\",41.204],[\"email\",28.186],[\"product-catalog\",26.636],[\"cart\",11.003],[\"frontend-proxy\",6.206],[\"shipping\",2.762],[\"payment\",2.144],[\"quote\",0.667],[\"currency\",0.162]],\"topSelfSpans\":[{\"d\":160.267,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_checkout_multi\",\"self\":93.723,\"svc\":\"load-generator\"},{\"d\":26.065,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"send_email\",\"self\":25.354,\"svc\":\"email\"},{\"d\":29.932,\"depthParentMissing\":false,\"kind\":\"client\",\"res\":\"POST\",\"self\":22.11,\"svc\":\"load-generator\"},{\"d\":52.062,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.CheckoutService/PlaceOrder\",\"self\":21.923,\"svc\":\"checkout\"},{\"d\":28.608,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":12.096,\"svc\":\"load-generator\"},{\"d\":13.608,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"self\":9.655,\"svc\":\"checkout\"},{\"d\":62.527,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"executing api route (pages) /api/checkout\",\"self\":9.201,\"svc\":\"frontend\"},{\"d\":38.166,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":8.234,\"svc\":\"load-generator\"},{\"d\":15.306,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":7.412,\"svc\":\"load-generator\"},{\"d\":10.05,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":5.211,\"svc\":\"load-generator\"},{\"d\":5.65,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":4.821,\"svc\":\"product-catalog\"},{\"d\":4.178,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":3.665,\"svc\":\"product-catalog\"}],\"wall\":160.267},\"f010bb313fe78f72af58d069aca7dc6b\":{\"nSpans\":68,\"roots\":[\"load-generator|user_checkout_single|149.10575\"],\"selfByService\":[[\"checkout\",101.36],[\"load-generator\",50.254],[\"frontend\",34.579],[\"email\",26.142],[\"product-catalog\",23.496],[\"cart\",14.408],[\"shipping\",5.961],[\"payment\",4.47],[\"frontend-proxy\",4.088],[\"quote\",1.168],[\"currency\",0.322]],\"topSelfSpans\":[{\"d\":93.637,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.CheckoutService/PlaceOrder\",\"self\":60.568,\"svc\":\"checkout\"},{\"d\":149.106,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_checkout_single\",\"self\":35.405,\"svc\":\"load-generator\"},{\"d\":18.175,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"send_email\",\"self\":15.786,\"svc\":\"email\"},{\"d\":109.2,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"executing api route (pages) /api/checkout\",\"self\":12.265,\"svc\":\"frontend\"},{\"d\":21.988,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"self\":11.924,\"svc\":\"checkout\"},{\"d\":14.28,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":11.058,\"svc\":\"product-catalog\"},{\"d\":34.484,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":10.556,\"svc\":\"load-generator\"},{\"d\":10.64,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"POST /oteldemo.CartService/EmptyCart\",\"self\":9.74,\"svc\":\"cart\"},{\"d\":26.142,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"POST /send_order_confirmation\",\"self\":7.967,\"svc\":\"email\"},{\"d\":11.93,\"depthParentMissing\":false,\"kind\":\"client\",\"res\":\"oteldemo.PaymentService/Charge\",\"self\":7.46,\"svc\":\"checkout\"},{\"d\":33.069,\"depthParentMissing\":false,\"kind\":\"client\",\"res\":\"POST\",\"self\":6.927,\"svc\":\"checkout\"},{\"d\":6.655,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":5.052,\"svc\":\"product-catalog\"}],\"wall\":149.106}},\"duration\":\"475ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0,\"succeeded_operations\":[\"v2.SpansApi.listSpans\"]},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}"
+        }
+      ],
+      "result_size_bytes": 4322,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"outcome\":\"success\",\"success\":true,\"value\":{\"c45928b24686735f6e4d2e5d9e42fee4\":{\"nSpans\":156,\"roots\":[\"load-generator|user_checkout_multi|160.266501\"],\"selfByService\":[[\"load-generator\",160.716],[\"frontend\",56.866],[\"checkout\",41.204],[\"email\",28.186],[\"product-catalog\",26.636],[\"cart\",11.003],[\"frontend-proxy\",6.206],[\"shipping\",2.762],[\"payment\",2.144],[\"quote\",0.667],[\"currency\",0.162]],\"topSelfSpans\":[{\"d\":160.267,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_checkout_multi\",\"self\":93.723,\"svc\":\"load-generator\"},{\"d\":26.065,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"send_email\",\"self\":25.354,\"svc\":\"email\"},{\"d\":29.932,\"depthParentMissing\":false,\"kind\":\"client\",\"res\":\"POST\",\"self\":22.11,\"svc\":\"load-generator\"},{\"d\":52.062,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.CheckoutService/PlaceOrder\",\"self\":21.923,\"svc\":\"checkout\"},{\"d\":28.608,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":12.096,\"svc\":\"load-generator\"},{\"d\":13.608,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"self\":9.655,\"svc\":\"checkout\"},{\"d\":62.527,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"executing api route (pages) /api/checkout\",\"self\":9.201,\"svc\":\"frontend\"},{\"d\":38.166,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":8.234,\"svc\":\"load-generator\"},{\"d\":15.306,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":7.412,\"svc\":\"load-generator\"},{\"d\":10.05,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":5.211,\"svc\":\"load-generator\"},{\"d\":5.65,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":4.821,\"svc\":\"product-catalog\"},{\"d\":4.178,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":3.665,\"svc\":\"product-catalog\"}],\"wall\":160.267},\"f010bb313fe78f72af58d069aca7dc6b\":{\"nSpans\":68,\"roots\":[\"load-generator|user_checkout_single|149.10575\"],\"selfByService\":[[\"checkout\",101.36],[\"load-generator\",50.254],[\"frontend\",34.579],[\"email\",26.142],[\"product-catalog\",23.496],[\"cart\",14.408],[\"shipping\",5.961],[\"payment\",4.47],[\"frontend-proxy\",4.088],[\"quote\",1.168],[\"currency\",0.322]],\"topSelfSpans\":[{\"d\":93.637,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.CheckoutService/PlaceOrder\",\"self\":60.568,\"svc\":\"checkout\"},{\"d\":149.106,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_checkout_single\",\"self\":35.405,\"svc\":\"load-generator\"},{\"d\":18.175,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"send_email\",\"self\":15.786,\"svc\":\"email\"},{\"d\":109.2,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"executing api route (pages) /api/checkout\",\"self\":12.265,\"svc\":\"frontend\"},{\"d\":21.988,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"prepareOrderItemsAndShippingQuoteFromCart\",\"self\":11.924,\"svc\":\"checkout\"},{\"d\":14.28,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":11.058,\"svc\":\"product-catalog\"},{\"d\":34.484,\"depthParentMissing\":false,\"kind\":\"internal\",\"res\":\"user_add_to_cart\",\"self\":10.556,\"svc\":\"load-generator\"},{\"d\":10.64,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"POST /oteldemo.CartService/EmptyCart\",\"self\":9.74,\"svc\":\"cart\"},{\"d\":26.142,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"POST /send_order_confirmation\",\"self\":7.967,\"svc\":\"email\"},{\"d\":11.93,\"depthParentMissing\":false,\"kind\":\"client\",\"res\":\"oteldemo.PaymentService/Charge\",\"self\":7.46,\"svc\":\"checkout\"},{\"d\":33.069,\"depthParentMissing\":false,\"kind\":\"client\",\"res\":\"POST\",\"self\":6.927,\"svc\":\"checkout\"},{\"d\":6.655,\"depthParentMissing\":false,\"kind\":\"server\",\"res\":\"oteldemo.ProductCatalogService/GetProduct\",\"self\":5.052,\"svc\":\"product-catalog\"}],\"wall\":149.106}},\"duration\":\"475ms\",\"diagnostics\":{\"api_calls\":{\"total\":2,\"succeeded\":2,\"failed\":0,\"succeeded_operations\":[\"v2.SpansApi.listSpans\"]},\"console_truncated\":false,\"sampled\":{\"operations\":[\"v2.SpansApi.listSpans\"],\"note\":\"These operations read indexed spans only: the subset kept by retention filters, which usually keeps errors and slow requests more often than other traffic. Their counts and ratios describe indexed spans, not all requests. For request totals and error rates, query the trace.* metrics.\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:45:51.961000Z",
+      "ended_at": "2026-12-15T23:45:52.783000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 7,
+  "final_answer": "I'm treating the slowest order as trace **`f010bb313fe78f72af58d069aca7dc6b`**. In that order, the service that spent the most time on its own work was **`checkout`**, at about **101 ms of self-time**. It also had the most time by a stricter count.\n\n## Which order is the slowest\nIn the 16:24:47–16:54:47Z window, 127 orders were placed. I ranked them in three ways:\n\n| Ranking | Slowest trace | Duration |\n|---|---|---|\n| `checkout` `PlaceOrder` server span | `f010bb31…` | **93.6 ms** (next slowest 72.2 ms) |\n| `frontend` `POST /api/checkout` | `f010bb31…` | **109.7 ms** |\n| load-generator root span | `c45928b2…` (`user_checkout_multi`) | 160.3 ms |\n\nI picked `f010bb31…` because it has the slowest order placement by both order measures. That order started at 16:52:42Z, and its full trace took 149.1 ms. The 160 ms trace ranks highest only because its root span covers the test client's whole multi-step session. Several add-to-cart steps and about 94 ms of the client's own time fall inside it, while its `PlaceOrder` took only 52 ms.\n\nThe `accounting` consumer's very long `order-consumed` spans (up to 72 s) are in separate traces, so they aren't part of any order's timing.\n\n## Self-time by service in trace `f010bb31…`\nSelf-time is each span's duration minus the time covered by its child spans, added up per service. The trace has 68 spans and one root.\n\n| Service | Self-time |\n|---|---|\n| **checkout** | **101.4 ms** |\n| load-generator (test client, not an order service) | 50.3 ms |\n| frontend | 34.6 ms |\n| email | 26.1 ms |\n| product-catalog | 23.5 ms |\n| cart | 14.4 ms |\n| shipping | 6.0 ms |\n| payment | 4.5 ms |\n| frontend-proxy | 4.1 ms |\n| quote | 1.2 ms |\n| currency | 0.3 ms |\n\nMost of `checkout`'s time is its own `PlaceOrder` server span: 93.6 ms in total, of which **60.6 ms** isn't covered by any child call. That is the largest self-time of any span in the trace. `prepareOrderItemsAndShippingQuoteFromCart` adds another 11.9 ms.\n\n## What could change the answer\n- **Gaps around outgoing calls.** About 14 ms of the 101 ms is time on `checkout`'s own outgoing calls (`POST` 6.9 ms, `PaymentService/Charge` 7.5 ms) that the called service's spans don't cover. That could be network time or waiting rather than real work. Leaving it out still gives `checkout` about 87 ms (at least 72 ms from `PlaceOrder` plus prepare), well ahead of every other service.\n- **Using the other trace.** If you count the 160 ms trace as the slowest order instead, the top non-client service is `frontend` (56.9 ms), with `checkout` second (41.2 ms). The load-generator's 160.7 ms there is the test client's own time, not an order service.\n- **Sampled data.** These figures come from indexed (retained) spans, so an unretained slower order can't be ruled out. Self-time assumes the span timestamps are accurate, and doesn't separate CPU time from in-process waiting such as locks or I/O without spans.",
+  "tokens": {
+    "input": 16,
+    "output": 5738,
+    "cache_read": 158908,
+    "cache_write": 37616,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.4475336,
+  "model_time_seconds": null,
+  "tool_time_seconds": 4.6530000000000005,
+  "started_at": "2026-12-15T23:45:04.411518Z",
+  "ended_at": "2026-12-15T23:46:05.665928Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

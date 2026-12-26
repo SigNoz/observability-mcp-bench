@@ -216,7 +216,10 @@ Infrastructure dominates the session result; any infrastructure call excludes th
 from quality. So does a session whose vendor MCP server never connected (Claude Code
 started it, but it offered none of its tools: none in the init event's tool list and none
 called later), which the report counts under that server's vendor. A server that connected
-after the init event and whose tools the agent called counts as connected. A call's text reports its own failure only at its start: an error marker or transport
+after the init event and whose tools the agent called counts as connected.
+A nonzero client exit before a verified model, any model turn or any tool call retains
+its recorded infrastructure result even when MCP connected. Safety stops still fail.
+A call's text reports its own failure only at its start: an error marker or transport
 phrase further down a successful result, such as docs about timeouts or log lines, doesn't
 make it a failed call. Otherwise only rejected calls and server errors make a PASS recovered. Matching
 allowlist entries require every specified selector to match (classification, tool, code,
@@ -243,7 +246,7 @@ Quality metrics give every question equal weight after aggregating its non-infra
 finished, applicable sessions. Unresolved counts as a non-pass. N/A can optionally count as
 failed for the all-question pass rate. Undefined metrics return null. pass@k and pass^k
 require at least k eligible passes per question and never clamp k after infrastructure loss.
-Quality functions reject a mix of vendors, variants or models, keeping both models separate.
+Quality functions reject a mix of vendors, variants or models.
 
 Paired bootstrap differences are left minus right. The two sides must have the same fixed model
 and eligible questions, each mapped to one shared incident. A seeded local RNG resamples

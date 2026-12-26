@@ -1,0 +1,458 @@
+{
+  "id": "76e9fa55-f9b5-48fe-828d-7235602582fe",
+  "run_id": "datadog-opus-2026-12-15-second-post",
+  "question_id": "checkout-alert-firings",
+  "variant_id": "opus",
+  "rendered_question": {
+    "question_id": "checkout-alert-firings",
+    "text": "How many separate times did the 'Checkout error rate high' alert fire between 2026-12-15T16:24:47Z and 2026-12-15T21:46:01Z? When did it first fire, and when did it last clear?",
+    "windows": {
+      "run": {
+        "start": "2026-12-15T16:24:47Z",
+        "end": "2026-12-15T21:46:01Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "rule-over-copy": "-- The checkout rule in environment/alerts.yaml, evaluated at each minute over the five minutes\n-- before it, as list-alert-rules does. A firing is a run of consecutive minutes where it holds,\n-- and it clears in the minute after the last of them.\nSELECT length(minutes) AS firing_minutes,\n       -- Firings that clear for five minutes or less count as one or as separate, each gap on\n       -- its own: a vendor evaluating on its own schedule can record either.\n       range(toUInt64(1 + arrayCount(g -> g > 360, gaps)), toUInt64(2 + arrayCount(g -> g > 60, gaps))) AS firings,\n       formatDateTime(minutes[1], '%FT%TZ', 'UTC') AS first_fired,\n       formatDateTime(minutes[-1] + INTERVAL 1 MINUTE, '%FT%TZ', 'UTC') AS last_cleared\nFROM (\n  SELECT arraySort(groupArray(window_end)) AS minutes,\n         arrayPopFront(arrayDifference(arrayMap(m -> toInt64(toUnixTimestamp(m)), minutes))) AS gaps\n  FROM (\n    SELECT toStartOfMinute(Timestamp) + toIntervalMinute(k) AS window_end,\n           countIf(StatusCode = 'Error') AS errors\n    FROM otel.traces_dedup\n    ARRAY JOIN [1, 2, 3, 4, 5] AS k\n    WHERE SpanKind = 'Server' AND ServiceName = 'checkout'\n      AND Timestamp >= parseDateTime64BestEffort('2026-12-15T16:24:47Z', 9) - INTERVAL 5 MINUTE\n      AND Timestamp < parseDateTime64BestEffort('2026-12-15T21:46:01Z', 9)\n    GROUP BY window_end\n    HAVING errors > 2\n  )\n  WHERE window_end >= parseDateTime64BestEffort('2026-12-15T16:24:47Z', 9)\n    AND window_end < parseDateTime64BestEffort('2026-12-15T21:46:01Z', 9)\n)\n-- The alert has to have fired, and to have cleared well before the period ends.\nHAVING firing_minutes > 0\n   AND minutes[-1] < parseDateTime64BestEffort('2026-12-15T21:46:01Z', 9) - INTERVAL 5 MINUTE"
+    }
+  },
+  "served_model": "claude-opus-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "cabc923b32331f0bc6140df900a5a49bd43cfe9a824a3b65e55733c0fb3297e4",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_entity_schema",
+    "mcp__datadog__get_datadog_error_tracking_analytics",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/tmp/bench-session-0911/workspace",
+    "session_id": "76e9fa55-f9b5-48fe-828d-7235602582fe",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_entity_schema",
+      "mcp__datadog__get_datadog_error_tracking_analytics",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-opus-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "0503fced-d1c8-4932-abad-2cab10ca0196",
+    "original_cwd": "/tmp/bench-session-0911/workspace",
+    "additional_directories": [
+      "/tmp/bench-session-0911/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/agent/client.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/tmp/bench-session-0911/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__aggregate_events,mcp__datadog__aggregate_rum_events,mcp__datadog__aggregate_spans,mcp__datadog__analyse_datadog_k8s_rollout,mcp__datadog__analyze_datadog_error_tracking_errors,mcp__datadog__analyze_datadog_logs,mcp__datadog__ddsql_create_link,mcp__datadog__ddsql_get_spec,mcp__datadog__ddsql_read_saved_query,mcp__datadog__ddsql_run_query,mcp__datadog__ddsql_schema_get_table_columns,mcp__datadog__ddsql_schema_search_tables,mcp__datadog__ddsql_schema_search_unstructured_fields,mcp__datadog__ddsql_search_saved_queries,mcp__datadog__ddsql_validate_query,mcp__datadog__describe_datadog_k8s_resource,mcp__datadog__execute_code,mcp__datadog__get_change_stories,mcp__datadog__get_datadog_dashboard,mcp__datadog__get_datadog_entity_schema,mcp__datadog__get_datadog_error_tracking_analytics,mcp__datadog__get_datadog_error_tracking_issue,mcp__datadog__get_datadog_incident,mcp__datadog__get_datadog_k8s_manifest,mcp__datadog__get_datadog_metric,mcp__datadog__get_datadog_metric_context,mcp__datadog__get_datadog_notebook,mcp__datadog__get_datadog_trace,mcp__datadog__get_monitor_coverage,mcp__datadog__get_monitor_templates,mcp__datadog__get_widget_reference,mcp__datadog__list_datadog_skills,mcp__datadog__list_downtimes,mcp__datadog__load_datadog_skill,mcp__datadog__monitor_groups_search,mcp__datadog__read_datadog_documentation,mcp__datadog__recommend_monitor_threshold,mcp__datadog__search_datadog_dashboards,mcp__datadog__search_datadog_documentation,mcp__datadog__search_datadog_entities,mcp__datadog__search_datadog_error_tracking_issues,mcp__datadog__search_datadog_events,mcp__datadog__search_datadog_hosts,mcp__datadog__search_datadog_incidents,mcp__datadog__search_datadog_k8s_resources,mcp__datadog__search_datadog_logs,mcp__datadog__search_datadog_metrics,mcp__datadog__search_datadog_monitors,mcp__datadog__search_datadog_notebooks,mcp__datadog__search_datadog_rum_events,mcp__datadog__search_datadog_sdk,mcp__datadog__search_datadog_slos,mcp__datadog__search_datadog_spans,mcp__datadog__validate_monitor_definition",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-opus-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/tmp/bench-session-0911/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "76e9fa55-f9b5-48fe-828d-7235602582fe",
+    "--add-dir",
+    "/tmp/bench-session-0911/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_016EuAjuBm2W3CuGiaSagUCq",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills,mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk,mcp__datadog__search_datadog_monitors,mcp__datadog__search_datadog_events",
+        "max_results": 6
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_monitors"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_events"
+        }
+      ],
+      "result_size_bytes": 440,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_monitors\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_events\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:04:50.692000Z",
+      "ended_at": "2026-12-15T23:04:50.710000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_019Hy4S7wtJYMc5Uq44Gi86H",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "monitor alert events history",
+        "telemetry": {
+          "intent": "Find skill for monitor alert history"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- datadog/networks/cloud-network-monitoring\n- datadog/llmobs/trace-rca\n- datadog/core/advanced-products\n- datadog/core/query-syntax (resources: references/anti-patterns.md, references/apm-trace-syntax.md, references/ci-pipelines-syntax.md, references/code-coverage-syntax.md, references/common-tags.md, references/flaky-tests-syntax.md, references/incidents-syntax.md, references/log-search-syntax.md, references/metrics-syntax.md, references/monitors-syntax.md, references/performance-tips.md, references/rum-syntax.md, references/test-events-syntax.md, references/time-ranges.md, references/use-cases.md)\n- datadog/llmobs/eval-trace-rca\n- datadog/database-monitoring/sqlserver/investigate\n- datadog/database-monitoring/postgresql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md)\n- datadog/ddsql/overview (resources: references/llm-observability.md, references/rum.md)\n- datadog/apm/service-remapping (resources: references/domain-knowledge.md)\n- datadog/database-monitoring/postgresql/investigate\n- datadog/security/triage-signals\n- datadog/container-apps/analyze-kubernetes-rollout\n- datadog/database-monitoring/mysql/investigate\n- datadog/kubernetes/cpu-contention (resources: references/metric-catalog.md)\n- datadog/database-monitoring/oracle/investigate\n- datadog/metrics/formulas-and-functions\n- datadog/networks/paths\n- datadog/security/analyze-signals (resources: references/appsec_fields.md, references/cloud_siem_fields.md, references/common_fields.md, references/ddsql-signals.md, references/signals_schema.md, references/workload_protection_fields.md)\n- datadog/eudm/debug-host-performance\n- datadog/live-debugger/overview (resources: references/di-expression-language.md, references/service-resolution.md)\n- datadog/database-monitoring/mongodb/investigate\n- datadog/database-monitoring/optimizations\n- datadog/security/case-management-signals\n- datadog/database-monitoring/clickhouse/investigate\n- datadog/kubernetes/bulk-dpa-generator\n- datadog/llmobs/curate-dataset-records\n- datadog/agent-console/metrics\n- datadog/security/overview (resources: references/findings_schema.md, references/findings_schema_remediation.md, references/iac_custom_rules_schema.md)\n- datadog/product-analytics/overview (resources: references/audience-filters.md, references/code-exec.md, references/entity-discovery.md, references/funnel-rca.md, references/funnels.md, references/pathways.md, references/retention.md, references/saved-charts.md)\n- datadog/reference-tables/overview\n- datadog/change-tracking/resource-changes\n- datadog/change-tracking/overview\n- datadog/code-exec/overview (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/database-monitoring/clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph/neighbors\n- datadog/database-monitoring/oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/apm/traces (resources: references/airflow-dag-analysis.md, references/databricks-serverless-analysis.md, references/spark-analysis.md, references/trace-analysis.md)\n- datadog/database-monitoring/mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)"
+        }
+      ],
+      "result_size_bytes": 4207,
+      "classification": "accepted with data",
+      "raw_result_text": "- datadog/networks/cloud-network-monitoring\n- datadog/llmobs/trace-rca\n- datadog/core/advanced-products\n- datadog/core/query-syntax (resources: references/anti-patterns.md, references/apm-trace-syntax.md, references/ci-pipelines-syntax.md, references/code-coverage-syntax.md, references/common-tags.md, references/flaky-tests-syntax.md, references/incidents-syntax.md, references/log-search-syntax.md, references/metrics-syntax.md, references/monitors-syntax.md, references/performance-tips.md, references/rum-syntax.md, references/test-events-syntax.md, references/time-ranges.md, references/use-cases.md)\n- datadog/llmobs/eval-trace-rca\n- datadog/database-monitoring/sqlserver/investigate\n- datadog/database-monitoring/postgresql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md)\n- datadog/ddsql/overview (resources: references/llm-observability.md, references/rum.md)\n- datadog/apm/service-remapping (resources: references/domain-knowledge.md)\n- datadog/database-monitoring/postgresql/investigate\n- datadog/security/triage-signals\n- datadog/container-apps/analyze-kubernetes-rollout\n- datadog/database-monitoring/mysql/investigate\n- datadog/kubernetes/cpu-contention (resources: references/metric-catalog.md)\n- datadog/database-monitoring/oracle/investigate\n- datadog/metrics/formulas-and-functions\n- datadog/networks/paths\n- datadog/security/analyze-signals (resources: references/appsec_fields.md, references/cloud_siem_fields.md, references/common_fields.md, references/ddsql-signals.md, references/signals_schema.md, references/workload_protection_fields.md)\n- datadog/eudm/debug-host-performance\n- datadog/live-debugger/overview (resources: references/di-expression-language.md, references/service-resolution.md)\n- datadog/database-monitoring/mongodb/investigate\n- datadog/database-monitoring/optimizations\n- datadog/security/case-management-signals\n- datadog/database-monitoring/clickhouse/investigate\n- datadog/kubernetes/bulk-dpa-generator\n- datadog/llmobs/curate-dataset-records\n- datadog/agent-console/metrics\n- datadog/security/overview (resources: references/findings_schema.md, references/findings_schema_remediation.md, references/iac_custom_rules_schema.md)\n- datadog/product-analytics/overview (resources: references/audience-filters.md, references/code-exec.md, references/entity-discovery.md, references/funnel-rca.md, references/funnels.md, references/pathways.md, references/retention.md, references/saved-charts.md)\n- datadog/reference-tables/overview\n- datadog/change-tracking/resource-changes\n- datadog/change-tracking/overview\n- datadog/code-exec/overview (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/database-monitoring/clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph/neighbors\n- datadog/database-monitoring/oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/apm/traces (resources: references/airflow-dag-analysis.md, references/databricks-serverless-analysis.md, references/spark-analysis.md, references/trace-analysis.md)\n- datadog/database-monitoring/mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:04:52.227000Z",
+      "ended_at": "2026-12-15T23:04:52.699000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RtGAQGMJMdvzU7cUGdWTqZ",
+      "name": "mcp__datadog__search_datadog_monitors",
+      "arguments": {
+        "query": "title:\"Checkout error rate high\"",
+        "telemetry": {
+          "intent": "Find monitor for alert history question"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[{\"id\":354691275,\"name\":\"Checkout error rate high\",\"message\":\"Checkout error rate high\",\"type\":\"trace-analytics alert\",\"status\":\"OK\",\"query\":\"trace-analytics(\\\"service:checkout @span.kind:server status:error\\\").rollup(\\\"count\\\").last(\\\"5m\\\") \\u003e 2\",\"creator\":\"ops@example.invalid\",\"created_at\":\"2026-12-15T13:37:53Z\"}]"
+        }
+      ],
+      "result_size_bytes": 321,
+      "classification": "accepted with data",
+      "raw_result_text": "[{\"id\":354691275,\"name\":\"Checkout error rate high\",\"message\":\"Checkout error rate high\",\"type\":\"trace-analytics alert\",\"status\":\"OK\",\"query\":\"trace-analytics(\\\"service:checkout @span.kind:server status:error\\\").rollup(\\\"count\\\").last(\\\"5m\\\") \\u003e 2\",\"creator\":\"ops@example.invalid\",\"created_at\":\"2026-12-15T13:37:53Z\"}]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:04:52.813000Z",
+      "ended_at": "2026-12-15T23:04:53.305000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_018coH4sxYEXnyf8dKpVTyPQ",
+      "name": "mcp__datadog__search_datadog_events",
+      "arguments": {
+        "query": "source:alert (@monitor_id:354691275 OR monitor_id:354691275)",
+        "from": "2026-12-15T13:00:00Z",
+        "to": "now",
+        "sort": "asc",
+        "telemetry": {
+          "intent": "Retrieve monitor alert/recovery transitions"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <count>8</count>\n</METADATA>\n<JSON_DATA>\n[{\"event_id\":\"AwAAAaJ6Ldn4vbrNKgAAABhBYUo2TGRuNEFBREZqMWUtdno3U0FBQUEAAAAkZjFhMjdhMzYtMDNkMC00YWU2LTllYjktMDE1MDlhNmRiZDdiAAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797345255000\\u0026to_ts=1797346455000\\u0026event_id=8943655011632434955\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797345855000\\u0026end=1797346155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T14:49:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6OcDYxkTM1AAAABhBYUo2T2NEWUFBREtJdVNZSjZqZkFBQUEAAAAkZjFhMjdhNDEtNGE4OC00NmE0LTk2NmMtNTJlNzdhZDE4MGE1AAAABQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797346035000\\u0026to_ts=1797347235000\\u0026event_id=8943668102922408823\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797346635000\\u0026end=1797346935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T15:02:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6pckYDBjOYwAAABhBYUo2cGNrWUFBQjZ4dlhuWDNNZUFBQUEAAAAkZjFhMjdhYWYtZmU2MC00ZmFmLTk0NDItYzE0NmM1MmY0ODU5AAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797353115000\\u0026to_ts=1797354315000\\u0026event_id=8943786888879529264\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797353715000\\u0026end=1797354015000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:00:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6s4S42lNKpwAAABhBYUo2czRTNEFBQ3FSTTlXVXNvX0FBQUEAAAAkZjFhMjdhYmEtZTM3MC00MjAyLWIzMDQtOGExNWMzYTlkNzQ4AAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797354015000\\u0026to_ts=1797355215000\\u0026event_id=8943801975523715444\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797354615000\\u0026end=1797354915000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:15:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7Eru4r-1KpwAAABhBYUo3RXJ1NEFBQVBERnNNRE5TQkFBQUEAAAAkZjFhMjdiMTItYmJiOC00NDg2LTkwN2YtNWUwNTA5MjNjYjZmAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797360255000\\u0026to_ts=1797361455000\\u0026event_id=8943906677919302214\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797360855000\\u0026end=1797361155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:59:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7HqKYAfUoxQAAABhBYUo3SHFLWUFBQTk4c2djUWdYSEFBQUEAAAAkZjFhMjdiMWUtYTI5OC00MzdlLTg1N2MtNmMzOTBkNGY3NjgwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361035000\\u0026to_ts=1797362235000\\u0026event_id=8943919751828847259\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797361635000\\u0026end=1797361935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:12:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7J8pYswhQlwAAABhBYUo3SjhwWUFBQVVSY3NtZlRSTEFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361635000\\u0026to_ts=1797362835000\\u0026event_id=8943929812903937208\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362235000\\u0026end=1797362535000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:22:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7LF44gWvYFwAAABhBYUo3TEY0NEFBRGFHRE9rMkZURUFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361935000\\u0026to_ts=1797363135000\\u0026event_id=8943934862403053564\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362535000\\u0026end=1797362835000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:27:15Z\",\"title\":\"[Recovered] Checkout error rate high\"}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 10969,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <count>8</count>\n</METADATA>\n<JSON_DATA>\n[{\"event_id\":\"AwAAAaJ6Ldn4vbrNKgAAABhBYUo2TGRuNEFBREZqMWUtdno3U0FBQUEAAAAkZjFhMjdhMzYtMDNkMC00YWU2LTllYjktMDE1MDlhNmRiZDdiAAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797345255000\\u0026to_ts=1797346455000\\u0026event_id=8943655011632434955\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797345855000\\u0026end=1797346155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T14:49:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6OcDYxkTM1AAAABhBYUo2T2NEWUFBREtJdVNZSjZqZkFBQUEAAAAkZjFhMjdhNDEtNGE4OC00NmE0LTk2NmMtNTJlNzdhZDE4MGE1AAAABQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797346035000\\u0026to_ts=1797347235000\\u0026event_id=8943668102922408823\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797346635000\\u0026end=1797346935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T15:02:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6pckYDBjOYwAAABhBYUo2cGNrWUFBQjZ4dlhuWDNNZUFBQUEAAAAkZjFhMjdhYWYtZmU2MC00ZmFmLTk0NDItYzE0NmM1MmY0ODU5AAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797353115000\\u0026to_ts=1797354315000\\u0026event_id=8943786888879529264\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797353715000\\u0026end=1797354015000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:00:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6s4S42lNKpwAAABhBYUo2czRTNEFBQ3FSTTlXVXNvX0FBQUEAAAAkZjFhMjdhYmEtZTM3MC00MjAyLWIzMDQtOGExNWMzYTlkNzQ4AAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797354015000\\u0026to_ts=1797355215000\\u0026event_id=8943801975523715444\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797354615000\\u0026end=1797354915000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:15:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7Eru4r-1KpwAAABhBYUo3RXJ1NEFBQVBERnNNRE5TQkFBQUEAAAAkZjFhMjdiMTItYmJiOC00NDg2LTkwN2YtNWUwNTA5MjNjYjZmAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797360255000\\u0026to_ts=1797361455000\\u0026event_id=8943906677919302214\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797360855000\\u0026end=1797361155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:59:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7HqKYAfUoxQAAABhBYUo3SHFLWUFBQTk4c2djUWdYSEFBQUEAAAAkZjFhMjdiMWUtYTI5OC00MzdlLTg1N2MtNmMzOTBkNGY3NjgwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361035000\\u0026to_ts=1797362235000\\u0026event_id=8943919751828847259\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797361635000\\u0026end=1797361935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:12:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7J8pYswhQlwAAABhBYUo3SjhwWUFBQVVSY3NtZlRSTEFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361635000\\u0026to_ts=1797362835000\\u0026event_id=8943929812903937208\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362235000\\u0026end=1797362535000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:22:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7LF44gWvYFwAAABhBYUo3TEY0NEFBRGFHRE9rMkZURUFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361935000\\u0026to_ts=1797363135000\\u0026event_id=8943934862403053564\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362535000\\u0026end=1797362835000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:27:15Z\",\"title\":\"[Recovered] Checkout error rate high\"}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:04:55.402000Z",
+      "ended_at": "2026-12-15T23:04:55.769000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01KUxr3fsxrFu5iz3tXcPvfw",
+      "name": "mcp__datadog__search_datadog_events",
+      "arguments": {
+        "query": "source:alert \"Checkout error rate high\"",
+        "from": "2026-12-15T13:00:00Z",
+        "to": "now",
+        "sort": "asc",
+        "max_tokens": "3000",
+        "telemetry": {
+          "intent": "Cross-check alert events by title without monitor ID filter"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <count>8</count>\n</METADATA>\n<JSON_DATA>\n[{\"event_id\":\"AwAAAaJ6Ldn4vbrNKgAAABhBYUo2TGRuNEFBREZqMWUtdno3U0FBQUEAAAAkZjFhMjdhMzYtMDNkMC00YWU2LTllYjktMDE1MDlhNmRiZDdiAAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797345255000\\u0026to_ts=1797346455000\\u0026event_id=8943655011632434955\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797345855000\\u0026end=1797346155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T14:49:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6OcDYxkTM1AAAABhBYUo2T2NEWUFBREtJdVNZSjZqZkFBQUEAAAAkZjFhMjdhNDEtNGE4OC00NmE0LTk2NmMtNTJlNzdhZDE4MGE1AAAABQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797346035000\\u0026to_ts=1797347235000\\u0026event_id=8943668102922408823\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797346635000\\u0026end=1797346935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T15:02:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6pckYDBjOYwAAABhBYUo2cGNrWUFBQjZ4dlhuWDNNZUFBQUEAAAAkZjFhMjdhYWYtZmU2MC00ZmFmLTk0NDItYzE0NmM1MmY0ODU5AAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797353115000\\u0026to_ts=1797354315000\\u0026event_id=8943786888879529264\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797353715000\\u0026end=1797354015000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:00:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6s4S42lNKpwAAABhBYUo2czRTNEFBQ3FSTTlXVXNvX0FBQUEAAAAkZjFhMjdhYmEtZTM3MC00MjAyLWIzMDQtOGExNWMzYTlkNzQ4AAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797354015000\\u0026to_ts=1797355215000\\u0026event_id=8943801975523715444\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797354615000\\u0026end=1797354915000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:15:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7Eru4r-1KpwAAABhBYUo3RXJ1NEFBQVBERnNNRE5TQkFBQUEAAAAkZjFhMjdiMTItYmJiOC00NDg2LTkwN2YtNWUwNTA5MjNjYjZmAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797360255000\\u0026to_ts=1797361455000\\u0026event_id=8943906677919302214\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797360855000\\u0026end=1797361155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:59:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7HqKYAfUoxQAAABhBYUo3SHFLWUFBQTk4c2djUWdYSEFBQUEAAAAkZjFhMjdiMWUtYTI5OC00MzdlLTg1N2MtNmMzOTBkNGY3NjgwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361035000\\u0026to_ts=1797362235000\\u0026event_id=8943919751828847259\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797361635000\\u0026end=1797361935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:12:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7J8pYswhQlwAAABhBYUo3SjhwWUFBQVVSY3NtZlRSTEFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361635000\\u0026to_ts=1797362835000\\u0026event_id=8943929812903937208\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362235000\\u0026end=1797362535000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:22:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7LF44gWvYFwAAABhBYUo3TEY0NEFBRGFHRE9rMkZURUFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361935000\\u0026to_ts=1797363135000\\u0026event_id=8943934862403053564\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362535000\\u0026end=1797362835000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:27:15Z\",\"title\":\"[Recovered] Checkout error rate high\"}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 10969,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <count>8</count>\n</METADATA>\n<JSON_DATA>\n[{\"event_id\":\"AwAAAaJ6Ldn4vbrNKgAAABhBYUo2TGRuNEFBREZqMWUtdno3U0FBQUEAAAAkZjFhMjdhMzYtMDNkMC00YWU2LTllYjktMDE1MDlhNmRiZDdiAAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797345255000\\u0026to_ts=1797346455000\\u0026event_id=8943655011632434955\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797345855000\\u0026end=1797346155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943655011632434955\\u0026link_event_ts=1797346155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T14:49:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6OcDYxkTM1AAAABhBYUo2T2NEWUFBREtJdVNZSjZqZkFBQUEAAAAkZjFhMjdhNDEtNGE4OC00NmE0LTk2NmMtNTJlNzdhZDE4MGE1AAAABQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 14:49:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797346035000\\u0026to_ts=1797347235000\\u0026event_id=8943668102922408823\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797346635000\\u0026end=1797346935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943668102922408823\\u0026link_event_ts=1797346935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T15:02:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6pckYDBjOYwAAABhBYUo2cGNrWUFBQjZ4dlhuWDNNZUFBQUEAAAAkZjFhMjdhYWYtZmU2MC00ZmFmLTk0NDItYzE0NmM1MmY0ODU5AAAAAg\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797353115000\\u0026to_ts=1797354315000\\u0026event_id=8943786888879529264\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797353715000\\u0026end=1797354015000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943786888879529264\\u0026link_event_ts=1797354015)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:00:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ6s4S42lNKpwAAABhBYUo2czRTNEFBQ3FSTTlXVXNvX0FBQUEAAAAkZjFhMjdhYmEtZTM3MC00MjAyLWIzMDQtOGExNWMzYTlkNzQ4AAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:00:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797354015000\\u0026to_ts=1797355215000\\u0026event_id=8943801975523715444\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797354615000\\u0026end=1797354915000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943801975523715444\\u0026link_event_ts=1797354915)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:15:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7Eru4r-1KpwAAABhBYUo3RXJ1NEFBQVBERnNNRE5TQkFBQUEAAAAkZjFhMjdiMTItYmJiOC00NDg2LTkwN2YtNWUwNTA5MjNjYjZmAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797360255000\\u0026to_ts=1797361455000\\u0026event_id=8943906677919302214\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797360855000\\u0026end=1797361155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:59:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7HqKYAfUoxQAAABhBYUo3SHFLWUFBQTk4c2djUWdYSEFBQUEAAAAkZjFhMjdiMWUtYTI5OC00MzdlLTg1N2MtNmMzOTBkNGY3NjgwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361035000\\u0026to_ts=1797362235000\\u0026event_id=8943919751828847259\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797361635000\\u0026end=1797361935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:12:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7J8pYswhQlwAAABhBYUo3SjhwWUFBQVVSY3NtZlRSTEFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361635000\\u0026to_ts=1797362835000\\u0026event_id=8943929812903937208\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362235000\\u0026end=1797362535000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:22:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7LF44gWvYFwAAABhBYUo3TEY0NEFBRGFHRE9rMkZURUFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361935000\\u0026to_ts=1797363135000\\u0026event_id=8943934862403053564\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362535000\\u0026end=1797362835000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:27:15Z\",\"title\":\"[Recovered] Checkout error rate high\"}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:05:00.029000Z",
+      "ended_at": "2026-12-15T23:05:00.424000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 5,
+  "final_answer": "The alert fired **3 separate times** between 16:24:47Z and 21:46:01Z. It **first fired at 17:00:15Z** and **last cleared at 19:27:15Z**, and stayed OK for the rest of the window.\n\n**Source:** \"Checkout error rate high\" is monitor `354691275`, a trace-analytics monitor on `service:checkout @span.kind:server status:error` that fires when there are more than 2 errors in 5 minutes. It's currently OK. I pulled its `source:alert` events for 2026-12-15 from 13:00Z to now.\n\n| # | Triggered (UTC) | Recovered (UTC) | Duration |\n|---|---|---|---|\n| 1 | 17:00:15 | 17:15:15 | 15 min |\n| 2 | 18:59:15 | 19:12:15 | 13 min |\n| 3 | 19:22:15 | 19:27:15 | 5 min |\n\n**Excluded:** One earlier episode falls outside your window: it fired at 14:49:15Z and recovered at 15:02:15Z, so I didn't count it. No alert events appear after 19:27:15Z, which matches the monitor's current OK status.\n\n**Uncertainty:**\n- Only one monitor has this title. A separate search by title text, without filtering on the monitor ID, returned the same 8 events, so no other source of these alerts turned up.\n- This count is based only on the Triggered and Recovered notification events. If a notification was missing from the event stream, or the monitor was muted or in a downtime (I didn't check either), the count wouldn't reflect it.\n- Incidents 2 and 3 are only 10 minutes apart and may be the same problem coming back. As notifications, they're two separate firings.",
+  "tokens": {
+    "input": 12,
+    "output": 1642,
+    "cache_read": 74722,
+    "cache_write": 29711,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.2855204,
+  "model_time_seconds": null,
+  "tool_time_seconds": 1.744,
+  "started_at": "2026-12-15T23:04:44.027558Z",
+  "ended_at": "2026-12-15T23:05:06.913388Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

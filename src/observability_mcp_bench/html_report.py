@@ -17,7 +17,7 @@ from typing import Any
 from .answer_keys import AnswerKeys, RunAnswerKeys
 from .contracts import CallClassification, Question, RenderedQuestion, SessionRecord, Trial
 from .judge import GradedSession
-from .report import Attempt, load_attempts, variant_summaries
+from .report import Attempt, client_failed_before_turn, load_attempts, variant_summaries
 from .statistics import tag_metrics
 from .vendors import MISSING_SIGNALS
 from .vendors.cx_cli import TOOL as CX_LAUNCHER
@@ -136,7 +136,9 @@ def _session(
         "id": record.id,
         "pass": run_pass,
         "variant": record.variant_id,
-        "model": record.served_model,
+        "model": "Client error before first turn"
+        if client_failed_before_turn(record)
+        else record.served_model,
         "result": graded_trial.result.value if graded_trial.result else None,
         "score": graded.score,
         "critical_failure": graded_trial.critical_failure,

@@ -129,7 +129,9 @@ class Dataset(Source):
     id: str
     name: str
     rerun: Rerun | None = None
+    rebuild_reports: bool = False
     configuration_note: str | None = None
+    comparison_note: str | None = None
     exclude_metrics: bool = False
     short_name: str | None = None
     family: str | None = None
@@ -343,7 +345,7 @@ def dataset_results(
         )
     for question_id in sorted({t.question_id for t in trials} - scored):
         excluded.setdefault(question_id, "No answer key is available for this question.")
-    if dataset.rerun and reports is not None:
+    if reports is not None and (dataset.rerun or dataset.rebuild_reports):
         data = html_report.from_attempts(loaded, excluded)
         # The original report used these IDs to locate reviewers' browser notes.
         data["run"]["original_ids"] = original_ids
@@ -439,6 +441,7 @@ def dataset_results(
             "name": dataset.name,
             "short_name": dataset.short_name or dataset.name,
             "interface": dataset.interface,
+            **({"comparison_note": dataset.comparison_note} if dataset.comparison_note else {}),
             "html": os.path.relpath(records.parent / "report.html", output.parent),
             "markdown": os.path.relpath(records.parent / "report.md", output.parent),
             "excluded": excluded,
@@ -449,7 +452,9 @@ def dataset_results(
     )
 
 
-def comparison_views(datasets: list[Dataset]) -> list[dict[str, Any]]:
+def comparison_views(
+    datasets: list[Dataset], variants: dict[str, set[str]] | None = None
+) -> list[dict[str, Any]]:
     views = [
         {
             "id": "vendors",
@@ -458,15 +463,21 @@ def comparison_views(datasets: list[Dataset]) -> list[dict[str, Any]]:
         }
     ]
     for family in sorted({d.family for d in datasets if d.family is not None}):
-        members = [d.id for d in datasets if d.family == family]
+        members = [d for d in datasets if d.family == family]
+        # A family with disjoint models can never show a side-by-side comparison.
+        if variants is not None:
+            coverage = Counter(v for d in members for v in variants[d.id])
+            if not any(count >= 2 for count in coverage.values()):
+                continue
         if len(members) > 1:
+            label = "versions" if any(d.historical for d in members) else "runs"
+            if any(d.interface == "cli" for d in members):
+                label = "MCP and CLI"
             views.append(
                 {
                     "id": f"family:{family}",
-                    "name": f"{family} MCP and CLI"
-                    if any(d.interface == "cli" and d.family == family for d in datasets)
-                    else f"{family} versions",
-                    "datasets": members,
+                    "name": f"{family} {label}",
+                    "datasets": [d.id for d in members],
                 }
             )
     views.append(
@@ -497,7 +508,7 @@ def render_report(
         for d in config.datasets
     ]
     rows = [row for dataset_rows, _, _ in results for row in dataset_rows]
-    views = comparison_views(config.datasets)
+    views = comparison_views(config.datasets, {d["id"]: set(d["variants"]) for _, d, _ in results})
     interval_cache: dict[tuple[str, str, tuple[str, ...]], dict[str, Any]] = {}
 
     def intervals(dataset_id: str, variant: str, trials: list[Trial]) -> dict[str, Any]:
