@@ -1,0 +1,415 @@
+{
+  "id": "008d90b0-0b04-41ce-8836-fdd7dd9da56e",
+  "run_id": "grafana-opus-2026-12-16-post",
+  "question_id": "checkout-alert-firings",
+  "variant_id": "opus",
+  "rendered_question": {
+    "question_id": "checkout-alert-firings",
+    "text": "How many separate times did the 'Checkout error rate high' alert fire between 2026-12-16T16:55:31Z and 2026-12-16T22:16:45Z? When did it first fire, and when did it last clear?",
+    "windows": {
+      "run": {
+        "start": "2026-12-16T16:55:31Z",
+        "end": "2026-12-16T22:16:45Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "rule-over-copy": "-- The checkout rule in environment/alerts.yaml, evaluated at each minute over the five minutes\n-- before it, as list-alert-rules does. A firing is a run of consecutive minutes where it holds,\n-- and it clears in the minute after the last of them.\nSELECT length(minutes) AS firing_minutes,\n       -- Firings that clear for five minutes or less count as one or as separate, each gap on\n       -- its own: a vendor evaluating on its own schedule can record either.\n       range(toUInt64(1 + arrayCount(g -> g > 360, gaps)), toUInt64(2 + arrayCount(g -> g > 60, gaps))) AS firings,\n       formatDateTime(minutes[1], '%FT%TZ', 'UTC') AS first_fired,\n       formatDateTime(minutes[-1] + INTERVAL 1 MINUTE, '%FT%TZ', 'UTC') AS last_cleared\nFROM (\n  SELECT arraySort(groupArray(window_end)) AS minutes,\n         arrayPopFront(arrayDifference(arrayMap(m -> toInt64(toUnixTimestamp(m)), minutes))) AS gaps\n  FROM (\n    SELECT toStartOfMinute(Timestamp) + toIntervalMinute(k) AS window_end,\n           countIf(StatusCode = 'Error') AS errors\n    FROM otel.traces_dedup\n    ARRAY JOIN [1, 2, 3, 4, 5] AS k\n    WHERE SpanKind = 'Server' AND ServiceName = 'checkout'\n      AND Timestamp >= parseDateTime64BestEffort('2026-12-16T16:55:31Z', 9) - INTERVAL 5 MINUTE\n      AND Timestamp < parseDateTime64BestEffort('2026-12-16T22:16:45Z', 9)\n    GROUP BY window_end\n    HAVING errors > 2\n  )\n  WHERE window_end >= parseDateTime64BestEffort('2026-12-16T16:55:31Z', 9)\n    AND window_end < parseDateTime64BestEffort('2026-12-16T22:16:45Z', 9)\n)\n-- The alert has to have fired, and to have cleared well before the period ends.\nHAVING firing_minutes > 0\n   AND minutes[-1] < parseDateTime64BestEffort('2026-12-16T22:16:45Z', 9) - INTERVAL 5 MINUTE"
+    }
+  },
+  "served_model": "claude-opus-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "8673917e4e29c96a93d2a0bb8e91d28f0418d06ade86ca093fa04a4130f234fa",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__grafana__alerting_manage_routing",
+    "mcp__grafana__alerting_rules_read",
+    "mcp__grafana__alerting_silences_read",
+    "mcp__grafana__analyze_loki_labels",
+    "mcp__grafana__check_datasources_health",
+    "mcp__grafana__diff_tempo_traces",
+    "mcp__grafana__generate_deeplink",
+    "mcp__grafana__get_annotation_tags",
+    "mcp__grafana__get_annotations",
+    "mcp__grafana__get_dashboard_by_uid",
+    "mcp__grafana__get_dashboard_panel_queries",
+    "mcp__grafana__get_dashboard_property",
+    "mcp__grafana__get_dashboard_summary",
+    "mcp__grafana__get_datasource",
+    "mcp__grafana__get_doc",
+    "mcp__grafana__get_plugin",
+    "mcp__grafana__get_snapshot",
+    "mcp__grafana__get_tempo_trace",
+    "mcp__grafana__get_tempo_traceql_docs",
+    "mcp__grafana__grafana_api_request",
+    "mcp__grafana__list_dashboard_versions",
+    "mcp__grafana__list_datasources",
+    "mcp__grafana__list_loki_label_names",
+    "mcp__grafana__list_loki_label_values",
+    "mcp__grafana__list_prometheus_label_names",
+    "mcp__grafana__list_prometheus_label_values",
+    "mcp__grafana__list_prometheus_metric_metadata",
+    "mcp__grafana__list_prometheus_metric_names",
+    "mcp__grafana__list_provisioning_repositories",
+    "mcp__grafana__list_snapshots",
+    "mcp__grafana__list_tempo_attribute_names",
+    "mcp__grafana__list_tempo_attribute_values",
+    "mcp__grafana__query_loki_logs",
+    "mcp__grafana__query_loki_patterns",
+    "mcp__grafana__query_loki_stats",
+    "mcp__grafana__query_prometheus",
+    "mcp__grafana__query_prometheus_histogram",
+    "mcp__grafana__query_tempo_metrics",
+    "mcp__grafana__search_dashboards",
+    "mcp__grafana__search_docs",
+    "mcp__grafana__search_folders",
+    "mcp__grafana__search_plugin_information",
+    "mcp__grafana__search_tempo_traces",
+    "mcp__grafana__suggest_loki_alloy_label_config",
+    "mcp__grafana__user_info",
+    "mcp__grafana__validate_provisioning_file"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/tmp/bench-session-1109/workspace",
+    "session_id": "008d90b0-0b04-41ce-8836-fdd7dd9da56e",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__grafana__alerting_manage_routing",
+      "mcp__grafana__alerting_rules_read",
+      "mcp__grafana__alerting_silences_read",
+      "mcp__grafana__analyze_loki_labels",
+      "mcp__grafana__check_datasources_health",
+      "mcp__grafana__diff_tempo_traces",
+      "mcp__grafana__generate_deeplink",
+      "mcp__grafana__get_annotation_tags",
+      "mcp__grafana__get_annotations",
+      "mcp__grafana__get_dashboard_by_uid",
+      "mcp__grafana__get_dashboard_panel_queries",
+      "mcp__grafana__get_dashboard_property",
+      "mcp__grafana__get_dashboard_summary",
+      "mcp__grafana__get_datasource",
+      "mcp__grafana__get_doc",
+      "mcp__grafana__get_plugin",
+      "mcp__grafana__get_snapshot",
+      "mcp__grafana__get_tempo_trace",
+      "mcp__grafana__get_tempo_traceql_docs",
+      "mcp__grafana__grafana_api_request",
+      "mcp__grafana__list_dashboard_versions",
+      "mcp__grafana__list_datasources",
+      "mcp__grafana__list_loki_label_names",
+      "mcp__grafana__list_loki_label_values",
+      "mcp__grafana__list_prometheus_label_names",
+      "mcp__grafana__list_prometheus_label_values",
+      "mcp__grafana__list_prometheus_metric_metadata",
+      "mcp__grafana__list_prometheus_metric_names",
+      "mcp__grafana__list_provisioning_repositories",
+      "mcp__grafana__list_snapshots",
+      "mcp__grafana__list_tempo_attribute_names",
+      "mcp__grafana__list_tempo_attribute_values",
+      "mcp__grafana__query_loki_logs",
+      "mcp__grafana__query_loki_patterns",
+      "mcp__grafana__query_loki_stats",
+      "mcp__grafana__query_prometheus",
+      "mcp__grafana__query_prometheus_histogram",
+      "mcp__grafana__query_tempo_metrics",
+      "mcp__grafana__search_dashboards",
+      "mcp__grafana__search_docs",
+      "mcp__grafana__search_folders",
+      "mcp__grafana__search_plugin_information",
+      "mcp__grafana__search_tempo_traces",
+      "mcp__grafana__suggest_loki_alloy_label_config",
+      "mcp__grafana__user_info",
+      "mcp__grafana__validate_provisioning_file"
+    ],
+    "mcp_servers": [
+      {
+        "name": "grafana",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-opus-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "9fbfd1d5-59d7-4314-b50d-d41d82737df0",
+    "original_cwd": "/tmp/bench-session-1109/workspace",
+    "additional_directories": [
+      "/tmp/bench-session-1109/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/agent/client.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/tmp/bench-session-1109/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__grafana__*",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-opus-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/tmp/bench-session-1109/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "008d90b0-0b04-41ce-8836-fdd7dd9da56e",
+    "--add-dir",
+    "/tmp/bench-session-1109/.claude/projects"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01J7njdvLDzhzHD715X3RKHN",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__grafana__alerting_rules_read,mcp__grafana__get_annotations,mcp__grafana__grafana_api_request",
+        "max_results": 3
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__alerting_rules_read"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__get_annotations"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__grafana__grafana_api_request"
+        }
+      ],
+      "result_size_bytes": 217,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__alerting_rules_read\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__get_annotations\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__grafana__grafana_api_request\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-16T23:05:46.018000Z",
+      "ended_at": "2026-12-16T23:05:46.030000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Xg3CLti6cmS9Rwo4aZLEBs",
+      "name": "mcp__grafana__alerting_rules_read",
+      "arguments": {
+        "operation": "list",
+        "search_rule_name": "Checkout error rate"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "[{\"uid\":\"checkout-error-rate\",\"title\":\"Checkout error rate high\",\"state\":\"normal\",\"health\":\"ok\",\"folder_uid\":\"service-alerts\",\"rule_group\":\"service-alerts\",\"last_evaluation\":\"2026-12-16T23:05:00Z\",\"annotations\":{\"summary\":\"Checkout error rate high\"}}]"
+        }
+      ],
+      "result_size_bytes": 251,
+      "classification": "accepted with data",
+      "raw_result_text": "[{\"uid\":\"checkout-error-rate\",\"title\":\"Checkout error rate high\",\"state\":\"normal\",\"health\":\"ok\",\"folder_uid\":\"service-alerts\",\"rule_group\":\"service-alerts\",\"last_evaluation\":\"2026-12-16T23:05:00Z\",\"annotations\":{\"summary\":\"Checkout error rate high\"}}]",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-16T23:05:48.871000Z",
+      "ended_at": "2026-12-16T23:05:48.898000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RxqFWqMyzXkEbNB6UVQDjP",
+      "name": "mcp__grafana__get_annotations",
+      "arguments": {
+        "alertUid": "checkout-error-rate",
+        "from": 1797430000000,
+        "to": 1797470000000,
+        "limit": 500
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"Payload\":[{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797451264016,\"data\":{\"values\":{\"A\":1.0526204987315924,\"B\":1.0526204987315924,\"C\":0}},\"id\":12,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=1.052620, B=1.052620, C=0.000000\",\"time\":1797451260000,\"timeEnd\":1797451260000,\"updated\":1797451264016},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450724020,\"data\":{\"values\":{\"A\":2.1052336107563403,\"B\":2.1052336107563403,\"C\":1}},\"id\":11,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.105234, B=2.105234, C=1.000000\",\"time\":1797450720000,\"timeEnd\":1797450720000,\"updated\":1797450724020},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450244015,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":10,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797450240000,\"timeEnd\":1797450240000,\"updated\":1797450244015},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797449404014,\"data\":{\"values\":{\"A\":4.219701162147206,\"B\":4.219701162147206,\"C\":1}},\"id\":9,\"newState\":\"Alerting\",\"prevState\":\"Normal (NoData)\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=4.219701, B=4.219701, C=1.000000\",\"time\":1797449400000,\"timeEnd\":1797449400000,\"updated\":1797449404014},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797443224009,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":2,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797443220000,\"timeEnd\":1797443220000,\"updated\":1797443224009},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797442264029,\"data\":{\"values\":{\"A\":2.055760376492975,\"B\":2.055760376492975,\"C\":1}},\"id\":1,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.055760, B=2.055760, C=1.000000\",\"time\":1797442260000,\"timeEnd\":1797442260000,\"updated\":1797442264029}]}"
+        }
+      ],
+      "result_size_bytes": 2863,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"Payload\":[{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797451264016,\"data\":{\"values\":{\"A\":1.0526204987315924,\"B\":1.0526204987315924,\"C\":0}},\"id\":12,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=1.052620, B=1.052620, C=0.000000\",\"time\":1797451260000,\"timeEnd\":1797451260000,\"updated\":1797451264016},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450724020,\"data\":{\"values\":{\"A\":2.1052336107563403,\"B\":2.1052336107563403,\"C\":1}},\"id\":11,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.105234, B=2.105234, C=1.000000\",\"time\":1797450720000,\"timeEnd\":1797450720000,\"updated\":1797450724020},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450244015,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":10,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797450240000,\"timeEnd\":1797450240000,\"updated\":1797450244015},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797449404014,\"data\":{\"values\":{\"A\":4.219701162147206,\"B\":4.219701162147206,\"C\":1}},\"id\":9,\"newState\":\"Alerting\",\"prevState\":\"Normal (NoData)\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=4.219701, B=4.219701, C=1.000000\",\"time\":1797449400000,\"timeEnd\":1797449400000,\"updated\":1797449404014},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797443224009,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":2,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797443220000,\"timeEnd\":1797443220000,\"updated\":1797443224009},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797442264029,\"data\":{\"values\":{\"A\":2.055760376492975,\"B\":2.055760376492975,\"C\":1}},\"id\":1,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.055760, B=2.055760, C=1.000000\",\"time\":1797442260000,\"timeEnd\":1797442260000,\"updated\":1797442264029}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-16T23:05:52.531000Z",
+      "ended_at": "2026-12-16T23:05:52.551000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_0173GY3xGPpdoMixWEeKq954",
+      "name": "mcp__grafana__get_annotations",
+      "arguments": {
+        "from": 1797379200000,
+        "to": 1797472000000,
+        "limit": 500
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"Payload\":[{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797451264016,\"data\":{\"values\":{\"A\":1.0526204987315924,\"B\":1.0526204987315924,\"C\":0}},\"id\":12,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=1.052620, B=1.052620, C=0.000000\",\"time\":1797451260000,\"timeEnd\":1797451260000,\"updated\":1797451264016},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450724020,\"data\":{\"values\":{\"A\":2.1052336107563403,\"B\":2.1052336107563403,\"C\":1}},\"id\":11,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.105234, B=2.105234, C=1.000000\",\"time\":1797450720000,\"timeEnd\":1797450720000,\"updated\":1797450724020},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450244015,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":10,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797450240000,\"timeEnd\":1797450240000,\"updated\":1797450244015},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797449404014,\"data\":{\"values\":{\"A\":4.219701162147206,\"B\":4.219701162147206,\"C\":1}},\"id\":9,\"newState\":\"Alerting\",\"prevState\":\"Normal (NoData)\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=4.219701, B=4.219701, C=1.000000\",\"time\":1797449400000,\"timeEnd\":1797449400000,\"updated\":1797449404014},{\"alertId\":4,\"alertName\":\"Fraud detection backlog high\",\"created\":1797447546016,\"data\":{\"values\":{\"A\":1,\"B\":1,\"C\":0}},\"id\":8,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Fraud detection backlog high\",\"grafana_folder:Service alerts\"],\"text\":\"Fraud detection backlog high {alertname=Fraud detection backlog high, grafana_folder=Service alerts} - A=1.000000, B=1.000000, C=0.000000\",\"time\":1797447540000,\"timeEnd\":1797447540000,\"updated\":1797447546016},{\"alertId\":4,\"alertName\":\"Fraud detection backlog high\",\"created\":1797446826031,\"data\":{\"values\":{\"A\":1111,\"B\":1111,\"C\":1}},\"id\":7,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Fraud detection backlog high\",\"grafana_folder:Service alerts\"],\"text\":\"Fraud detection backlog high {alertname=Fraud detection backlog high, grafana_folder=Service alerts} - A=1111.000000, B=1111.000000, C=1.000000\",\"time\":1797446820000,\"timeEnd\":1797446820000,\"updated\":1797446826031},{\"alertId\":3,\"alertName\":\"Cart error rate high\",\"created\":1797446342012,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":6,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Cart error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Cart error rate high {alertname=Cart error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797446340000,\"timeEnd\":1797446340000,\"updated\":1797446342012},{\"alertId\":3,\"alertName\":\"Cart error rate high\",\"created\":1797445562015,\"data\":{\"values\":{\"A\":2.1,\"B\":2.1,\"C\":1}},\"id\":5,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Cart error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Cart error rate high {alertname=Cart error rate high, grafana_folder=Service alerts} - A=2.100000, B=2.100000, C=1.000000\",\"time\":1797445560000,\"timeEnd\":1797445560000,\"updated\":1797445562015},{\"alertId\":2,\"alertName\":\"Product catalog latency high\",\"created\":1797444548022,\"data\":{\"values\":{\"A\":14.831999999999992,\"B\":14.831999999999992,\"C\":0}},\"id\":4,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Product catalog latency high\",\"grafana_folder:Service alerts\"],\"text\":\"Product catalog latency high {alertname=Product catalog latency high, grafana_folder=Service alerts} - A=14.832000, B=14.832000, C=0.000000\",\"time\":1797444540000,\"timeEnd\":1797444540000,\"updated\":1797444548022},{\"alertId\":2,\"alertName\":\"Product catalog latency high\",\"created\":1797443528013,\"data\":{\"values\":{\"A\":1014.2117647058822,\"B\":1014.2117647058822,\"C\":1}},\"id\":3,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Product catalog latency high\",\"grafana_folder:Service alerts\"],\"text\":\"Product catalog latency high {alertname=Product catalog latency high, grafana_folder=Service alerts} - A=1014.211765, B=1014.211765, C=1.000000\",\"time\":1797443520000,\"timeEnd\":1797443520000,\"updated\":1797443528013},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797443224009,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":2,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797443220000,\"timeEnd\":1797443220000,\"updated\":1797443224009},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797442264029,\"data\":{\"values\":{\"A\":2.055760376492975,\"B\":2.055760376492975,\"C\":1}},\"id\":1,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.055760, B=2.055760, C=1.000000\",\"time\":1797442260000,\"timeEnd\":1797442260000,\"updated\":1797442264029}]}"
+        }
+      ],
+      "result_size_bytes": 5693,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"Payload\":[{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797451264016,\"data\":{\"values\":{\"A\":1.0526204987315924,\"B\":1.0526204987315924,\"C\":0}},\"id\":12,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=1.052620, B=1.052620, C=0.000000\",\"time\":1797451260000,\"timeEnd\":1797451260000,\"updated\":1797451264016},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450724020,\"data\":{\"values\":{\"A\":2.1052336107563403,\"B\":2.1052336107563403,\"C\":1}},\"id\":11,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.105234, B=2.105234, C=1.000000\",\"time\":1797450720000,\"timeEnd\":1797450720000,\"updated\":1797450724020},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797450244015,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":10,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797450240000,\"timeEnd\":1797450240000,\"updated\":1797450244015},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797449404014,\"data\":{\"values\":{\"A\":4.219701162147206,\"B\":4.219701162147206,\"C\":1}},\"id\":9,\"newState\":\"Alerting\",\"prevState\":\"Normal (NoData)\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=4.219701, B=4.219701, C=1.000000\",\"time\":1797449400000,\"timeEnd\":1797449400000,\"updated\":1797449404014},{\"alertId\":4,\"alertName\":\"Fraud detection backlog high\",\"created\":1797447546016,\"data\":{\"values\":{\"A\":1,\"B\":1,\"C\":0}},\"id\":8,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Fraud detection backlog high\",\"grafana_folder:Service alerts\"],\"text\":\"Fraud detection backlog high {alertname=Fraud detection backlog high, grafana_folder=Service alerts} - A=1.000000, B=1.000000, C=0.000000\",\"time\":1797447540000,\"timeEnd\":1797447540000,\"updated\":1797447546016},{\"alertId\":4,\"alertName\":\"Fraud detection backlog high\",\"created\":1797446826031,\"data\":{\"values\":{\"A\":1111,\"B\":1111,\"C\":1}},\"id\":7,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Fraud detection backlog high\",\"grafana_folder:Service alerts\"],\"text\":\"Fraud detection backlog high {alertname=Fraud detection backlog high, grafana_folder=Service alerts} - A=1111.000000, B=1111.000000, C=1.000000\",\"time\":1797446820000,\"timeEnd\":1797446820000,\"updated\":1797446826031},{\"alertId\":3,\"alertName\":\"Cart error rate high\",\"created\":1797446342012,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":6,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Cart error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Cart error rate high {alertname=Cart error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797446340000,\"timeEnd\":1797446340000,\"updated\":1797446342012},{\"alertId\":3,\"alertName\":\"Cart error rate high\",\"created\":1797445562015,\"data\":{\"values\":{\"A\":2.1,\"B\":2.1,\"C\":1}},\"id\":5,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Cart error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Cart error rate high {alertname=Cart error rate high, grafana_folder=Service alerts} - A=2.100000, B=2.100000, C=1.000000\",\"time\":1797445560000,\"timeEnd\":1797445560000,\"updated\":1797445562015},{\"alertId\":2,\"alertName\":\"Product catalog latency high\",\"created\":1797444548022,\"data\":{\"values\":{\"A\":14.831999999999992,\"B\":14.831999999999992,\"C\":0}},\"id\":4,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Product catalog latency high\",\"grafana_folder:Service alerts\"],\"text\":\"Product catalog latency high {alertname=Product catalog latency high, grafana_folder=Service alerts} - A=14.832000, B=14.832000, C=0.000000\",\"time\":1797444540000,\"timeEnd\":1797444540000,\"updated\":1797444548022},{\"alertId\":2,\"alertName\":\"Product catalog latency high\",\"created\":1797443528013,\"data\":{\"values\":{\"A\":1014.2117647058822,\"B\":1014.2117647058822,\"C\":1}},\"id\":3,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Product catalog latency high\",\"grafana_folder:Service alerts\"],\"text\":\"Product catalog latency high {alertname=Product catalog latency high, grafana_folder=Service alerts} - A=1014.211765, B=1014.211765, C=1.000000\",\"time\":1797443520000,\"timeEnd\":1797443520000,\"updated\":1797443528013},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797443224009,\"data\":{\"values\":{\"A\":0,\"B\":0,\"C\":0}},\"id\":2,\"newState\":\"Normal\",\"prevState\":\"Alerting\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"time\":1797443220000,\"timeEnd\":1797443220000,\"updated\":1797443224009},{\"alertId\":1,\"alertName\":\"Checkout error rate high\",\"created\":1797442264029,\"data\":{\"values\":{\"A\":2.055760376492975,\"B\":2.055760376492975,\"C\":1}},\"id\":1,\"newState\":\"Alerting\",\"prevState\":\"Normal\",\"tags\":[\"alertname:Checkout error rate high\",\"grafana_folder:Service alerts\"],\"text\":\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.055760, B=2.055760, C=1.000000\",\"time\":1797442260000,\"timeEnd\":1797442260000,\"updated\":1797442264029}]}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-16T23:05:56.771000Z",
+      "ended_at": "2026-12-16T23:05:56.785000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01Shc47XjgwFt9K5uCVKAVDj",
+      "name": "mcp__grafana__grafana_api_request",
+      "arguments": {
+        "endpoint": "/api/v1/rules/history?ruleUID=checkout-error-rate&from=1797379200&to=1797472000"
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"data\":{\"data\":{\"values\":[[1797451260000000,1797450720000000,1797450240000000,1797449400000000,1797443220000000,1797442260000000],[\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=1.052620, B=1.052620, C=0.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.105234, B=2.105234, C=1.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=4.219701, B=4.219701, C=1.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.055760, B=2.055760, C=1.000000\"],[\"Alerting\",\"Normal\",\"Alerting\",\"Normal (NoData)\",\"Alerting\",\"Normal\"],[\"Normal\",\"Alerting\",\"Normal\",\"Alerting\",\"Normal\",\"Alerting\"],[\"{\\\"values\\\":{\\\"A\\\":1.0526204987315924,\\\"B\\\":1.0526204987315924,\\\"C\\\":0}}\",\"{\\\"values\\\":{\\\"A\\\":2.1052336107563403,\\\"B\\\":2.1052336107563403,\\\"C\\\":1}}\",\"{\\\"values\\\":{\\\"A\\\":0,\\\"B\\\":0,\\\"C\\\":0}}\",\"{\\\"values\\\":{\\\"A\\\":4.219701162147206,\\\"B\\\":4.219701162147206,\\\"C\\\":1}}\",\"{\\\"values\\\":{\\\"A\\\":0,\\\"B\\\":0,\\\"C\\\":0}}\",\"{\\\"values\\\":{\\\"A\\\":2.055760376492975,\\\"B\\\":2.055760376492975,\\\"C\\\":1}}\"]]},\"schema\":{\"fields\":[{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"time\",\"type\":\"time\",\"typeInfo\":{\"frame\":\"time.Time\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"text\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"prev\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"next\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"data\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}}],\"name\":\"states\"}}}"
+        }
+      ],
+      "result_size_bytes": 2179,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"status\":200,\"headers\":{\"Content-Type\":\"application/json\"},\"data\":{\"data\":{\"values\":[[1797451260000000,1797450720000000,1797450240000000,1797449400000000,1797443220000000,1797442260000000],[\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=1.052620, B=1.052620, C=0.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.105234, B=2.105234, C=1.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=4.219701, B=4.219701, C=1.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=0.000000, B=0.000000, C=0.000000\",\"Checkout error rate high {alertname=Checkout error rate high, grafana_folder=Service alerts} - A=2.055760, B=2.055760, C=1.000000\"],[\"Alerting\",\"Normal\",\"Alerting\",\"Normal (NoData)\",\"Alerting\",\"Normal\"],[\"Normal\",\"Alerting\",\"Normal\",\"Alerting\",\"Normal\",\"Alerting\"],[\"{\\\"values\\\":{\\\"A\\\":1.0526204987315924,\\\"B\\\":1.0526204987315924,\\\"C\\\":0}}\",\"{\\\"values\\\":{\\\"A\\\":2.1052336107563403,\\\"B\\\":2.1052336107563403,\\\"C\\\":1}}\",\"{\\\"values\\\":{\\\"A\\\":0,\\\"B\\\":0,\\\"C\\\":0}}\",\"{\\\"values\\\":{\\\"A\\\":4.219701162147206,\\\"B\\\":4.219701162147206,\\\"C\\\":1}}\",\"{\\\"values\\\":{\\\"A\\\":0,\\\"B\\\":0,\\\"C\\\":0}}\",\"{\\\"values\\\":{\\\"A\\\":2.055760376492975,\\\"B\\\":2.055760376492975,\\\"C\\\":1}}\"]]},\"schema\":{\"fields\":[{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"time\",\"type\":\"time\",\"typeInfo\":{\"frame\":\"time.Time\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"text\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"prev\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"next\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}},{\"labels\":{\"from\":\"state-history\",\"ruleUID\":\"checkout-error-rate\"},\"name\":\"data\",\"type\":\"string\",\"typeInfo\":{\"frame\":\"string\"}}],\"name\":\"states\"}}}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": 200,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-16T23:05:57.245000Z",
+      "ended_at": "2026-12-16T23:05:57.267000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 5,
+  "final_answer": "**The alert fired 3 separate times in that window. It first fired at 17:31:00Z and last cleared at 20:01:00Z, all on 2026-12-16.**\n\nI got the alert's history in two ways and they match: Grafana's annotations for rule `checkout-error-rate`, and the rule's state-history API (`/api/v1/rules/history`). Each firing has a matching clear:\n\n| # | Fired (Normal → Alerting) | Value | Cleared (Alerting → Normal) | Value | Duration |\n|---|---|---|---|---|---|\n| 1 | **17:31:00Z** (annotation id 1) | A=2.056 | 17:47:00Z (id 2) | A=0 | 16 min |\n| 2 | 19:30:00Z (id 9) | A=4.220 | 19:44:00Z (id 10) | A=0 | 14 min |\n| 3 | 19:52:00Z (id 11) | A=2.105 | **20:01:00Z** (id 12) | A=1.053 | 9 min |\n\nThe condition `C` is 1 when the alert is firing and 0 when it's normal. There were no Checkout transitions after 20:01Z up to the end of the window at 22:16:45Z. The rule is currently `normal` and healthy, last evaluated at 23:05Z.\n\n**What's uncertain:**\n- I treated each move into Alerting as one firing. Firings 2 and 3 were only 8 minutes apart. If you count something like a single incident or notification group, that could be 2 events rather than 3.\n- Just before the 19:30Z firing, the alert was in `Normal (NoData)`, meaning it had no data rather than a normal reading. No transition into NoData was recorded between 17:47Z and 19:30Z, so there was probably a data gap in that stretch. That gap was never a firing, though, so it doesn't change the count.\n- Annotation ids 3–8 are missing from the Checkout results, but they belong to other alerts (Product catalog latency, Cart error rate, Fraud detection backlog). No Checkout events are missing.\n- The times shown are converted from the epoch-millisecond timestamps in the results.",
+  "tokens": {
+    "input": 12,
+    "output": 1762,
+    "cache_read": 32373,
+    "cache_write": 10140,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.12288260000000001,
+  "model_time_seconds": null,
+  "tool_time_seconds": 0.095,
+  "started_at": "2026-12-16T23:05:42.995714Z",
+  "ended_at": "2026-12-16T23:06:05.960564Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

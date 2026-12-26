@@ -160,6 +160,43 @@ def test_a_session_whose_mcp_server_never_connected_is_infrastructure_not_a_fail
     assert not result.passed
 
 
+def test_a_connected_client_refusal_is_infrastructure_without_an_answer() -> None:
+    refused = RECORD.model_copy(
+        update={
+            "init_event": {"mcp_servers": [{"name": "probe", "status": "connected"}]},
+            "session_result": SessionResult.INFRASTRUCTURE,
+            "model_verified": False,
+            "model_turns": 0,
+            "tool_calls": [],
+            "client_exit_code": 1,
+            "final_answer": "Subscription limit reached.",
+        }
+    )
+    failed = GRADED.model_copy(update={"outcome": Outcome.FAIL, "score": 0.0})
+    result = trial(refused, failed, QUESTION)
+    assert result.vendor == "probe" and result.result == SessionResult.INFRASTRUCTURE
+    assert not result.quality_eligible
+    data = html_report.from_attempts([Attempt(refused, failed, QUESTION, 1, None)], {})
+    session = data["questions"][0]["sessions"][0]
+    assert session["model"] == "Client error before first turn"
+    assert session["answer"] == refused.final_answer
+    for stop in ("wall_clock", "cost_cap"):
+        stopped = refused.model_copy(update={"stop_reason": stop})
+        assert trial(stopped, failed, QUESTION).result == SessionResult.FAIL
+
+    # A prior flag alone must not override work reclassified from saved evidence.
+    for update in (
+        {"session_result": None},
+        {"client_exit_code": None},
+        {"client_exit_code": 0},
+        {"model_verified": True},
+        {"model_turns": 1},
+        {"tool_calls": RECORD.tool_calls},
+    ):
+        attempt = refused.model_copy(update=update)
+        assert trial(attempt, failed, QUESTION).result == SessionResult.FAIL
+
+
 def test_refused_or_foreign_calls_dont_show_a_server_connected() -> None:
     # Pending at init with no vendor tool listed: a call the client refused as an unknown tool, or
     # a call in another server's namespace, is no evidence that the started server connected.
@@ -299,6 +336,7 @@ def comparison_files(tmp_path: Path) -> tuple[Path, Path]:
                     {
                         "id": "probe",
                         "name": "Probe </script>",
+                        "comparison_note": "Limited coverage </script>",
                         "records": "run/sessions",
                         "keys": "keys.json",
                         "exclude_metrics": True,
@@ -410,6 +448,7 @@ def test_comparison_updates_from_current_grades_and_preserves_population_rules(
     assert "Probe &lt;/script&gt;" in output.read_text()
     interactive = data()["interactive"]
     dataset = interactive["datasets"][0]
+    assert dataset["comparison_note"] == "Limited coverage </script>"
     assert dataset["html"] == "run/report.html" and dataset["markdown"] == "run/report.md"
     assert 'href="run/report.html"' in output.read_text()
     assert 'href="run/report.md"' in output.read_text()
@@ -643,6 +682,13 @@ def test_cli_is_available_for_paired_analysis_without_changing_vendor_population
     assert views["vendors"] == ["hosted"]
     assert views["family:Vendor"] == views["all"] == ["hosted", "local"]
 
+    coverage = {"hosted": {"haiku", "sonnet"}, "local": {"opus"}}
+    separate = comparison.comparison_views([original, local], coverage)
+    assert [view["id"] for view in separate] == ["vendors", "all"]
+    coverage["hosted"].add("opus")
+    together = comparison.comparison_views([original, local], coverage)
+    assert [view["id"] for view in together] == ["vendors", "family:Vendor", "all"]
+
 
 def batch(source: str, variant: str, outages: int = 0) -> list[Attempt]:
     key = AnswerKeys(question_id=QUESTION.id, checks=QUESTION.checks, numeric=[], paths=[])
@@ -785,6 +831,34 @@ def test_cli_exit_rate_includes_discovery_and_omits_denials_and_infrastructure()
     assert cx_cli.command_counts([record]) == {record.question_id: (1, 2)}
 
 
+def test_comparison_checks_only_opted_in_reports_without_a_rerun(
+    comparison_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config, output = comparison_files
+    args = ["bench", "comparison", "--config", str(config), "--output", str(output)]
+    monkeypatch.setattr(sys, "argv", args)
+    markdown = config.parent / "run/report.md"
+    html = markdown.with_suffix(".html")
+    markdown.write_text("original")
+    cli.main()
+    assert markdown.read_text() == "original" and not html.exists()
+
+    settings = yaml.safe_load(config.read_text())
+    settings["datasets"][0].update(rebuild_reports=True, configuration_note="One workload")
+    config.write_text(yaml.safe_dump(settings))
+    cli.main()
+    assert "One workload" in markdown.read_text() and "One workload" in html.read_text()
+    monkeypatch.setattr(sys, "argv", [*args, "--check"])
+    cli.main()
+    for path in (markdown, html):
+        fresh = path.read_text()
+        path.write_text("stale")
+        with pytest.raises(SystemExit) as error:
+            cli.main()
+        assert error.value.code == 1 and path.read_text() == "stale"
+        path.write_text(fresh)
+
+
 def test_comparison_checks_the_linked_reports_for_reruns(
     comparison_files: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -824,3 +898,8 @@ def test_comparison_checks_the_linked_reports_for_reruns(
         cli.main()
     assert exc.value.code == 1
     assert (run / "report.md").read_text() == "stale"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="report JavaScript requires Node.js")
+def test_switching_models_updates_the_reference_and_eligible_population() -> None:
+    subprocess.run(["node", "tests/comparison_population.js"], cwd=ROOT, check=True)

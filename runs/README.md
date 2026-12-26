@@ -1,14 +1,54 @@
 # Runs
 
-Each folder holds one run of the benchmark against one vendor: its configuration, fault
-schedule, answer keys, each graded session's record, transcript and grade, and its report. The
-[comparison report](../comparison.html) is built from these ten; rebuild it from the
+Each folder holds one run's configuration, answer keys, records, transcripts, grades
+and reports. The [comparison report](../comparison.html) uses all 13 runs. Rebuild it from the
 repository root with `uv run observability-mcp-bench comparison`. The
 [reporting guide](../docs/reporting.md) defines its metrics and its eligibility rules.
 
-All ten ran the full incident schedule and asked the same 65 questions on Claude Haiku 5.5
-and on Claude Sonnet 5.5, three times each apart from the exclusions in each run's card, with
-Claude Code 2.1.330, graded by `gpt-6.2-sol` with a `gpt-6.2-astra` veto.
+All runs use Claude Code 2.1.330, the same 65 questions and three attempts per
+question and model, subject to the exclusions in each run card. The requested
+graders are `gpt-6.2-sol` and `gpt-6.2-astra` for conditional veto review.
+
+## Claude Opus 5.5
+
+Select **Across vendors** and **Opus 5.5**. The three runs share 64 eligible
+questions. Each used its own telemetry. The run cards show which workload
+supplied each question and how to verify the evidence offline.
+
+| Vendor | Product and interface | Run card | Report |
+|---|---|---|---|
+| Datadog | US1 hosted MCP server, 54 tools | [datadog-opus-2026-12-15](datadog-opus-2026-12-15/README.md) | [HTML](datadog-opus-2026-12-15/report.html) · [Markdown](datadog-opus-2026-12-15/report.md) |
+| Grafana | Grafana 13.3.1 with Tempo, Loki and Mimir, mcp-grafana 2.3.0 | [grafana-opus-2026-12-16](grafana-opus-2026-12-16/README.md) | [HTML](grafana-opus-2026-12-16/report.html) · [Markdown](grafana-opus-2026-12-16/report.md) |
+| SigNoz | SigNoz v0.151.0 with MCP server v1.0.0 | [signoz-opus-2026-12-15](signoz-opus-2026-12-15/README.md) | [HTML](signoz-opus-2026-12-15/report.html) · [Markdown](signoz-opus-2026-12-15/report.md) |
+
+### Verify the Opus runs
+
+All three use `claude-opus-5-5` at medium effort with a fresh workspace and one
+read-only server per attempt. Tool discovery and server instructions were enabled.
+The limits were 900 seconds and $1.50 in client-reported API-equivalent usage per
+session. The amounts in the run cards are usage estimates, separate from billing.
+Each run scheduled three attempts at each selected live question's anchor and
+three passes over the selected post-incident questions. Grading requested
+`xhigh` effort for both judges. The client does not confirm the served grader or effort.
+
+From the repository root, after `uv sync --locked`, run the offline checks.
+
+```sh
+uv run --locked --offline pytest tests/test_opus_runs.py
+uv run --locked --offline observability-mcp-bench comparison --check
+```
+
+The [test](../tests/test_opus_runs.py) reconstructs all 585 graded records from
+the streams and saved outputs. It replays the saved judge decisions against the
+published keys, without calling a judge. It also reconstructs two smoke sessions
+and three ungraded SigNoz sessions. The [SigNoz](signoz-opus-2026-12-15/attempts.jsonl)
+and [Grafana](grafana-opus-2026-12-16/attempts.jsonl) journals cover both workloads.
+The [Datadog index](datadog-opus-2026-12-15/sessions/sessions.jsonl) lists one row
+per graded attempt. The comparison check verifies the generated
+reports. To rebuild them, omit `--check`. Each run card links to setup instructions
+for a fresh execution, which requires an authorized model budget and new telemetry.
+
+## Claude Haiku 5.5 and Claude Sonnet 5.5
 
 Coralogix and Sentry each have two runs in one row. The comparison opens on the hosted
 MCP server for each. Select Coralogix to compare MCP with the CLI, Sentry to compare
@@ -25,8 +65,12 @@ hosted and local servers, or SigNoz to compare releases.
 | SigNoz | SigNoz v0.151.0, self-hosted, with its MCP server v1.0.0 | [signoz-2026-11-23](signoz-2026-11-23/README.md) | [HTML](signoz-2026-11-23/report.html) · [Markdown](signoz-2026-11-23/report.md) |
 | SigNoz, older release | SigNoz v0.117.0, self-hosted, with MCP server v0.1.0 | [signoz-v0.117-2026-11-24](signoz-v0.117-2026-11-24/README.md) | [HTML](signoz-v0.117-2026-11-24/report.html) · [Markdown](signoz-v0.117-2026-11-24/report.md) |
 
-`incidents.yaml` is the incident catalog and timeline each run's schedule was built from; the
-Datadog folder and the two Sentry folders hold their own copy, with other release versions.
+## Evidence
+
+[`incidents.yaml`](incidents.yaml) is the common incident catalog. The November
+Datadog run and both Sentry runs include copies with different release versions.
+Datadog Opus includes the [mapping from questions to workloads](datadog-opus-2026-12-15/keys-provenance.json)
+and the rendered windows in its records. Its schedule and actuator logs are unavailable here.
 Session records, transcripts and grades are published as recorded apart from the changes
 [TRANSCRIPTS.md](TRANSCRIPTS.md) lists.
 

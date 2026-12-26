@@ -1,0 +1,970 @@
+{
+  "id": "d0d0cc67-a827-4863-894b-adb2556362f0",
+  "run_id": "datadog-opus-2026-12-15-second-post",
+  "question_id": "i14-diagnose-traffic-jump",
+  "variant_id": "opus",
+  "rendered_question": {
+    "question_id": "i14-diagnose-traffic-jump",
+    "text": "The frontend's request volume jumped at about 2026-12-15T18:38:01Z. What's going on, and is anything broken?",
+    "windows": {
+      "incident": {
+        "start": "2026-12-15T18:38:01Z",
+        "end": "2026-12-15T18:48:01Z"
+      },
+      "before": {
+        "start": "2026-12-15T18:08:01Z",
+        "end": "2026-12-15T18:38:01Z"
+      }
+    },
+    "asked_at": null,
+    "reference_queries": {
+      "traffic": "SELECT countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9)) AS home_during,\n       countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND SpanAttributes['url.path'] = '/' AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:08:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9)) AS home_before,\n       round((home_during / dateDiff('second', parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9), parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9))) / greatest(home_before / 1800, 0.001)) AS ratio,\n       countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9) AND StatusCode = 'Error') AS errors,\n       round(100 * errors / greatest(countIf(ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9)), 1), 2) AS error_percent,\n       quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9)) AS p95,\n       quantileExactIf(0.95)(Duration, ServiceName = 'frontend' AND SpanKind = 'Server' AND mapContains(SpanAttributes, 'http.request.method') AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:08:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9)) AS p95_before,\n       countIf(ServiceName = 'load-generator' AND SpanName = 'user_index_reload' AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9)) AS reloads\nFROM otel.traces_dedup\nWHERE ServiceName IN ('frontend', 'load-generator')\n  AND Timestamp >= parseDateTime64BestEffort('2026-12-15T18:08:01Z', 9) AND Timestamp < parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9)\n-- Keyed only for a real surge of homepage requests that the load generator's reloads explain,\n-- and that the frontend served healthily (under 1% errors, p95 no worse than double).\nHAVING home_during > 5 * home_before * dateDiff('second', parseDateTime64BestEffort('2026-12-15T18:38:01Z', 9), parseDateTime64BestEffort('2026-12-15T18:48:01Z', 9)) / 1800 AND reloads > 0 AND error_percent < 1 AND p95 <= 2 * p95_before"
+    }
+  },
+  "served_model": "claude-opus-5-5",
+  "client_version": "2.1.330",
+  "tool_list_hash": "cabc923b32331f0bc6140df900a5a49bd43cfe9a824a3b65e55733c0fb3297e4",
+  "tool_list": [
+    "ListMcpResourcesTool",
+    "Read",
+    "ReadMcpResourceTool",
+    "ToolSearch",
+    "mcp__datadog__aggregate_events",
+    "mcp__datadog__aggregate_rum_events",
+    "mcp__datadog__aggregate_spans",
+    "mcp__datadog__analyse_datadog_k8s_rollout",
+    "mcp__datadog__analyze_datadog_error_tracking_errors",
+    "mcp__datadog__analyze_datadog_logs",
+    "mcp__datadog__ddsql_create_link",
+    "mcp__datadog__ddsql_get_spec",
+    "mcp__datadog__ddsql_read_saved_query",
+    "mcp__datadog__ddsql_run_query",
+    "mcp__datadog__ddsql_schema_get_table_columns",
+    "mcp__datadog__ddsql_schema_search_tables",
+    "mcp__datadog__ddsql_schema_search_unstructured_fields",
+    "mcp__datadog__ddsql_search_saved_queries",
+    "mcp__datadog__ddsql_validate_query",
+    "mcp__datadog__describe_datadog_k8s_resource",
+    "mcp__datadog__execute_code",
+    "mcp__datadog__get_change_stories",
+    "mcp__datadog__get_datadog_dashboard",
+    "mcp__datadog__get_datadog_entity_schema",
+    "mcp__datadog__get_datadog_error_tracking_analytics",
+    "mcp__datadog__get_datadog_error_tracking_issue",
+    "mcp__datadog__get_datadog_incident",
+    "mcp__datadog__get_datadog_k8s_manifest",
+    "mcp__datadog__get_datadog_metric",
+    "mcp__datadog__get_datadog_metric_context",
+    "mcp__datadog__get_datadog_notebook",
+    "mcp__datadog__get_datadog_trace",
+    "mcp__datadog__get_monitor_coverage",
+    "mcp__datadog__get_monitor_templates",
+    "mcp__datadog__get_widget_reference",
+    "mcp__datadog__list_datadog_skills",
+    "mcp__datadog__list_downtimes",
+    "mcp__datadog__load_datadog_skill",
+    "mcp__datadog__monitor_groups_search",
+    "mcp__datadog__read_datadog_documentation",
+    "mcp__datadog__recommend_monitor_threshold",
+    "mcp__datadog__search_datadog_dashboards",
+    "mcp__datadog__search_datadog_documentation",
+    "mcp__datadog__search_datadog_entities",
+    "mcp__datadog__search_datadog_error_tracking_issues",
+    "mcp__datadog__search_datadog_events",
+    "mcp__datadog__search_datadog_hosts",
+    "mcp__datadog__search_datadog_incidents",
+    "mcp__datadog__search_datadog_k8s_resources",
+    "mcp__datadog__search_datadog_logs",
+    "mcp__datadog__search_datadog_metrics",
+    "mcp__datadog__search_datadog_monitors",
+    "mcp__datadog__search_datadog_notebooks",
+    "mcp__datadog__search_datadog_rum_events",
+    "mcp__datadog__search_datadog_sdk",
+    "mcp__datadog__search_datadog_slos",
+    "mcp__datadog__search_datadog_spans",
+    "mcp__datadog__validate_monitor_definition"
+  ],
+  "init_event": {
+    "type": "system",
+    "subtype": "init",
+    "cwd": "/tmp/bench-session-0998/workspace",
+    "session_id": "d0d0cc67-a827-4863-894b-adb2556362f0",
+    "tools": [
+      "ListMcpResourcesTool",
+      "Read",
+      "ReadMcpResourceTool",
+      "ToolSearch",
+      "mcp__datadog__aggregate_events",
+      "mcp__datadog__aggregate_rum_events",
+      "mcp__datadog__aggregate_spans",
+      "mcp__datadog__analyse_datadog_k8s_rollout",
+      "mcp__datadog__analyze_datadog_error_tracking_errors",
+      "mcp__datadog__analyze_datadog_logs",
+      "mcp__datadog__ddsql_create_link",
+      "mcp__datadog__ddsql_get_spec",
+      "mcp__datadog__ddsql_read_saved_query",
+      "mcp__datadog__ddsql_run_query",
+      "mcp__datadog__ddsql_schema_get_table_columns",
+      "mcp__datadog__ddsql_schema_search_tables",
+      "mcp__datadog__ddsql_schema_search_unstructured_fields",
+      "mcp__datadog__ddsql_search_saved_queries",
+      "mcp__datadog__ddsql_validate_query",
+      "mcp__datadog__describe_datadog_k8s_resource",
+      "mcp__datadog__execute_code",
+      "mcp__datadog__get_change_stories",
+      "mcp__datadog__get_datadog_dashboard",
+      "mcp__datadog__get_datadog_entity_schema",
+      "mcp__datadog__get_datadog_error_tracking_analytics",
+      "mcp__datadog__get_datadog_error_tracking_issue",
+      "mcp__datadog__get_datadog_incident",
+      "mcp__datadog__get_datadog_k8s_manifest",
+      "mcp__datadog__get_datadog_metric",
+      "mcp__datadog__get_datadog_metric_context",
+      "mcp__datadog__get_datadog_notebook",
+      "mcp__datadog__get_datadog_trace",
+      "mcp__datadog__get_monitor_coverage",
+      "mcp__datadog__get_monitor_templates",
+      "mcp__datadog__get_widget_reference",
+      "mcp__datadog__list_datadog_skills",
+      "mcp__datadog__list_downtimes",
+      "mcp__datadog__load_datadog_skill",
+      "mcp__datadog__monitor_groups_search",
+      "mcp__datadog__read_datadog_documentation",
+      "mcp__datadog__recommend_monitor_threshold",
+      "mcp__datadog__search_datadog_dashboards",
+      "mcp__datadog__search_datadog_documentation",
+      "mcp__datadog__search_datadog_entities",
+      "mcp__datadog__search_datadog_error_tracking_issues",
+      "mcp__datadog__search_datadog_events",
+      "mcp__datadog__search_datadog_hosts",
+      "mcp__datadog__search_datadog_incidents",
+      "mcp__datadog__search_datadog_k8s_resources",
+      "mcp__datadog__search_datadog_logs",
+      "mcp__datadog__search_datadog_metrics",
+      "mcp__datadog__search_datadog_monitors",
+      "mcp__datadog__search_datadog_notebooks",
+      "mcp__datadog__search_datadog_rum_events",
+      "mcp__datadog__search_datadog_sdk",
+      "mcp__datadog__search_datadog_slos",
+      "mcp__datadog__search_datadog_spans",
+      "mcp__datadog__validate_monitor_definition"
+    ],
+    "mcp_servers": [
+      {
+        "name": "datadog",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "model": "claude-opus-5-5",
+    "permissionMode": "dontAsk",
+    "slash_commands": [],
+    "apiKeySource": "none",
+    "claude_code_version": "2.1.330",
+    "output_style": "default",
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup"
+    ],
+    "skills": [],
+    "plugins": [
+      {
+        "name": "cc-plugin-agents-md",
+        "path": "builtin",
+        "source": "cc-plugin-agents-md@builtin"
+      },
+      {
+        "name": "cc-plugin-privacy",
+        "path": "builtin",
+        "source": "cc-plugin-privacy@builtin"
+      },
+      {
+        "name": "cc-plugin-plugin-authoring",
+        "path": "builtin",
+        "source": "cc-plugin-plugin-authoring@builtin"
+      }
+    ],
+    "capabilities": [
+      "interrupt_receipt_v1",
+      "interrupt_cancel_queued_v1",
+      "interrupt_send_now_v1",
+      "interrupt_requeue_taken_v1",
+      "msg_lifecycle_v1",
+      "request_marker_lists_v1",
+      "ask_user_question_unanswered_v1",
+      "lifecycle_wakeup_source_v1",
+      "sdk_mcp_tools_list_changed",
+      "sdk_mcp_manifests",
+      "mcp_read_resource_v1",
+      "mcp_tool_ui_meta_v1",
+      "ui_surface_v1",
+      "mcp_call_result_not_for_model_v1",
+      "mcp_call_check_permissions_v1",
+      "voice_call_talk_line_v1",
+      "withdrawn_files_note_v2",
+      "withdrawn_tools_v1",
+      "ui_pane_widget_v1",
+      "reload_plugins_refuse_if_busy_v1",
+      "get_usage_detached_v1",
+      "silent_resend_files_v1"
+    ],
+    "analytics_disabled": true,
+    "product_feedback_disabled": false,
+    "served_by_anthropic": true,
+    "uuid": "23931a47-ed17-4b04-aa68-8b753f3f199f",
+    "original_cwd": "/tmp/bench-session-0998/workspace",
+    "additional_directories": [
+      "/tmp/bench-session-0998/.claude/projects"
+    ],
+    "messaging_socket_path": "/tmp/agent/client.sock",
+    "fast_mode_state": "off",
+    "fast_mode_disabled_reason": "sdk_opt_in_required",
+    "per_turn_effort_active": true,
+    "ultrathink_available": false,
+    "ultrathink_typed_raises": false,
+    "view_mode": "default"
+  },
+  "model_verified": true,
+  "result_recorded": true,
+  "usage_complete": true,
+  "client_exit_code": 0,
+  "command_line": [
+    "/home/user/.local/share/observability-mcp-bench/claude-code/2.1.330/claude",
+    "-p",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "/tmp/bench-session-0998/mcp.json",
+    "--tools",
+    "Read,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool",
+    "--allowedTools",
+    "ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,mcp__datadog__aggregate_events,mcp__datadog__aggregate_rum_events,mcp__datadog__aggregate_spans,mcp__datadog__analyse_datadog_k8s_rollout,mcp__datadog__analyze_datadog_error_tracking_errors,mcp__datadog__analyze_datadog_logs,mcp__datadog__ddsql_create_link,mcp__datadog__ddsql_get_spec,mcp__datadog__ddsql_read_saved_query,mcp__datadog__ddsql_run_query,mcp__datadog__ddsql_schema_get_table_columns,mcp__datadog__ddsql_schema_search_tables,mcp__datadog__ddsql_schema_search_unstructured_fields,mcp__datadog__ddsql_search_saved_queries,mcp__datadog__ddsql_validate_query,mcp__datadog__describe_datadog_k8s_resource,mcp__datadog__execute_code,mcp__datadog__get_change_stories,mcp__datadog__get_datadog_dashboard,mcp__datadog__get_datadog_entity_schema,mcp__datadog__get_datadog_error_tracking_analytics,mcp__datadog__get_datadog_error_tracking_issue,mcp__datadog__get_datadog_incident,mcp__datadog__get_datadog_k8s_manifest,mcp__datadog__get_datadog_metric,mcp__datadog__get_datadog_metric_context,mcp__datadog__get_datadog_notebook,mcp__datadog__get_datadog_trace,mcp__datadog__get_monitor_coverage,mcp__datadog__get_monitor_templates,mcp__datadog__get_widget_reference,mcp__datadog__list_datadog_skills,mcp__datadog__list_downtimes,mcp__datadog__load_datadog_skill,mcp__datadog__monitor_groups_search,mcp__datadog__read_datadog_documentation,mcp__datadog__recommend_monitor_threshold,mcp__datadog__search_datadog_dashboards,mcp__datadog__search_datadog_documentation,mcp__datadog__search_datadog_entities,mcp__datadog__search_datadog_error_tracking_issues,mcp__datadog__search_datadog_events,mcp__datadog__search_datadog_hosts,mcp__datadog__search_datadog_incidents,mcp__datadog__search_datadog_k8s_resources,mcp__datadog__search_datadog_logs,mcp__datadog__search_datadog_metrics,mcp__datadog__search_datadog_monitors,mcp__datadog__search_datadog_notebooks,mcp__datadog__search_datadog_rum_events,mcp__datadog__search_datadog_sdk,mcp__datadog__search_datadog_slos,mcp__datadog__search_datadog_spans,mcp__datadog__validate_monitor_definition",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
+    "--model",
+    "claude-opus-5-5",
+    "--effort",
+    "medium",
+    "--settings",
+    "/tmp/bench-session-0998/settings.json",
+    "--setting-sources",
+    "",
+    "--disable-slash-commands",
+    "--no-chrome",
+    "--session-id",
+    "d0d0cc67-a827-4863-894b-adb2556362f0",
+    "--add-dir",
+    "/tmp/bench-session-0998/.claude/projects",
+    "--disallowedTools",
+    "mcp__datadog___dd_gff,mcp__datadog___dd_guc,mcp__datadog___dd_wfd,mcp__datadog__ask_widget_expert,mcp__datadog__create_datadog_monitor,mcp__datadog__create_datadog_notebook,mcp__datadog__create_datadog_published_analysis,mcp__datadog__ddsql_upsert_saved_query,mcp__datadog__delete_datadog_notebook,mcp__datadog__delete_datadog_published_analysis,mcp__datadog__edit_datadog_notebook,mcp__datadog__generate_monitor_message,mcp__datadog__manage_datadog_error_tracking_issue_comments,mcp__datadog__manage_datadog_error_tracking_issue_links,mcp__datadog__recover_datadog_notebook,mcp__datadog__submit_mcp_feedback,mcp__datadog__update_datadog_error_tracking_issue,mcp__datadog__update_datadog_monitor,mcp__datadog__update_datadog_published_analysis,mcp__datadog__upsert_datadog_dashboard,mcp__datadog__execute_code_write"
+  ],
+  "stderr": "",
+  "normalization_warnings": [
+    "model time and tool-definition/result token breakdown unavailable in stream-json"
+  ],
+  "tool_calls": [
+    {
+      "id": "toolu_01TUpytcUaf9VNpQTye81FXs",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__load_datadog_skill,mcp__datadog__list_datadog_skills,mcp__datadog__execute_code,mcp__datadog__search_datadog_sdk,mcp__datadog__aggregate_spans,mcp__datadog__get_datadog_metric,mcp__datadog__search_datadog_events,mcp__datadog__search_datadog_logs",
+        "max_results": 10
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__load_datadog_skill"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__list_datadog_skills"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__execute_code"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_sdk"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__aggregate_spans"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__get_datadog_metric"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_events"
+        },
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_logs"
+        }
+      ],
+      "result_size_bytes": 579,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__load_datadog_skill\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__list_datadog_skills\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__execute_code\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_sdk\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__aggregate_spans\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__get_datadog_metric\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_events\"}\n{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_logs\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:26:35.389000Z",
+      "ended_at": "2026-12-15T23:26:35.406000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_011twVWckXTzgD5ojN2niJJH",
+      "name": "mcp__datadog__load_datadog_skill",
+      "arguments": {
+        "skill_name": "datadog/traces",
+        "telemetry": {
+          "intent": "Investigate frontend traffic spike; load traces skill"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "---\nname: traces\ndescription: Use this skill to find the root cause of errors, failures, 4xx or 5xx responses, permission denials, timeouts or latency on a service or endpoint when the answer needs more than span counts, such as which dependency, downstream operation or caller is failing or slow, or where a failure originated. For those questions, load it at the start, alongside any other APM investigation skill, even if you begin with a span aggregation. Span queries show where errors cluster, but only this skill covers reading a trace's span tree to explain them, including failures that start in a dependency's own dependency. It shows how to expand hidden spans, follow an error to its last downstream hop, tell caller from callee, and correlate a trace with its logs. Also load it when the user gives a trace ID. Also for AAP/AppSec traces and Spark, Databricks and Airflow jobs.\nmetadata:\n  com.datadoghq.skills/related-skills: \"datadog/core/querying-patterns datadog/logs/search datadog/dashboards/visualizations datadog/data-observability/overview datadog/change-tracking/overview\"\n---\n\n# Datadog Traces (APM)\n\n## Query Syntax\n\n### Security Traces — Application & API Protection (AAP / AppSec)\n\nWhen the user asks to view, search, or investigate **security traces** (AppSec, AAP, security activity, attacks, security signals on traces), you **must** include `@appsec.security_activity:*` in the `query`. Without this filter, results will include unrelated non-security spans. Do **not** substitute keyword guesses like `service:*security*`, `resource_name:*auth*`, or `@http.status_code:401` — those do not identify security traces.\n\n- Always AND `@appsec.security_activity:*` with any other user-specified constraints.\n- Apply the filter to every span search and aggregation on security traces, including follow-ups.\n\n#### AAP standard attributes on APM spans\n\n| Attribute | Type | Description |\n|---|---|---|\n| `@appsec.security_activity` | string | The kind of security activity detected on the request, expressed as `<category>.<type>` (e.g. `attack_attempt.sql_injection`, `business_logic.users.login.failure`). A span can have more than one value when multiple rules match. |\n| `@appsec.category` | string | The top-level classification of the detected security activity (e.g. `attack_attempt`, `business_logic`). |\n| `@appsec.type` | string | The specific threat or event type within the category (e.g. `sql_injection`, `xss`, `users.login.failure`). |\n| `@appsec.rule_id` | string | The identifier of the AAP rule that matched the request (e.g. `crs-942-100`). A span can have multiple values when more than one rule triggers. |\n| `@appsec.blocked` | string | Whether the request was blocked by AAP. `true` if blocked, `false` otherwise. |\n\n> If traces show `@appsec.blocked:false` but the user expects them to be blocked, check the org's AAP blocking configuration first — org-wide blocking being disabled is the most common cause.\n\n#### Examples\n\n```\n# All security traces for a service\n@appsec.security_activity:* service:payments\n\n# Only attack attempts (not business-logic events)\n@appsec.security_activity:* @appsec.category:attack_attempt\n\n# SQL injection attempts that were blocked\n@appsec.security_activity:* @appsec.type:sql_injection @appsec.blocked:true\n\n# Hits from a specific WAF rule\n@appsec.security_activity:* @appsec.rule_id:crs-942-100\n\n# Login failures (business-logic security activity)\n@appsec.security_activity:business_logic.users.login.failure\n```\n\n### Reserved Attributes (NO @ prefix)\n- `service` — Service name\n- `resource_name` — Resource path/operation\n- `operation_name` — Span operation type\n- `status` — Span status (`ok`, `error`)\n- `trace_id` — Specific trace ID\n- `type` — Span type, e.g. `web`, `http`, `rpc`, `db`, `cache`, `custom`\n\n### Span Attributes (@ prefix required)\n- `@http.status_code` — HTTP status\n- `@http.method` — HTTP method (GET, POST, etc.)\n- `@http.url` — Request URL\n- `@error.message` — Error message\n- `@error.type` — Error type/class\n- `@duration` — Span duration in nanoseconds\n- Custom attributes: `@user.id`, `@order.total`, etc.\n\n### Duration Queries\n\n`@duration` values are in nanoseconds:\n\n| Human-readable | Nanoseconds |\n|---|---|\n| 1ms | 1,000,000 |\n| 5ms | 5,000,000 |\n| 100ms | 100,000,000 |\n| 1s | 1,000,000,000 |\n\n### Examples\n```\n# All errors in checkout service\nservice:checkout status:error\n\n# Slow API requests (>100ms)\nservice:api resource_name:/api/* @duration:>100000000\n\n# Database queries with errors\noperation_name:db.query status:error\n\n# HTTP 5xx errors\nservice:web @http.status_code:[500 TO 599]\n\n# Multiple span types\ntype:(http OR rpc OR db)\n\n# Exclude health checks\nservice:api -resource_name:/health\n\n# Specific error type\n@error.type:\"TimeoutException\"\n\n# Spans between 1ms and 10ms\n@duration:[1000000 TO 10000000]\n```\n\n## Typical Workflow\n\n1. **Search spans** to find interesting spans, e.g. `service:api status:error`\n2. **Get the trace** using the `trace_id` from span results, starting with only the service entry spans for a service-level overview. To explain an error, a slowdown or a request's path, also follow the deep-dive steps below.\n3. **Expand the slow or erroring spans** to see their hidden child spans. If the trace is wide, narrow it to one service; if it is small, fetch every span for full detail\n4. **Analyze the trace** to understand the distributed call chain, identify bottlenecks, and find root causes\n\n### Deep dives: explaining a failure or slowdown\n\nWhen the question is about a spike, an onset or a change over time, first check what changed around the onset: deployments, configuration, infrastructure and service-wide error logs (the `datadog/change-tracking/overview` skill covers this). A trace shows how requests fail, but not why the failures started.\n\nWhen you open a trace to explain why a request failed or was slow, or to follow it across services, go further than the steps above:\n\n1. **Keep the response complete.** When the trace call has a maximum token count, set it to 20,000 or more. A truncated response can leave out the error. If a token limit cut it, filter it to one service. If the trace itself came back incomplete, filtering cannot recover the missing spans: say which evidence is missing instead of concluding there are no other errors.\n2. **Expand every span on the error or slow path that has hidden children.** The summary collapses them, so the failing query, RPC or retry stays invisible until you expand it.\n3. **Follow the error to its last downstream hop.** The first service that reports an error is usually only passing it on. `span.kind:server` means this service failed; `span.kind:client` means the dependency it called failed, and `peer.service` names that dependency. Keep going until you reach the database, external API or queue that failed. When database, cache or queue spans appear, request the `db.*`, `out.*` and `net.*` fields.\n4. **Treat separate error spans as separate failures** until the trace shows they share a cause.\n5. **Search logs for `trace_id:<trace_id> status:error`** when a span's error is generic or has no stack trace. The `datadog/logs/search` skill covers log query syntax.\n6. **Stop when you can name** the hop that failed or took the time, the error or duration it shows, and how it reached the user-facing service.\n\nFor more detail, load `references/trace-analysis.md`, especially when several services in the trace report errors, statuses disagree (`grpc.code: OK` with an error flag, HTTP 200 over downstream errors), a span says `error.handling: handled`, or a long span shows no work inside it.\n\n## Deep Analysis References\n\nFor in-depth trace investigation methodology, load the appropriate reference:\n\n- **Trace Analysis**: Load `references/trace-analysis.md` for the full deep-dive method: span interpretation rules (`error.handling: handled`, `grpc.code: OK` with errors, EOF, long spans with no work), error and latency workflows, root-cause categories, span-link citations and the before-you-answer checklist\n- **Spark Analysis**: Load `references/spark-analysis.md` for specialized guidance on analyzing Spark job traces — SQL plan interpretation, stage metrics, task distributions, configuration tuning, and Spark-specific optimization workflows\n- **Databricks Serverless Analysis**: Load `references/databricks-serverless-analysis.md` for specialized guidance on analyzing Databricks Serverless job traces — SQL query optimization, execution metrics, and serverless-specific tuning recommendations\n- **Airflow DAG Analysis**: Load `references/airflow-dag-analysis.md` for specialized guidance on analyzing Airflow DAG traces — task / sensor / queue timing, data observability lineage walks, data quality monitor correlation, and upstream-pipeline root-cause workflows\n\n## Best Practices\n\n- Filter by `service` first to scope your search\n- Use `@duration` for performance investigations\n\n### Span queries through code execution\n\nThese return a plausible result with no error:\n- Span aggregation uses retained/indexed spans, including for windows of 15 minutes or less; a zero count does not by itself prove that a service received no traffic. For \"is it receiving traffic\" checks, preserve the requested time window and use `trace.<operation_name>.hits` metrics over that same window when span coverage is insufficient. Report any wider-window query separately as historical context.\n- Indexed spans are retention-sampled and can hide traffic spikes (in one incident `trace.grpc.server.hits` rose 4× while indexed spans rose only 20%). Use `trace.<operation_name>.hits` metrics for total request volume and traffic anomalies (discovering `<operation_name>` first by grouping spans on `operation_name`, because `trace.*.hits` wildcards return HTTP 400).\n- In span queries, `@span.kind:server` requires the `@` prefix (`span.kind:server` matches 0), and database spans match `type:sql` or `@db.system:*` (`span.type:sql` matches 0).\n- A group-by returns 10 buckets unless you set its `limit`. Set it explicitly, and if the bucket count equals the limit, the list is truncated. When sorting `groupBy` buckets by a count or metric in span aggregation, always include `type: \"measure\"` (`sort: { aggregation: \"count\", order: \"desc\", type: \"measure\" }`); omitting `type: \"measure\"` returns HTTP 400 (`\"Field 'aggregation' is invalid: Unrecognized parameter\"`).\n- Grouping spans by `version` sorted by `pc95` alone omits high-volume versions outside top-N; request `count` and `pc95` together sorted by `count` (`type: \"measure\"`).\n- Grouping by several tags at once (for example `env`, `version` and `@git.commit.sha`) can return no buckets when one of them is untagged. Group one key at a time, or check tag coverage first.\n- Span search sorts only by timestamp. For \"the N slowest requests\", get an initial threshold from an aggregation (`pc99` or `max` of `@duration`), search `@duration:>=<threshold>`, and page through all matches; if that yields fewer than N candidates, lower the threshold and fully page again until at least N candidates are collected (or the matching population is exhausted), then sort them locally. Sorting the newest page is not an answer.\n"
+        }
+      ],
+      "result_size_bytes": 11227,
+      "classification": "accepted with data",
+      "raw_result_text": "---\nname: traces\ndescription: Use this skill to find the root cause of errors, failures, 4xx or 5xx responses, permission denials, timeouts or latency on a service or endpoint when the answer needs more than span counts, such as which dependency, downstream operation or caller is failing or slow, or where a failure originated. For those questions, load it at the start, alongside any other APM investigation skill, even if you begin with a span aggregation. Span queries show where errors cluster, but only this skill covers reading a trace's span tree to explain them, including failures that start in a dependency's own dependency. It shows how to expand hidden spans, follow an error to its last downstream hop, tell caller from callee, and correlate a trace with its logs. Also load it when the user gives a trace ID. Also for AAP/AppSec traces and Spark, Databricks and Airflow jobs.\nmetadata:\n  com.datadoghq.skills/related-skills: \"datadog/core/querying-patterns datadog/logs/search datadog/dashboards/visualizations datadog/data-observability/overview datadog/change-tracking/overview\"\n---\n\n# Datadog Traces (APM)\n\n## Query Syntax\n\n### Security Traces — Application & API Protection (AAP / AppSec)\n\nWhen the user asks to view, search, or investigate **security traces** (AppSec, AAP, security activity, attacks, security signals on traces), you **must** include `@appsec.security_activity:*` in the `query`. Without this filter, results will include unrelated non-security spans. Do **not** substitute keyword guesses like `service:*security*`, `resource_name:*auth*`, or `@http.status_code:401` — those do not identify security traces.\n\n- Always AND `@appsec.security_activity:*` with any other user-specified constraints.\n- Apply the filter to every span search and aggregation on security traces, including follow-ups.\n\n#### AAP standard attributes on APM spans\n\n| Attribute | Type | Description |\n|---|---|---|\n| `@appsec.security_activity` | string | The kind of security activity detected on the request, expressed as `<category>.<type>` (e.g. `attack_attempt.sql_injection`, `business_logic.users.login.failure`). A span can have more than one value when multiple rules match. |\n| `@appsec.category` | string | The top-level classification of the detected security activity (e.g. `attack_attempt`, `business_logic`). |\n| `@appsec.type` | string | The specific threat or event type within the category (e.g. `sql_injection`, `xss`, `users.login.failure`). |\n| `@appsec.rule_id` | string | The identifier of the AAP rule that matched the request (e.g. `crs-942-100`). A span can have multiple values when more than one rule triggers. |\n| `@appsec.blocked` | string | Whether the request was blocked by AAP. `true` if blocked, `false` otherwise. |\n\n> If traces show `@appsec.blocked:false` but the user expects them to be blocked, check the org's AAP blocking configuration first — org-wide blocking being disabled is the most common cause.\n\n#### Examples\n\n```\n# All security traces for a service\n@appsec.security_activity:* service:payments\n\n# Only attack attempts (not business-logic events)\n@appsec.security_activity:* @appsec.category:attack_attempt\n\n# SQL injection attempts that were blocked\n@appsec.security_activity:* @appsec.type:sql_injection @appsec.blocked:true\n\n# Hits from a specific WAF rule\n@appsec.security_activity:* @appsec.rule_id:crs-942-100\n\n# Login failures (business-logic security activity)\n@appsec.security_activity:business_logic.users.login.failure\n```\n\n### Reserved Attributes (NO @ prefix)\n- `service` — Service name\n- `resource_name` — Resource path/operation\n- `operation_name` — Span operation type\n- `status` — Span status (`ok`, `error`)\n- `trace_id` — Specific trace ID\n- `type` — Span type, e.g. `web`, `http`, `rpc`, `db`, `cache`, `custom`\n\n### Span Attributes (@ prefix required)\n- `@http.status_code` — HTTP status\n- `@http.method` — HTTP method (GET, POST, etc.)\n- `@http.url` — Request URL\n- `@error.message` — Error message\n- `@error.type` — Error type/class\n- `@duration` — Span duration in nanoseconds\n- Custom attributes: `@user.id`, `@order.total`, etc.\n\n### Duration Queries\n\n`@duration` values are in nanoseconds:\n\n| Human-readable | Nanoseconds |\n|---|---|\n| 1ms | 1,000,000 |\n| 5ms | 5,000,000 |\n| 100ms | 100,000,000 |\n| 1s | 1,000,000,000 |\n\n### Examples\n```\n# All errors in checkout service\nservice:checkout status:error\n\n# Slow API requests (>100ms)\nservice:api resource_name:/api/* @duration:>100000000\n\n# Database queries with errors\noperation_name:db.query status:error\n\n# HTTP 5xx errors\nservice:web @http.status_code:[500 TO 599]\n\n# Multiple span types\ntype:(http OR rpc OR db)\n\n# Exclude health checks\nservice:api -resource_name:/health\n\n# Specific error type\n@error.type:\"TimeoutException\"\n\n# Spans between 1ms and 10ms\n@duration:[1000000 TO 10000000]\n```\n\n## Typical Workflow\n\n1. **Search spans** to find interesting spans, e.g. `service:api status:error`\n2. **Get the trace** using the `trace_id` from span results, starting with only the service entry spans for a service-level overview. To explain an error, a slowdown or a request's path, also follow the deep-dive steps below.\n3. **Expand the slow or erroring spans** to see their hidden child spans. If the trace is wide, narrow it to one service; if it is small, fetch every span for full detail\n4. **Analyze the trace** to understand the distributed call chain, identify bottlenecks, and find root causes\n\n### Deep dives: explaining a failure or slowdown\n\nWhen the question is about a spike, an onset or a change over time, first check what changed around the onset: deployments, configuration, infrastructure and service-wide error logs (the `datadog/change-tracking/overview` skill covers this). A trace shows how requests fail, but not why the failures started.\n\nWhen you open a trace to explain why a request failed or was slow, or to follow it across services, go further than the steps above:\n\n1. **Keep the response complete.** When the trace call has a maximum token count, set it to 20,000 or more. A truncated response can leave out the error. If a token limit cut it, filter it to one service. If the trace itself came back incomplete, filtering cannot recover the missing spans: say which evidence is missing instead of concluding there are no other errors.\n2. **Expand every span on the error or slow path that has hidden children.** The summary collapses them, so the failing query, RPC or retry stays invisible until you expand it.\n3. **Follow the error to its last downstream hop.** The first service that reports an error is usually only passing it on. `span.kind:server` means this service failed; `span.kind:client` means the dependency it called failed, and `peer.service` names that dependency. Keep going until you reach the database, external API or queue that failed. When database, cache or queue spans appear, request the `db.*`, `out.*` and `net.*` fields.\n4. **Treat separate error spans as separate failures** until the trace shows they share a cause.\n5. **Search logs for `trace_id:<trace_id> status:error`** when a span's error is generic or has no stack trace. The `datadog/logs/search` skill covers log query syntax.\n6. **Stop when you can name** the hop that failed or took the time, the error or duration it shows, and how it reached the user-facing service.\n\nFor more detail, load `references/trace-analysis.md`, especially when several services in the trace report errors, statuses disagree (`grpc.code: OK` with an error flag, HTTP 200 over downstream errors), a span says `error.handling: handled`, or a long span shows no work inside it.\n\n## Deep Analysis References\n\nFor in-depth trace investigation methodology, load the appropriate reference:\n\n- **Trace Analysis**: Load `references/trace-analysis.md` for the full deep-dive method: span interpretation rules (`error.handling: handled`, `grpc.code: OK` with errors, EOF, long spans with no work), error and latency workflows, root-cause categories, span-link citations and the before-you-answer checklist\n- **Spark Analysis**: Load `references/spark-analysis.md` for specialized guidance on analyzing Spark job traces — SQL plan interpretation, stage metrics, task distributions, configuration tuning, and Spark-specific optimization workflows\n- **Databricks Serverless Analysis**: Load `references/databricks-serverless-analysis.md` for specialized guidance on analyzing Databricks Serverless job traces — SQL query optimization, execution metrics, and serverless-specific tuning recommendations\n- **Airflow DAG Analysis**: Load `references/airflow-dag-analysis.md` for specialized guidance on analyzing Airflow DAG traces — task / sensor / queue timing, data observability lineage walks, data quality monitor correlation, and upstream-pipeline root-cause workflows\n\n## Best Practices\n\n- Filter by `service` first to scope your search\n- Use `@duration` for performance investigations\n\n### Span queries through code execution\n\nThese return a plausible result with no error:\n- Span aggregation uses retained/indexed spans, including for windows of 15 minutes or less; a zero count does not by itself prove that a service received no traffic. For \"is it receiving traffic\" checks, preserve the requested time window and use `trace.<operation_name>.hits` metrics over that same window when span coverage is insufficient. Report any wider-window query separately as historical context.\n- Indexed spans are retention-sampled and can hide traffic spikes (in one incident `trace.grpc.server.hits` rose 4× while indexed spans rose only 20%). Use `trace.<operation_name>.hits` metrics for total request volume and traffic anomalies (discovering `<operation_name>` first by grouping spans on `operation_name`, because `trace.*.hits` wildcards return HTTP 400).\n- In span queries, `@span.kind:server` requires the `@` prefix (`span.kind:server` matches 0), and database spans match `type:sql` or `@db.system:*` (`span.type:sql` matches 0).\n- A group-by returns 10 buckets unless you set its `limit`. Set it explicitly, and if the bucket count equals the limit, the list is truncated. When sorting `groupBy` buckets by a count or metric in span aggregation, always include `type: \"measure\"` (`sort: { aggregation: \"count\", order: \"desc\", type: \"measure\" }`); omitting `type: \"measure\"` returns HTTP 400 (`\"Field 'aggregation' is invalid: Unrecognized parameter\"`).\n- Grouping spans by `version` sorted by `pc95` alone omits high-volume versions outside top-N; request `count` and `pc95` together sorted by `count` (`type: \"measure\"`).\n- Grouping by several tags at once (for example `env`, `version` and `@git.commit.sha`) can return no buckets when one of them is untagged. Group one key at a time, or check tag coverage first.\n- Span search sorts only by timestamp. For \"the N slowest requests\", get an initial threshold from an aggregation (`pc99` or `max` of `@duration`), search `@duration:>=<threshold>`, and page through all matches; if that yields fewer than N candidates, lower the threshold and fully page again until at least N candidates are collected (or the matching population is exhausted), then sort them locally. Sorting the newest page is not an answer.\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:26:39.457000Z",
+      "ended_at": "2026-12-15T23:26:40.153000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01GGva1SWisFFSHZ8CXNnfBS",
+      "name": "mcp__datadog__list_datadog_skills",
+      "arguments": {
+        "query": "traffic spike apm investigation",
+        "telemetry": {
+          "intent": "Find skills for investigating traffic spike"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "- datadog/llmobs/eval-trace-rca\n- datadog/llmobs/experiment-promoter\n- datadog/eudm/debug-host-performance\n- datadog/database-monitoring/postgresql/investigate\n- datadog/security/triage-signals\n- datadog/database-monitoring/mysql/investigate\n- datadog/database-monitoring/sqlserver/investigate\n- datadog/data-streams/kafka-lag (resources: references/broker-health.md, references/code-rca.md, references/consumer-group-rebalance.md, references/data-inventory.md, references/hypotheses.md, references/partition-capacity.md, references/producer-investigation.md)\n- datadog/database-monitoring/oracle/investigate\n- datadog/metrics/formulas-and-functions\n- datadog/networks/paths\n- datadog/live-debugger/overview (resources: references/di-expression-language.md, references/service-resolution.md)\n- datadog/database-monitoring/clickhouse/investigate\n- datadog/container-apps/analyze-kubernetes-rollout\n- datadog/llmobs/curate-dataset-records\n- datadog/security/overview (resources: references/findings_schema.md, references/findings_schema_remediation.md, references/iac_custom_rules_schema.md)\n- datadog/product-analytics/overview (resources: references/audience-filters.md, references/code-exec.md, references/entity-discovery.md, references/funnel-rca.md, references/funnels.md, references/pathways.md, references/retention.md, references/saved-charts.md)\n- datadog/change-tracking/resource-changes\n- datadog/change-tracking/overview\n- datadog/kubernetes/bulk-dpa-generator\n- datadog/code-exec/overview (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/apm/traces (resources: references/airflow-dag-analysis.md, references/databricks-serverless-analysis.md, references/spark-analysis.md, references/trace-analysis.md)\n- datadog/database-monitoring/clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph/neighbors\n- datadog/database-monitoring/oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/database-monitoring/mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)"
+        }
+      ],
+      "result_size_bytes": 3012,
+      "classification": "accepted with data",
+      "raw_result_text": "- datadog/llmobs/eval-trace-rca\n- datadog/llmobs/experiment-promoter\n- datadog/eudm/debug-host-performance\n- datadog/database-monitoring/postgresql/investigate\n- datadog/security/triage-signals\n- datadog/database-monitoring/mysql/investigate\n- datadog/database-monitoring/sqlserver/investigate\n- datadog/data-streams/kafka-lag (resources: references/broker-health.md, references/code-rca.md, references/consumer-group-rebalance.md, references/data-inventory.md, references/hypotheses.md, references/partition-capacity.md, references/producer-investigation.md)\n- datadog/database-monitoring/oracle/investigate\n- datadog/metrics/formulas-and-functions\n- datadog/networks/paths\n- datadog/live-debugger/overview (resources: references/di-expression-language.md, references/service-resolution.md)\n- datadog/database-monitoring/clickhouse/investigate\n- datadog/container-apps/analyze-kubernetes-rollout\n- datadog/llmobs/curate-dataset-records\n- datadog/security/overview (resources: references/findings_schema.md, references/findings_schema_remediation.md, references/iac_custom_rules_schema.md)\n- datadog/product-analytics/overview (resources: references/audience-filters.md, references/code-exec.md, references/entity-discovery.md, references/funnel-rca.md, references/funnels.md, references/pathways.md, references/retention.md, references/saved-charts.md)\n- datadog/change-tracking/resource-changes\n- datadog/change-tracking/overview\n- datadog/kubernetes/bulk-dpa-generator\n- datadog/code-exec/overview (resources: references/composition.md, references/discovery.md, references/other-skills.md, references/results.md)\n- datadog/apm/traces (resources: references/airflow-dag-analysis.md, references/databricks-serverless-analysis.md, references/spark-analysis.md, references/trace-analysis.md)\n- datadog/database-monitoring/clickhouse (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/mongodb (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)\n- datadog/database-monitoring/sqlserver (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/missing-index-reconciliation.md)\n- datadog/observability-graph/neighbors\n- datadog/database-monitoring/oracle (resources: references/metrics-activity.md, references/metrics-capacity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-topology.md)\n- datadog/database-monitoring/mysql (resources: references/metrics-activity.md, references/metrics-infra.md, references/metrics-instance.md, references/metrics-query.md, references/metrics-table.md, references/metrics-topology.md)",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:26:40.048000Z",
+      "ended_at": "2026-12-15T23:26:40.459000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01BXHd8g38PYK786NNnLsptQ",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "service:*frontend*",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "service",
+            "operation_name",
+            "env"
+          ],
+          "limit": 50
+        },
+        "from": "2026-12-15T16:00:00Z",
+        "to": "2026-12-15T23:26:00Z",
+        "telemetry": {
+          "intent": "Discover frontend service and operation names"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>6</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=service%3A%2Afrontend%2A&start=1797350400000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\toperation_name\tenv\tcount\nfrontend\thttp.server.request\tproduction\t67716\nfrontend\tInternal\tproduction\t43145\nfrontend\tgrpc.client.request\tproduction\t37091\nfrontend-proxy\tclient.request\tproduction\t34906\nfrontend-proxy\thttp.server.request\tproduction\t34906\nfrontend\tclient.request\tproduction\t12\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 561,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>6</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=service%3A%2Afrontend%2A&start=1797350400000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\toperation_name\tenv\tcount\nfrontend\thttp.server.request\tproduction\t67716\nfrontend\tInternal\tproduction\t43145\nfrontend\tgrpc.client.request\tproduction\t37091\nfrontend-proxy\tclient.request\tproduction\t34906\nfrontend-proxy\thttp.server.request\tproduction\t34906\nfrontend\tclient.request\tproduction\t12\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:26:44.656000Z",
+      "ended_at": "2026-12-15T23:26:45.298000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01XtBL4UkPCGhcAFMc9KGtSd",
+      "name": "mcp__datadog__get_datadog_metric",
+      "arguments": {
+        "queries": [
+          "sum:trace.http.server.request.hits{service:frontend,env:production}.as_count()",
+          "sum:trace.http.server.request.errors{service:frontend,env:production}.as_count()",
+          "p95:trace.http.server.request{service:frontend,env:production}"
+        ],
+        "from": "2026-12-15T15:00:00Z",
+        "to": "2026-12-15T23:26:00Z",
+        "interval": 600000,
+        "raw_data": true,
+        "telemetry": {
+          "intent": "Check frontend request volume, errors, latency around spike"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1797346800000&end=1797377160000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoATnAI4CucAzgrSgNpoS0AOANgIYCeA+gl7s4KEJxyiANCAwFSAWyo9GyFrPlKeY6nFK8ADCAC+U0HMXLuOmvoCMJsxsvbkIXfoBMJgLoyPEHTMaNwI3Py0BFSkAMaibgqIpBAxjDLY3Ik2eoYg-ra8YrRUCsgIpNxxAHQAFggI7FW0egBuelXkuvS1eLTAzaQtKXDIGKRECHDYUFJTLcjs41BUMfhExlXctPwxUdgIABQAlI4hYRFRsfEgieUpaSAZWW4evA75OUUlZRXVdQ1NVrtTo0bp6cakPoDIZxUbjfZTGZzBZLFZrbAbLY7PaHE6mM7hSLROJiW7JVJ5R6Za6vbwffRidgATgArD9KnBavVGtDgZRQQh+q1hnCJojZth5osCMtVoQMb4ZOQOERmvwLApQmJ8IkBoEHvReJx4qAJNg4IJhNdIhIoJSzRbIFAEDUxNhNNxOJT2J7EJMxFACDAdipaCkTMY-CAhCJtRBdXp9Y5xHwokhUCAanAIDA6ig7DInS78zIAB4lkCFZB2YymEAcCQIADCRCwMBQ2GUnGMQA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"expression\":\"sum:trace.http.server.request.hits{service:frontend,env:production}.as_count()\",\"values\":\"1313,772,1286,1245,739,1064,1264,1339,1300,1366,1392,1298,1244,1355,817,1108,1250,1311,1292,1336,1282,5585,16298,1284,1320,1340,1330,1285,1377,1317,1232,1451,1463,1300,1436,1324,1332,1407,1355,1312,1366,1275,1371,17\",\"start_time\":\"2026-12-15T15:00:00Z\",\"interval_ms\":600000,\"point_count\":44,\"scope\":\"*\",\"unit\":\"hits\"},{\"expression\":\"sum:trace.http.server.request.errors{service:frontend,env:production}.as_count()\",\"values\":\",,,,,,,,,,,,,,,,,,4,,,,,18,52,30,94,,,,,,16,6,4,,,,,,,,,\",\"start_time\":\"2026-12-15T15:00:00Z\",\"interval_ms\":600000,\"point_count\":44,\"scope\":\"*\",\"unit\":\"errors\"},{\"expression\":\"p95:trace.http.server.request{service:frontend,env:production}\",\"values\":\"0.073923,24.762652,0.033526,0.03301,0.04789,0.043636,0.03151,0.03976,0.042304,0.035671,0.036794,0.067356,0.049398,0.037953,19.931033,7.621844,0.037953,0.042965,0.042965,0.042965,0.037953,0.012821,0.006896,0.041653,0.869734,0.03976,0.040381,0.050954,0.0653,0.038546,0.035122,0.042304,0.044318,0.042304,0.070563,0.03976,0.041653,0.039148,0.040381,0.037369,0.041653,0.04501,0.04501,0.008435\",\"start_time\":\"2026-12-15T15:00:00Z\",\"interval_ms\":600000,\"point_count\":44,\"scope\":\"*\",\"unit\":\"seconds\"}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 2057,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1797346800000&end=1797377160000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoATnAI4CucAzgrSgNpoS0AOANgIYCeA+gl7s4KEJxyiANCAwFSAWyo9GyFrPlKeY6nFK8ADCAC+U0HMXLuOmvoCMJsxsvbkIXfoBMJgLoyPEHTMaNwI3Py0BFSkAMaibgqIpBAxjDLY3Ik2eoYg-ra8YrRUCsgIpNxxAHQAFggI7FW0egBuelXkuvS1eLTAzaQtKXDIGKRECHDYUFJTLcjs41BUMfhExlXctPwxUdgIABQAlI4hYRFRsfEgieUpaSAZWW4evA75OUUlZRXVdQ1NVrtTo0bp6cakPoDIZxUbjfZTGZzBZLFZrbAbLY7PaHE6mM7hSLROJiW7JVJ5R6Za6vbwffRidgATgArD9KnBavVGtDgZRQQh+q1hnCJojZth5osCMtVoQMb4ZOQOERmvwLApQmJ8IkBoEHvReJx4qAJNg4IJhNdIhIoJSzRbIFAEDUxNhNNxOJT2J7EJMxFACDAdipaCkTMY-CAhCJtRBdXp9Y5xHwokhUCAanAIDA6ig7DInS78zIAB4lkCFZB2YymEAcCQIADCRCwMBQ2GUnGMQA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n[{\"expression\":\"sum:trace.http.server.request.hits{service:frontend,env:production}.as_count()\",\"values\":\"1313,772,1286,1245,739,1064,1264,1339,1300,1366,1392,1298,1244,1355,817,1108,1250,1311,1292,1336,1282,5585,16298,1284,1320,1340,1330,1285,1377,1317,1232,1451,1463,1300,1436,1324,1332,1407,1355,1312,1366,1275,1371,17\",\"start_time\":\"2026-12-15T15:00:00Z\",\"interval_ms\":600000,\"point_count\":44,\"scope\":\"*\",\"unit\":\"hits\"},{\"expression\":\"sum:trace.http.server.request.errors{service:frontend,env:production}.as_count()\",\"values\":\",,,,,,,,,,,,,,,,,,4,,,,,18,52,30,94,,,,,,16,6,4,,,,,,,,,\",\"start_time\":\"2026-12-15T15:00:00Z\",\"interval_ms\":600000,\"point_count\":44,\"scope\":\"*\",\"unit\":\"errors\"},{\"expression\":\"p95:trace.http.server.request{service:frontend,env:production}\",\"values\":\"0.073923,24.762652,0.033526,0.03301,0.04789,0.043636,0.03151,0.03976,0.042304,0.035671,0.036794,0.067356,0.049398,0.037953,19.931033,7.621844,0.037953,0.042965,0.042965,0.042965,0.037953,0.012821,0.006896,0.041653,0.869734,0.03976,0.040381,0.050954,0.0653,0.038546,0.035122,0.042304,0.044318,0.042304,0.070563,0.03976,0.041653,0.039148,0.040381,0.037369,0.041653,0.04501,0.04501,0.008435\",\"start_time\":\"2026-12-15T15:00:00Z\",\"interval_ms\":600000,\"point_count\":44,\"scope\":\"*\",\"unit\":\"seconds\"}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:26:48.952000Z",
+      "ended_at": "2026-12-15T23:26:49.786000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01PR4uEyyhVEt6ehuLDPfku2",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "service:frontend operation_name:http.server.request",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "resource_name",
+            "@http.status_code"
+          ],
+          "limit": 30
+        },
+        "from": "2026-12-15T18:36:00Z",
+        "to": "2026-12-15T18:50:00Z",
+        "telemetry": {
+          "intent": "Breakdown of frontend requests during spike"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>7</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797360600000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request&start=1797359760000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nresource_name\t@http.status_code\tcount\nGET /\t200\t9629\nGET /api/products/[productId]/index\t200\t409\nPOST /api/cart\t200\t154\nGET /api/cart\t200\t82\nGET /api/recommendations\t200\t71\nGET /api/data\t200\t70\nPOST /api/checkout\t200\t50\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 515,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>7</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797360600000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request&start=1797359760000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nresource_name\t@http.status_code\tcount\nGET /\t200\t9629\nGET /api/products/[productId]/index\t200\t409\nPOST /api/cart\t200\t154\nGET /api/cart\t200\t82\nGET /api/recommendations\t200\t71\nGET /api/data\t200\t70\nPOST /api/checkout\t200\t50\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:26:55.033000Z",
+      "ended_at": "2026-12-15T23:26:55.613000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01TAm1fBHtekaWywRp9yaRtC",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "service:frontend operation_name:http.server.request",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "resource_name",
+            "@http.status_code"
+          ],
+          "limit": 30
+        },
+        "from": "2026-12-15T18:00:00Z",
+        "to": "2026-12-15T18:14:00Z",
+        "telemetry": {
+          "intent": "Baseline breakdown of frontend requests"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>9</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797358440000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request&start=1797357600000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nresource_name\t@http.status_code\tcount\nGET /api/products/[productId]/index\t200\t395\nPOST /api/cart\t200\t146\nGET /api/recommendations\t200\t84\nGET /api/data\t200\t75\nGET /api/cart\t200\t72\nPOST /api/checkout\t200\t50\nGET /\t200\t34\nPOST /api/cart\t500\t1\nPOST /api/checkout\t500\t1\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 559,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>9</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797358440000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request&start=1797357600000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nresource_name\t@http.status_code\tcount\nGET /api/products/[productId]/index\t200\t395\nPOST /api/cart\t200\t146\nGET /api/recommendations\t200\t84\nGET /api/data\t200\t75\nGET /api/cart\t200\t72\nPOST /api/checkout\t200\t50\nGET /\t200\t34\nPOST /api/cart\t500\t1\nPOST /api/checkout\t500\t1\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:26:56.639000Z",
+      "ended_at": "2026-12-15T23:26:57.049000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01RFZfKizwYg4TddVEQbyoM7",
+      "name": "ToolSearch",
+      "arguments": {
+        "query": "select:mcp__datadog__search_datadog_spans",
+        "max_results": 1
+      },
+      "raw_result": [
+        {
+          "type": "tool_reference",
+          "tool_name": "mcp__datadog__search_datadog_spans"
+        }
+      ],
+      "result_size_bytes": 74,
+      "classification": "accepted with data",
+      "raw_result_text": "{\"type\":\"tool_reference\",\"tool_name\":\"mcp__datadog__search_datadog_spans\"}",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:27:01.155000Z",
+      "ended_at": "2026-12-15T23:27:01.161000Z",
+      "discovery": true,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01519A9pD7BRwb52fXzxjYXD",
+      "name": "mcp__datadog__search_datadog_spans",
+      "arguments": {
+        "query": "service:frontend operation_name:http.server.request resource_name:\"GET /\"",
+        "from": "2026-12-15T18:38:00Z",
+        "to": "2026-12-15T18:45:00Z",
+        "limit": 3,
+        "telemetry": {
+          "intent": "Inspect spike span attributes to identify traffic source"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <is_truncated>true</is_truncated>\n  <truncation_message>Response truncated. Call again with the returned next_cursor value passed as the cursor argument to get the next batch, and/or increase max_tokens.</truncation_message>\n  <displayed_items>3</displayed_items>\n  <count>13428</count>\n  <has_more>true</has_more>\n  <next_cursor>eyJhZnRlciI6IkF3QUFBYUo3QmFDY2wtLVZ4Z0FBQUJoQllVbzNRbUYyUmtGQlEwVkNZazQzWDFwQ1RFVlBkRThBQUFBa1pqRmhNamRpTURVdFlUVTNZUzAwWXpOaUxXSmlOMkl0WWpoaE5qazJNRFpsWVRCbEFBQU9nQSIsInZhbHVlcyI6WyIyMDI2LTEyLTE1VDE4OjQ0OjU2LjA5MloiLC0xNzQ1OTA2MjM0XX0=:0</next_cursor>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797360300000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request+resource_name%3A%22GET+%2F%22&start=1797359880000</traces_explorer_url>\n  <base_url>https://app.datadoghq.com</base_url>\n</METADATA>\n<YAML_DATA>\n- id: AaJ7BavFAADYwcjoQggRuutO\n  trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n  span_id: \"11021792664711587262\"\n  parent_id: \"5586005421889008025\"\n  start_timestamp: 2026-12-15T18:44:56.093Z\n  end_timestamp: 2026-12-15T18:44:56.095Z\n  type: web\n  service: frontend\n  resource_name: GET /\n  resource_hash: 2c8cc8275262b3cd\n  host: otel-prod-20261215-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - image_name:ghcr.io/open-telemetry/demo\n    - kube_container_name:frontend\n    - kube_namespace:demo\n    - kube_deployment:frontend\n    - kube_replica_set:frontend-7b55c7487b\n    - pod_name:frontend-7b55c7487b-dcd7j\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    client:\n        address: 10.244.0.50\n    container:\n        image:\n            name: ghcr.io/open-telemetry/demo\n    deployment:\n        environment:\n            name: production\n    duration: 2.70725e+06\n    env: production\n    host:\n        arch: arm64\n        name: frontend-7b55c7487b-dcd7j\n    http:\n        request:\n            headers:\n                user-agent: '{original=python-requests/2.34.2}'\n            method: GET\n        response:\n            status_code: 200\n        route: /\n        useragent:\n            original: python-requests/2.34.2\n        useragent_details:\n            browser:\n                family: Python Requests\n                major: \"2\"\n                minor: \"34\"\n            device:\n                category: Other\n                family: Other\n            os:\n                family: Other\n    k8s:\n        cluster:\n            uid: 3ed4168b-d168-48aa-81cc-55e30774ee26\n        container:\n            name: frontend\n        deployment:\n            name: frontend\n        namespace:\n            name: demo\n        node:\n            name: otel-prod-20261215-control-plane\n        pod:\n            name: frontend-7b55c7487b-dcd7j\n            start_time: \"2026-12-15T15:52:22Z\"\n            uid: d18b7f8a-0772-43c6-8f77-4442398d5388\n        replicaset:\n            name: frontend-7b55c7487b\n            uid: 4686dd62-b536-45b3-ac3c-f1bbf5ea661d\n    language: nodejs\n    network:\n        peer:\n            address: 10.244.0.50\n            port: 41690\n        protocol:\n            version: \"1.1\"\n    os:\n        type: linux\n        version: 0.0.00-linuxkit\n    otel:\n        library:\n            name: '@opentelemetry/instrumentation-http'\n            version: 0.222.0\n        status_code: Unset\n        trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    process:\n        command: /app/server.js\n        command_args: '[\"\\/nodejs\\/bin\\/node\", \"--require=.\\/Instrumentation.js\", \"\\/app\\/server.js\"]'\n        executable:\n            name: /nodejs/bin/node\n            path: /nodejs/bin/node\n        pid: 1\n        runtime:\n            description: Node.js\n            name: nodejs\n            version: 24.21.0\n    server:\n        address: frontend-proxy\n        port: 8080\n    service:\n        criticality: critical\n        instance:\n            id: demo.frontend-7b55c7487b-dcd7j.frontend\n        namespace: opentelemetry-demo\n    span:\n        kind: server\n    telemetry:\n        sdk:\n            language: nodejs\n            name: opentelemetry\n            version: 2.11.0\n    url:\n        path: /\n        scheme: http\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: http.server.request\n- id: AaJ7BavFAAB2_i63rCYbX-tO\n  trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n  span_id: \"436765110050595801\"\n  parent_id: \"11021792664711587262\"\n  start_timestamp: 2026-12-15T18:44:56.093Z\n  end_timestamp: 2026-12-15T18:44:56.095Z\n  type: web\n  service: frontend\n  resource_name: GET /\n  resource_hash: 2c8cc8275262b3cd\n  host: otel-prod-20261215-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - image_name:ghcr.io/open-telemetry/demo\n    - kube_container_name:frontend\n    - kube_namespace:demo\n    - kube_deployment:frontend\n    - kube_replica_set:frontend-7b55c7487b\n    - pod_name:frontend-7b55c7487b-dcd7j\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    container:\n        image:\n            name: ghcr.io/open-telemetry/demo\n    deployment:\n        environment:\n            name: production\n    duration: 2.212084e+06\n    env: production\n    host:\n        arch: arm64\n        name: frontend-7b55c7487b-dcd7j\n    http:\n        method: GET\n        route: /\n        status_code: \"200\"\n        target: /\n    k8s:\n        cluster:\n            uid: 3ed4168b-d168-48aa-81cc-55e30774ee26\n        container:\n            name: frontend\n        deployment:\n            name: frontend\n        namespace:\n            name: demo\n        node:\n            name: otel-prod-20261215-control-plane\n        pod:\n            name: frontend-7b55c7487b-dcd7j\n            start_time: \"2026-12-15T15:52:22Z\"\n            uid: d18b7f8a-0772-43c6-8f77-4442398d5388\n        replicaset:\n            name: frontend-7b55c7487b\n            uid: 4686dd62-b536-45b3-ac3c-f1bbf5ea661d\n    language: nodejs\n    next:\n        route: /\n        rsc: \"false\"\n        span_category: nextjs\n        span_name: GET /\n        span_type: BaseServer.handleRequest\n    os:\n        type: linux\n        version: 0.0.00-linuxkit\n    otel:\n        library:\n            name: next.js\n            version: 0.0.1\n        status_code: Unset\n        trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    process:\n        command: /app/server.js\n        command_args: '[\"\\/nodejs\\/bin\\/node\", \"--require=.\\/Instrumentation.js\", \"\\/app\\/server.js\"]'\n        executable:\n            name: /nodejs/bin/node\n            path: /nodejs/bin/node\n        pid: 1\n        runtime:\n            description: Node.js\n            name: nodejs\n            version: 24.21.0\n    service:\n        criticality: critical\n        instance:\n            id: demo.frontend-7b55c7487b-dcd7j.frontend\n        namespace: opentelemetry-demo\n    span:\n        kind: server\n    telemetry:\n        sdk:\n            language: nodejs\n            name: opentelemetry\n            version: 2.11.0\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: http.server.request\n- id: AaJ7BavFAACEBbN7_ZBLEOtO\n  trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n  span_id: \"16039008085516249365\"\n  parent_id: \"13926755020669394028\"\n  start_timestamp: 2026-12-15T18:44:56.09Z\n  end_timestamp: 2026-12-15T18:44:56.092Z\n  type: web\n  service: frontend\n  resource_name: GET /\n  resource_hash: 2c8cc8275262b3cd\n  host: otel-prod-20261215-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - image_name:ghcr.io/open-telemetry/demo\n    - kube_container_name:frontend\n    - kube_namespace:demo\n    - kube_deployment:frontend\n    - kube_replica_set:frontend-7b55c7487b\n    - pod_name:frontend-7b55c7487b-dcd7j\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    client:\n        address: 10.244.0.50\n    container:\n        image:\n            name: ghcr.io/open-telemetry/demo\n    deployment:\n        environment:\n            name: production\n    duration: 2.130458e+06\n    env: production\n    host:\n        arch: arm64\n        name: frontend-7b55c7487b-dcd7j\n    http:\n        request:\n            headers:\n                user-agent: '{original=python-requests/2.34.2}'\n            method: GET\n        response:\n            status_code: 200\n        route: /\n        useragent:\n            original: python-requests/2.34.2\n        useragent_details:\n            browser:\n                family: Python Requests\n                major: \"2\"\n                minor: \"34\"\n            device:\n                category: Other\n                family: Other\n            os:\n                family: Other\n    k8s:\n        cluster:\n            uid: 3ed4168b-d168-48aa-81cc-55e30774ee26\n        container:\n            name: frontend\n        deployment:\n            name: frontend\n        namespace:\n            name: demo\n        node:\n            name: otel-prod-20261215-control-plane\n        pod:\n            name: frontend-7b55c7487b-dcd7j\n            start_time: \"2026-12-15T15:52:22Z\"\n            uid: d18b7f8a-0772-43c6-8f77-4442398d5388\n        replicaset:\n            name: frontend-7b55c7487b\n            uid: 4686dd62-b536-45b3-ac3c-f1bbf5ea661d\n    language: nodejs\n    network:\n        peer:\n            address: 10.244.0.50\n            port: 41690\n        protocol:\n            version: \"1.1\"\n    os:\n        type: linux\n        version: 0.0.00-linuxkit\n    otel:\n        library:\n            name: '@opentelemetry/instrumentation-http'\n            version: 0.222.0\n        status_code: Unset\n        trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    process:\n        command: /app/server.js\n        command_args: '[\"\\/nodejs\\/bin\\/node\", \"--require=.\\/Instrumentation.js\", \"\\/app\\/server.js\"]'\n        executable:\n            name: /nodejs/bin/node\n            path: /nodejs/bin/node\n        pid: 1\n        runtime:\n            description: Node.js\n            name: nodejs\n            version: 24.21.0\n    server:\n        address: frontend-proxy\n        port: 8080\n    service:\n        criticality: critical\n        instance:\n            id: demo.frontend-7b55c7487b-dcd7j.frontend\n        namespace: opentelemetry-demo\n    span:\n        kind: server\n    telemetry:\n        sdk:\n            language: nodejs\n            name: opentelemetry\n            version: 2.11.0\n    url:\n        path: /\n        scheme: http\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: http.server.request\n</YAML_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 10862,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <is_truncated>true</is_truncated>\n  <truncation_message>Response truncated. Call again with the returned next_cursor value passed as the cursor argument to get the next batch, and/or increase max_tokens.</truncation_message>\n  <displayed_items>3</displayed_items>\n  <count>13428</count>\n  <has_more>true</has_more>\n  <next_cursor>eyJhZnRlciI6IkF3QUFBYUo3QmFDY2wtLVZ4Z0FBQUJoQllVbzNRbUYyUmtGQlEwVkNZazQzWDFwQ1RFVlBkRThBQUFBa1pqRmhNamRpTURVdFlUVTNZUzAwWXpOaUxXSmlOMkl0WWpoaE5qazJNRFpsWVRCbEFBQU9nQSIsInZhbHVlcyI6WyIyMDI2LTEyLTE1VDE4OjQ0OjU2LjA5MloiLC0xNzQ1OTA2MjM0XX0=:0</next_cursor>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797360300000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request+resource_name%3A%22GET+%2F%22&start=1797359880000</traces_explorer_url>\n  <base_url>https://app.datadoghq.com</base_url>\n</METADATA>\n<YAML_DATA>\n- id: AaJ7BavFAADYwcjoQggRuutO\n  trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n  span_id: \"11021792664711587262\"\n  parent_id: \"5586005421889008025\"\n  start_timestamp: 2026-12-15T18:44:56.093Z\n  end_timestamp: 2026-12-15T18:44:56.095Z\n  type: web\n  service: frontend\n  resource_name: GET /\n  resource_hash: 2c8cc8275262b3cd\n  host: otel-prod-20261215-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - image_name:ghcr.io/open-telemetry/demo\n    - kube_container_name:frontend\n    - kube_namespace:demo\n    - kube_deployment:frontend\n    - kube_replica_set:frontend-7b55c7487b\n    - pod_name:frontend-7b55c7487b-dcd7j\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    client:\n        address: 10.244.0.50\n    container:\n        image:\n            name: ghcr.io/open-telemetry/demo\n    deployment:\n        environment:\n            name: production\n    duration: 2.70725e+06\n    env: production\n    host:\n        arch: arm64\n        name: frontend-7b55c7487b-dcd7j\n    http:\n        request:\n            headers:\n                user-agent: '{original=python-requests/2.34.2}'\n            method: GET\n        response:\n            status_code: 200\n        route: /\n        useragent:\n            original: python-requests/2.34.2\n        useragent_details:\n            browser:\n                family: Python Requests\n                major: \"2\"\n                minor: \"34\"\n            device:\n                category: Other\n                family: Other\n            os:\n                family: Other\n    k8s:\n        cluster:\n            uid: 3ed4168b-d168-48aa-81cc-55e30774ee26\n        container:\n            name: frontend\n        deployment:\n            name: frontend\n        namespace:\n            name: demo\n        node:\n            name: otel-prod-20261215-control-plane\n        pod:\n            name: frontend-7b55c7487b-dcd7j\n            start_time: \"2026-12-15T15:52:22Z\"\n            uid: d18b7f8a-0772-43c6-8f77-4442398d5388\n        replicaset:\n            name: frontend-7b55c7487b\n            uid: 4686dd62-b536-45b3-ac3c-f1bbf5ea661d\n    language: nodejs\n    network:\n        peer:\n            address: 10.244.0.50\n            port: 41690\n        protocol:\n            version: \"1.1\"\n    os:\n        type: linux\n        version: 0.0.00-linuxkit\n    otel:\n        library:\n            name: '@opentelemetry/instrumentation-http'\n            version: 0.222.0\n        status_code: Unset\n        trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    process:\n        command: /app/server.js\n        command_args: '[\"\\/nodejs\\/bin\\/node\", \"--require=.\\/Instrumentation.js\", \"\\/app\\/server.js\"]'\n        executable:\n            name: /nodejs/bin/node\n            path: /nodejs/bin/node\n        pid: 1\n        runtime:\n            description: Node.js\n            name: nodejs\n            version: 24.21.0\n    server:\n        address: frontend-proxy\n        port: 8080\n    service:\n        criticality: critical\n        instance:\n            id: demo.frontend-7b55c7487b-dcd7j.frontend\n        namespace: opentelemetry-demo\n    span:\n        kind: server\n    telemetry:\n        sdk:\n            language: nodejs\n            name: opentelemetry\n            version: 2.11.0\n    url:\n        path: /\n        scheme: http\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: http.server.request\n- id: AaJ7BavFAAB2_i63rCYbX-tO\n  trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n  span_id: \"436765110050595801\"\n  parent_id: \"11021792664711587262\"\n  start_timestamp: 2026-12-15T18:44:56.093Z\n  end_timestamp: 2026-12-15T18:44:56.095Z\n  type: web\n  service: frontend\n  resource_name: GET /\n  resource_hash: 2c8cc8275262b3cd\n  host: otel-prod-20261215-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - image_name:ghcr.io/open-telemetry/demo\n    - kube_container_name:frontend\n    - kube_namespace:demo\n    - kube_deployment:frontend\n    - kube_replica_set:frontend-7b55c7487b\n    - pod_name:frontend-7b55c7487b-dcd7j\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    container:\n        image:\n            name: ghcr.io/open-telemetry/demo\n    deployment:\n        environment:\n            name: production\n    duration: 2.212084e+06\n    env: production\n    host:\n        arch: arm64\n        name: frontend-7b55c7487b-dcd7j\n    http:\n        method: GET\n        route: /\n        status_code: \"200\"\n        target: /\n    k8s:\n        cluster:\n            uid: 3ed4168b-d168-48aa-81cc-55e30774ee26\n        container:\n            name: frontend\n        deployment:\n            name: frontend\n        namespace:\n            name: demo\n        node:\n            name: otel-prod-20261215-control-plane\n        pod:\n            name: frontend-7b55c7487b-dcd7j\n            start_time: \"2026-12-15T15:52:22Z\"\n            uid: d18b7f8a-0772-43c6-8f77-4442398d5388\n        replicaset:\n            name: frontend-7b55c7487b\n            uid: 4686dd62-b536-45b3-ac3c-f1bbf5ea661d\n    language: nodejs\n    next:\n        route: /\n        rsc: \"false\"\n        span_category: nextjs\n        span_name: GET /\n        span_type: BaseServer.handleRequest\n    os:\n        type: linux\n        version: 0.0.00-linuxkit\n    otel:\n        library:\n            name: next.js\n            version: 0.0.1\n        status_code: Unset\n        trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    process:\n        command: /app/server.js\n        command_args: '[\"\\/nodejs\\/bin\\/node\", \"--require=.\\/Instrumentation.js\", \"\\/app\\/server.js\"]'\n        executable:\n            name: /nodejs/bin/node\n            path: /nodejs/bin/node\n        pid: 1\n        runtime:\n            description: Node.js\n            name: nodejs\n            version: 24.21.0\n    service:\n        criticality: critical\n        instance:\n            id: demo.frontend-7b55c7487b-dcd7j.frontend\n        namespace: opentelemetry-demo\n    span:\n        kind: server\n    telemetry:\n        sdk:\n            language: nodejs\n            name: opentelemetry\n            version: 2.11.0\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: http.server.request\n- id: AaJ7BavFAACEBbN7_ZBLEOtO\n  trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n  span_id: \"16039008085516249365\"\n  parent_id: \"13926755020669394028\"\n  start_timestamp: 2026-12-15T18:44:56.09Z\n  end_timestamp: 2026-12-15T18:44:56.092Z\n  type: web\n  service: frontend\n  resource_name: GET /\n  resource_hash: 2c8cc8275262b3cd\n  host: otel-prod-20261215-control-plane\n  env: production\n  ingestion_reason: \"\"\n  retained_by: trace_retention_filter\n  single_span: false\n  tags:\n    - image_name:ghcr.io/open-telemetry/demo\n    - kube_container_name:frontend\n    - kube_namespace:demo\n    - kube_deployment:frontend\n    - kube_replica_set:frontend-7b55c7487b\n    - pod_name:frontend-7b55c7487b-dcd7j\n    - env:production\n    - ingestion_reason:otel\n    - datadog.submission_auth:api_key\n    - source:apm\n  custom:\n    client:\n        address: 10.244.0.50\n    container:\n        image:\n            name: ghcr.io/open-telemetry/demo\n    deployment:\n        environment:\n            name: production\n    duration: 2.130458e+06\n    env: production\n    host:\n        arch: arm64\n        name: frontend-7b55c7487b-dcd7j\n    http:\n        request:\n            headers:\n                user-agent: '{original=python-requests/2.34.2}'\n            method: GET\n        response:\n            status_code: 200\n        route: /\n        useragent:\n            original: python-requests/2.34.2\n        useragent_details:\n            browser:\n                family: Python Requests\n                major: \"2\"\n                minor: \"34\"\n            device:\n                category: Other\n                family: Other\n            os:\n                family: Other\n    k8s:\n        cluster:\n            uid: 3ed4168b-d168-48aa-81cc-55e30774ee26\n        container:\n            name: frontend\n        deployment:\n            name: frontend\n        namespace:\n            name: demo\n        node:\n            name: otel-prod-20261215-control-plane\n        pod:\n            name: frontend-7b55c7487b-dcd7j\n            start_time: \"2026-12-15T15:52:22Z\"\n            uid: d18b7f8a-0772-43c6-8f77-4442398d5388\n        replicaset:\n            name: frontend-7b55c7487b\n            uid: 4686dd62-b536-45b3-ac3c-f1bbf5ea661d\n    language: nodejs\n    network:\n        peer:\n            address: 10.244.0.50\n            port: 41690\n        protocol:\n            version: \"1.1\"\n    os:\n        type: linux\n        version: 0.0.00-linuxkit\n    otel:\n        library:\n            name: '@opentelemetry/instrumentation-http'\n            version: 0.222.0\n        status_code: Unset\n        trace_id: 0e4d46e09753ab294eebda392c0a7d7d\n        user_agent: OpenTelemetry Collector Contrib/0.163.2 (linux/arm64)\n    process:\n        command: /app/server.js\n        command_args: '[\"\\/nodejs\\/bin\\/node\", \"--require=.\\/Instrumentation.js\", \"\\/app\\/server.js\"]'\n        executable:\n            name: /nodejs/bin/node\n            path: /nodejs/bin/node\n        pid: 1\n        runtime:\n            description: Node.js\n            name: nodejs\n            version: 24.21.0\n    server:\n        address: frontend-proxy\n        port: 8080\n    service:\n        criticality: critical\n        instance:\n            id: demo.frontend-7b55c7487b-dcd7j.frontend\n        namespace: opentelemetry-demo\n    span:\n        kind: server\n    telemetry:\n        sdk:\n            language: nodejs\n            name: opentelemetry\n            version: 2.11.0\n    url:\n        path: /\n        scheme: http\n    version: 3.1.0\n  error: {}\n  status: ok\n  operation_name: http.server.request\n</YAML_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:27:03.892000Z",
+      "ended_at": "2026-12-15T23:27:04.579000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01HSSRwDZ5dYSts5mBWLLx2B",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "service:frontend operation_name:http.server.request @http.useragent.original:*",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "@http.useragent.original",
+            "resource_name"
+          ],
+          "limit": 20
+        },
+        "from": "2026-12-15T18:30:00Z",
+        "to": "2026-12-15T18:55:00Z",
+        "telemetry": {
+          "intent": "Attribute spike traffic by user agent"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>8</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797360900000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request+%40http.useragent.original%3A%2A&start=1797359400000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\n@http.useragent.original\tresource_name\tcount\npython-requests/2.34.2\tGET /\t9647\npython-requests/2.34.2\tGET /api/products/[productId]/index\t728\npython-requests/2.34.2\tPOST /api/cart\t285\npython-requests/2.34.2\tGET\t144\npython-requests/2.34.2\tGET /api/data\t144\npython-requests/2.34.2\tGET /api/cart\t140\npython-requests/2.34.2\tGET /api/recommendations\t139\npython-requests/2.34.2\tPOST /api/checkout\t98\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 722,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>8</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797360900000&historicalData=true&paused=true&query=service%3Afrontend+operation_name%3Ahttp.server.request+%40http.useragent.original%3A%2A&start=1797359400000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\n@http.useragent.original\tresource_name\tcount\npython-requests/2.34.2\tGET /\t9647\npython-requests/2.34.2\tGET /api/products/[productId]/index\t728\npython-requests/2.34.2\tPOST /api/cart\t285\npython-requests/2.34.2\tGET\t144\npython-requests/2.34.2\tGET /api/data\t144\npython-requests/2.34.2\tGET /api/cart\t140\npython-requests/2.34.2\tGET /api/recommendations\t139\npython-requests/2.34.2\tPOST /api/checkout\t98\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:27:09.694000Z",
+      "ended_at": "2026-12-15T23:27:10.166000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01B2Ue2wJbptE9Tds3aTpp1f",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "service:frontend resource_name:\"GET /\" @http.useragent.original:python*",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "interval": 60000
+        },
+        "from": "2026-12-15T18:30:00Z",
+        "to": "2026-12-15T19:00:00Z",
+        "telemetry": {
+          "intent": "Exact start/end of python-requests burst"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>28</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797361200000&historicalData=true&paused=true&query=service%3Afrontend+resource_name%3A%22GET+%2F%22+%40http.useragent.original%3Apython%2A&start=1797359400000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\ntimestamp\tcount\n2026-12-15T18:30:00.000Z\t5\n2026-12-15T18:32:00.000Z\t1\n2026-12-15T18:33:00.000Z\t1\n2026-12-15T18:34:00.000Z\t1\n2026-12-15T18:35:00.000Z\t1\n2026-12-15T18:36:00.000Z\t3\n2026-12-15T18:37:00.000Z\t3\n2026-12-15T18:38:00.000Z\t1002\n2026-12-15T18:39:00.000Z\t1205\n2026-12-15T18:40:00.000Z\t502\n2026-12-15T18:41:00.000Z\t1302\n2026-12-15T18:42:00.000Z\t601\n2026-12-15T18:43:00.000Z\t802\n2026-12-15T18:44:00.000Z\t1300\n2026-12-15T18:45:00.000Z\t602\n2026-12-15T18:46:00.000Z\t1104\n2026-12-15T18:47:00.000Z\t1201\n2026-12-15T18:48:00.000Z\t1\n2026-12-15T18:49:00.000Z\t1\n2026-12-15T18:50:00.000Z\t2\n2026-12-15T18:51:00.000Z\t1\n2026-12-15T18:52:00.000Z\t2\n2026-12-15T18:53:00.000Z\t1\n2026-12-15T18:54:00.000Z\t3\n2026-12-15T18:55:00.000Z\t2\n2026-12-15T18:57:00.000Z\t1\n2026-12-15T18:58:00.000Z\t2\n2026-12-15T18:59:00.000Z\t3\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 1126,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>28</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797361200000&historicalData=true&paused=true&query=service%3Afrontend+resource_name%3A%22GET+%2F%22+%40http.useragent.original%3Apython%2A&start=1797359400000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\ntimestamp\tcount\n2026-12-15T18:30:00.000Z\t5\n2026-12-15T18:32:00.000Z\t1\n2026-12-15T18:33:00.000Z\t1\n2026-12-15T18:34:00.000Z\t1\n2026-12-15T18:35:00.000Z\t1\n2026-12-15T18:36:00.000Z\t3\n2026-12-15T18:37:00.000Z\t3\n2026-12-15T18:38:00.000Z\t1002\n2026-12-15T18:39:00.000Z\t1205\n2026-12-15T18:40:00.000Z\t502\n2026-12-15T18:41:00.000Z\t1302\n2026-12-15T18:42:00.000Z\t601\n2026-12-15T18:43:00.000Z\t802\n2026-12-15T18:44:00.000Z\t1300\n2026-12-15T18:45:00.000Z\t602\n2026-12-15T18:46:00.000Z\t1104\n2026-12-15T18:47:00.000Z\t1201\n2026-12-15T18:48:00.000Z\t1\n2026-12-15T18:49:00.000Z\t1\n2026-12-15T18:50:00.000Z\t2\n2026-12-15T18:51:00.000Z\t1\n2026-12-15T18:52:00.000Z\t2\n2026-12-15T18:53:00.000Z\t1\n2026-12-15T18:54:00.000Z\t3\n2026-12-15T18:55:00.000Z\t2\n2026-12-15T18:57:00.000Z\t1\n2026-12-15T18:58:00.000Z\t2\n2026-12-15T18:59:00.000Z\t3\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:27:11.509000Z",
+      "ended_at": "2026-12-15T23:27:11.899000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_015keNDZz7eYsPkTsSyqmqxx",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "status:error env:production",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "service",
+            "resource_name",
+            "@error.message"
+          ],
+          "limit": 30
+        },
+        "from": "2026-12-15T18:00:00Z",
+        "to": "2026-12-15T23:26:00Z",
+        "telemetry": {
+          "intent": "Find errors across services after spike"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>30</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=status%3Aerror+env%3Aproduction&start=1797357600000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\tresource_name\t@error.message\tcount\naccounting\tpostgresql\t23505: duplicate key value violates unique constraint \"order_pkey\"\\n\\nDETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.\t3500\nfrontend-proxy\trouter frontend egress\t500 Internal Server Error\t112\nfrontend\tPOST /api/checkout\t500 Internal Server Error\t78\nfrontend-proxy\tGET\t500 Internal Server Error\t72\nload-generator\tGET\t500 Internal Server Error\t72\nfrontend\tGET /api/products/[productId]/index\t500 Internal Server Error\t64\nproduct-catalog\toteldemo.ProductCatalogService/GetProduct\tfailed to decode product record: unexpected end of JSON input\t62\nfrontend\tGET /api/recommendations\t500 Internal Server Error\t52\nfrontend-proxy\tPOST\t500 Internal Server Error\t40\nload-generator\tPOST\t500 Internal Server Error\t40\ncheckout\toteldemo.CheckoutService/PlaceOrder\tcould not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t32\ncheckout\toteldemo.PaymentService/Charge\tname resolver error: produced zero addresses\t32\nfrontend\texecuting api route (pages) /api/checkout\t13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t32\nfrontend\texecuting api route (pages) /api/products/[productId]/index\t13 INTERNAL: failed to decode product record: unexpected end of JSON input\t32\nfrontend\tGET /api/data\t500 Internal Server Error\t28\ncheckout\tPOST\tdial tcp 10.96.92.152:8080: connect: connection refused\t25\nfrontend\texecuting api route (pages) /api/recommendations\t13 INTERNAL: failed to decode product record: unexpected end of JSON input\t24\nfrontend\texecuting api route (pages) /api/data\t14 UNAVAILABLE: \t11\ncart\tPOST /oteldemo.CartService/EmptyCart\tStatus(StatusCode=\"FailedPrecondition\", Detail=\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\")\t6\ncheckout\tPOST\tEOF\t6\ncheckout\toteldemo.CartService/EmptyCart\tCan't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\t6\ncheckout\toteldemo.CheckoutService/PlaceOrder\tfailed to prepare order: failed to get product #\"OLJCESPC7Z\"\t6\ncheckout\toteldemo.ProductCatalogService/GetProduct\tfailed to decode product record: unexpected end of JSON input\t6\nfrontend\texecuting api route (pages) /api/checkout\t13 INTERNAL: failed to prepare order: failed to get product #\"OLJCESPC7Z\"\t6\nfrontend\ttcp.connect\tconnect ECONNREFUSED 10.96.223.145:8080\t4\nfrontend-proxy\trouter frontend egress\t422 Unprocessable Entity\t3\nload-generator\tPOST\t422 Unprocessable Entity\t3\ncheckout\toteldemo.CheckoutService/PlaceOrder\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\t2\ncheckout\toteldemo.PaymentService/Charge\tThe credit card (ending 0085) expired on 4/2025.\t2\nfrontend\tPOST /api/cart\t500 Internal Server Error\t2\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 3697,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>30</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=status%3Aerror+env%3Aproduction&start=1797357600000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\tresource_name\t@error.message\tcount\naccounting\tpostgresql\t23505: duplicate key value violates unique constraint \"order_pkey\"\\n\\nDETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.\t3500\nfrontend-proxy\trouter frontend egress\t500 Internal Server Error\t112\nfrontend\tPOST /api/checkout\t500 Internal Server Error\t78\nfrontend-proxy\tGET\t500 Internal Server Error\t72\nload-generator\tGET\t500 Internal Server Error\t72\nfrontend\tGET /api/products/[productId]/index\t500 Internal Server Error\t64\nproduct-catalog\toteldemo.ProductCatalogService/GetProduct\tfailed to decode product record: unexpected end of JSON input\t62\nfrontend\tGET /api/recommendations\t500 Internal Server Error\t52\nfrontend-proxy\tPOST\t500 Internal Server Error\t40\nload-generator\tPOST\t500 Internal Server Error\t40\ncheckout\toteldemo.CheckoutService/PlaceOrder\tcould not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t32\ncheckout\toteldemo.PaymentService/Charge\tname resolver error: produced zero addresses\t32\nfrontend\texecuting api route (pages) /api/checkout\t13 INTERNAL: failed to charge card: could not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t32\nfrontend\texecuting api route (pages) /api/products/[productId]/index\t13 INTERNAL: failed to decode product record: unexpected end of JSON input\t32\nfrontend\tGET /api/data\t500 Internal Server Error\t28\ncheckout\tPOST\tdial tcp 10.96.92.152:8080: connect: connection refused\t25\nfrontend\texecuting api route (pages) /api/recommendations\t13 INTERNAL: failed to decode product record: unexpected end of JSON input\t24\nfrontend\texecuting api route (pages) /api/data\t14 UNAVAILABLE: \t11\ncart\tPOST /oteldemo.CartService/EmptyCart\tStatus(StatusCode=\"FailedPrecondition\", Detail=\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\")\t6\ncheckout\tPOST\tEOF\t6\ncheckout\toteldemo.CartService/EmptyCart\tCan't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\t6\ncheckout\toteldemo.CheckoutService/PlaceOrder\tfailed to prepare order: failed to get product #\"OLJCESPC7Z\"\t6\ncheckout\toteldemo.ProductCatalogService/GetProduct\tfailed to decode product record: unexpected end of JSON input\t6\nfrontend\texecuting api route (pages) /api/checkout\t13 INTERNAL: failed to prepare order: failed to get product #\"OLJCESPC7Z\"\t6\nfrontend\ttcp.connect\tconnect ECONNREFUSED 10.96.223.145:8080\t4\nfrontend-proxy\trouter frontend egress\t422 Unprocessable Entity\t3\nload-generator\tPOST\t422 Unprocessable Entity\t3\ncheckout\toteldemo.CheckoutService/PlaceOrder\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\t2\ncheckout\toteldemo.PaymentService/Charge\tThe credit card (ending 0085) expired on 4/2025.\t2\nfrontend\tPOST /api/cart\t500 Internal Server Error\t2\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:27:13.329000Z",
+      "ended_at": "2026-12-15T23:27:13.741000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_014A13m1XAKXi6iDAq4brFEm",
+      "name": "mcp__datadog__search_datadog_events",
+      "arguments": {
+        "query": "source:change_tracking OR source:alert",
+        "from": "2026-12-15T17:30:00Z",
+        "to": "2026-12-15T23:26:00Z",
+        "max_tokens": "5000",
+        "telemetry": {
+          "intent": "Check deploys/alerts around spike"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <count>19</count>\n</METADATA>\n<JSON_DATA>\n[{\"event_id\":\"AwAAAaJ7e4fYP6CHdAAAABhBYUo3ZTU1VkFBRDN3ZVVzUEQ0SldBQUEAAAAkZjFhMjdiN2ItODdkOC00MmE0LThlYTctYjU0MDlkMDdiOTFmAAAAAQ\",\"message\":\"APM Deployment Version: 3.1.6 Service: recommendation\",\"tags\":[\"env:production\",\"previous_version:3.1.5\",\"service:recommendation\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T20:53:43Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ7aWNQpZXXzAAAABhBYUo3YVdxeEFBRENjQ2wxaXlURVVRQUEAAAAkZjFhMjdiNmYtNmE0OC00OTQzLTg5MWQtYTVkMDFkM2IyY2NlAAAABA\",\"message\":\"APM Deployment Version: 3.1.6 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.5\",\"service:ad\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T20:33:54Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ7W4Cgg_GHdAAAABhBYUo3VzZyb0FBQU5OZ25aMDJsandRQUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAAAw\",\"message\":\"APM Deployment Version: 3.1.5 Service: recommendation\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:recommendation\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:44Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7W1HAaOjfFAAAABhBYUo3YmFlZEFBQTZYMmI1U1JZNGd3QUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAABg\",\"message\":\"APM Deployment Version: 3.1.5 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:ad\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:32Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7W1HAz-vfFAAAABhBYUo3WklMZEFBQTZYMmI1U2RpZmhnQUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAABQ\",\"message\":\"APM Deployment Version: 3.1.5 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:ad\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:32Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7W1HAqElKpwAAABhBYUo3VzJGaUFBQ2hYSnN0NE8yS1d3QUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAABA\",\"message\":\"APM Deployment Version: 3.1.5 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:ad\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:32Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7LF44gWvYFwAAABhBYUo3TEY0NEFBRGFHRE9rMkZURUFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361935000\\u0026to_ts=1797363135000\\u0026event_id=8943934862403053564\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362535000\\u0026end=1797362835000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:27:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7J8pYswhQlwAAABhBYUo3SjhwWUFBQVVSY3NtZlRSTEFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361635000\\u0026to_ts=1797362835000\\u0026event_id=8943929812903937208\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362235000\\u0026end=1797362535000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:22:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7HqKYAfUoxQAAABhBYUo3SHFLWUFBQTk4c2djUWdYSEFBQUEAAAAkZjFhMjdiMWUtYTI5OC00MzdlLTg1N2MtNmMzOTBkNGY3NjgwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361035000\\u0026to_ts=1797362235000\\u0026event_id=8943919751828847259\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797361635000\\u0026end=1797361935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:12:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7Eru4r-1KpwAAABhBYUo3RXJ1NEFBQVBERnNNRE5TQkFBQUEAAAAkZjFhMjdiMTItYmJiOC00NDg2LTkwN2YtNWUwNTA5MjNjYjZmAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797360255000\\u0026to_ts=1797361455000\\u0026event_id=8943906677919302214\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797360855000\\u0026end=1797361155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:59:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ69nGIR1v8EQAAABhBYUo2OW5HSUFBREJFeFRIX1N2WUFBQUEAAAAkZjFhMjdhZjYtNzE4OC00Mjc0LWJjN2UtZjQ1MjczYTNhZjRmAAAAAA\",\"message\":\"%%%\\nFraud detection backlog high\\n\\n[![Metric Graph](https://snapshot.datadoghq.com/api/v2/snapshot/view/public/2y/00000000-0000-0000-0000-000000000000/1797359361666-00000000-0000-0000-0000-000000000000.png)](/monitors/354691281?from_ts=1797358401000\\u0026to_ts=1797359601000\\u0026event_id=8943875056680015678\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)\\n\\n`max(last_5m):default_zero(max:kafka.consumer_group.lag_sum{group:fraud-detection}) \\u003e 1000`\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:16:21 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691281?from_ts=1797358401000\\u0026to_ts=1797359601000\\u0026event_id=8943875056680015678\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)] · [[Edit Monitor](/monitors/354691281/edit?link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)] · [[Related Logs](/logs?query=%28group%3Afraud-detection%29\\u0026from_ts=1797359001000\\u0026to_ts=1797359301000\\u0026live=false\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)]\\n%%%\",\"tags\":[\"group:fraud-detection\",\"monitor\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:28:21Z\",\"title\":\"[Recovered] Fraud detection backlog high\"},{\"event_id\":\"AwAAAaJ663UIIrdQlwAAABhBYUo2NjNVSUFBRE1mVFktZzMzcEFBQUEAAAAkZjFhMjdhZjYtNzE4OC00Mjc0LWJjN2UtZjQ1MjczYTNhZjRmAAAAAQ\",\"message\":\"%%%\\nFraud detection backlog high\\n\\n[![Metric Graph](https://snapshot.datadoghq.com/api/v2/snapshot/view/public/2y/00000000-0000-0000-0000-000000000000/1797358642325-00000000-0000-0000-0000-000000000000.png)](/monitors/354691281?from_ts=1797357681000\\u0026to_ts=1797358881000\\u0026event_id=8943862988118214049\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)\\n\\n`max(last_5m):default_zero(max:kafka.consumer_group.lag_sum{group:fraud-detection}) \\u003e 1000`\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:16:21 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691281?from_ts=1797357681000\\u0026to_ts=1797358881000\\u0026event_id=8943862988118214049\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)] · [[Edit Monitor](/monitors/354691281/edit?link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)] · [[Related Logs](/logs?query=%28group%3Afraud-detection%29\\u0026from_ts=1797358281000\\u0026to_ts=1797358581000\\u0026live=false\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)]\\n%%%\",\"tags\":[\"group:fraud-detection\",\"monitor\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:16:21Z\",\"title\":\"[Triggered] Fraud detection backlog high\"},{\"event_id\":\"AwAAAaJ64klgpypQlwAAABhBYUo2NGtsZ0FBRHBEU2xaeENiNUFBQUEAAAAkZjFhMjdhZTItNDk2MC00MWVkLTk1M2EtN2YyZDVhM2U2OWY2AAAAAQ\",\"message\":\"%%%\\nCart error rate high\\n\\nThe **count** of APM events matching **service:cart \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:53:20 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691280?from_ts=1797357080000\\u0026to_ts=1797358280000\\u0026event_id=8943853394636277136\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943853394636277136\\u0026link_event_ts=1797357980)] · [[Edit Monitor](/monitors/354691280/edit?link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943853394636277136\\u0026link_event_ts=1797357980)] · [[Related Traces](/apm/traces?query=service%3Acart+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797357680000\\u0026end=1797357980000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943853394636277136\\u0026link_event_ts=1797357980)]\\n%%%\",\"tags\":[\"monitor\",\"service:cart\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:06:20Z\",\"title\":\"[Recovered] Cart error rate high\"},{\"event_id\":\"AwAAAaJ6327oEIEUsgAAABhBYUo2MzNsdUFBQ1pYajlnXzFReDl3QUEAAAAkZjFhMjdhZTItNDk2MC00MWVkLTk1M2EtN2YyZDVhM2U2OWY2AAAAAA\",\"message\":\"APM Deployment Version: 3.1.6 Service: cart\",\"tags\":[\"env:production\",\"previous_version:3.1.5\",\"service:cart\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T18:03:13Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ62tM4BzIUsgAAABhBYUo2MnQtY0FBQ1pYajlnX3k4b3FBQUEAAAAkZjFhMjdhZGEtZDMzOC00NjQzLTk4MTQtYTlkMTE3Njc2NGYzAAAAAA\",\"message\":\"APM Deployment Version: 3.1.6 Service: accounting\",\"tags\":[\"env:production\",\"previous_version:3.1.2\",\"service:accounting\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T17:58:11Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ61mKAypqpwwAAABhBYUo2MW1LQUFBQ01ZNkNHOUNjd0FBQUEAAAAkZjFhMjdhZGEtZDMzOC00NjQzLTk4MTQtYTlkMTE3Njc2NGYzAAAAAg\",\"message\":\"%%%\\nCart error rate high\\n\\nThe **count** of APM events matching **service:cart \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:53:20 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691280?from_ts=1797356300000\\u0026to_ts=1797357500000\\u0026event_id=8943840306907210600\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943840306907210600\\u0026link_event_ts=1797357200)] · [[Edit Monitor](/monitors/354691280/edit?link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943840306907210600\\u0026link_event_ts=1797357200)] · [[Related Traces](/apm/traces?query=service%3Acart+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797356900000\\u0026end=1797357200000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943840306907210600\\u0026link_event_ts=1797357200)]\\n%%%\",\"tags\":[\"monitor\",\"service:cart\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:53:20Z\",\"title\":\"[Triggered] Cart error rate high\"},{\"event_id\":\"AwAAAaJ60b8ASmWpwwAAABhBYUo2MGN0cEFBQTd4V2Y0NVhoMGVnQUEAAAAkZjFhMjdhZGEtZDMzOC00NjQzLTk4MTQtYTlkMTE3Njc2NGYzAAAAAQ\",\"message\":\"APM Deployment Version: 3.1.5 Service: cart\",\"tags\":[\"env:production\",\"previous_version:3.1.1\",\"service:cart\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T17:48:16Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ6x7Sww4fYFwAAABhBYUo2eDdTd0FBQm9zSnh1TzBIeEFBQUEAAAAkZjFhMjdhYzctYjRiMC00NzBiLWE5YTItMTQzYzU2ZjFhMGIxAAAAAQ\",\"message\":\"%%%\\nProduct catalog latency high\\n\\nThe **duration** of APM events matching **service:product-catalog \\\\@span.kind:server** was **\\u003c= 1000000000** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:23:18 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691278?from_ts=1797355338000\\u0026to_ts=1797356538000\\u0026event_id=8943824168306488631\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691278\\u0026link_event_id=8943824168306488631\\u0026link_event_ts=1797356238)] · [[Edit Monitor](/monitors/354691278/edit?link_source=monitor_notif\\u0026link_monitor_id=354691278\\u0026link_event_id=8943824168306488631\\u0026link_event_ts=1797356238)] · [[Related Traces](/apm/traces?query=service%3Aproduct-catalog+%40span.kind%3Aserver\\u0026start=1797355938000\\u0026end=1797356238000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=%40duration\\u0026agg_t=pc95\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691278\\u0026link_event_id=8943824168306488631\\u0026link_event_ts=1797356238)]\\n%%%\",\"tags\":[\"monitor\",\"service:product-catalog\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:37:18Z\",\"title\":\"[Recovered] Product catalog latency high\"},{\"event_id\":\"AwAAAaJ6w_eouOIPSAAAABhBYUo2eEFVVkFBQnAwcmhOcVhwWUZBQUEAAAAkZjFhMjdhYzctYjRiMC00NzBiLWE5YTItMTQzYzU2ZjFhMGIxAAAAAA\",\"message\":\"APM Deployment Version: 3.1.5 Service: product-catalog\",\"tags\":[\"env:production\",\"previous_version:3.1.1\",\"service:product-catalog\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T17:33:13Z\",\"title\":\"New APM Deployment Version: 3.1.5\"}]\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 16562,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <count>19</count>\n</METADATA>\n<JSON_DATA>\n[{\"event_id\":\"AwAAAaJ7e4fYP6CHdAAAABhBYUo3ZTU1VkFBRDN3ZVVzUEQ0SldBQUEAAAAkZjFhMjdiN2ItODdkOC00MmE0LThlYTctYjU0MDlkMDdiOTFmAAAAAQ\",\"message\":\"APM Deployment Version: 3.1.6 Service: recommendation\",\"tags\":[\"env:production\",\"previous_version:3.1.5\",\"service:recommendation\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T20:53:43Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ7aWNQpZXXzAAAABhBYUo3YVdxeEFBRENjQ2wxaXlURVVRQUEAAAAkZjFhMjdiNmYtNmE0OC00OTQzLTg5MWQtYTVkMDFkM2IyY2NlAAAABA\",\"message\":\"APM Deployment Version: 3.1.6 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.5\",\"service:ad\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T20:33:54Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ7W4Cgg_GHdAAAABhBYUo3VzZyb0FBQU5OZ25aMDJsandRQUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAAAw\",\"message\":\"APM Deployment Version: 3.1.5 Service: recommendation\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:recommendation\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:44Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7W1HAaOjfFAAAABhBYUo3YmFlZEFBQTZYMmI1U1JZNGd3QUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAABg\",\"message\":\"APM Deployment Version: 3.1.5 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:ad\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:32Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7W1HAz-vfFAAAABhBYUo3WklMZEFBQTZYMmI1U2RpZmhnQUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAABQ\",\"message\":\"APM Deployment Version: 3.1.5 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:ad\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:32Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7W1HAqElKpwAAABhBYUo3VzJGaUFBQ2hYSnN0NE8yS1d3QUEAAAAkZjFhMjdiNjQtYjAzMC00MzFhLTgyZTAtNTM1ZmI3ZmFkYTdkAAAABA\",\"message\":\"APM Deployment Version: 3.1.5 Service: ad\",\"tags\":[\"env:production\",\"previous_version:3.1.0\",\"service:ad\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T20:18:32Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ7LF44gWvYFwAAABhBYUo3TEY0NEFBRGFHRE9rMkZURUFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361935000\\u0026to_ts=1797363135000\\u0026event_id=8943934862403053564\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362535000\\u0026end=1797362835000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943934862403053564\\u0026link_event_ts=1797362835)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:27:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7J8pYswhQlwAAABhBYUo3SjhwWUFBQVVSY3NtZlRSTEFBQUEAAAAkZjFhMjdiMmMtNWUzOC00ZjAxLWI3OGEtNjAwNjY4NzE2YzUwAAAAAQ\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 19:22:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361635000\\u0026to_ts=1797362835000\\u0026event_id=8943929812903937208\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797362235000\\u0026end=1797362535000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943929812903937208\\u0026link_event_ts=1797362535)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:22:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7HqKYAfUoxQAAABhBYUo3SHFLWUFBQTk4c2djUWdYSEFBQUEAAAAkZjFhMjdiMWUtYTI5OC00MzdlLTg1N2MtNmMzOTBkNGY3NjgwAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797361035000\\u0026to_ts=1797362235000\\u0026event_id=8943919751828847259\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797361635000\\u0026end=1797361935000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943919751828847259\\u0026link_event_ts=1797361935)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T19:12:15Z\",\"title\":\"[Recovered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ7Eru4r-1KpwAAABhBYUo3RXJ1NEFBQVBERnNNRE5TQkFBQUEAAAAkZjFhMjdiMTItYmJiOC00NDg2LTkwN2YtNWUwNTA5MjNjYjZmAAAAAA\",\"message\":\"%%%\\nCheckout error rate high\\n\\nThe **count** of APM events matching **service:checkout \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:59:15 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691275?from_ts=1797360255000\\u0026to_ts=1797361455000\\u0026event_id=8943906677919302214\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Edit Monitor](/monitors/354691275/edit?link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)] · [[Related Traces](/apm/traces?query=service%3Acheckout+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797360855000\\u0026end=1797361155000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691275\\u0026link_event_id=8943906677919302214\\u0026link_event_ts=1797361155)]\\n%%%\",\"tags\":[\"monitor\",\"service:checkout\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:59:15Z\",\"title\":\"[Triggered] Checkout error rate high\"},{\"event_id\":\"AwAAAaJ69nGIR1v8EQAAABhBYUo2OW5HSUFBREJFeFRIX1N2WUFBQUEAAAAkZjFhMjdhZjYtNzE4OC00Mjc0LWJjN2UtZjQ1MjczYTNhZjRmAAAAAA\",\"message\":\"%%%\\nFraud detection backlog high\\n\\n[![Metric Graph](https://snapshot.datadoghq.com/api/v2/snapshot/view/public/2y/00000000-0000-0000-0000-000000000000/1797359361666-00000000-0000-0000-0000-000000000000.png)](/monitors/354691281?from_ts=1797358401000\\u0026to_ts=1797359601000\\u0026event_id=8943875056680015678\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)\\n\\n`max(last_5m):default_zero(max:kafka.consumer_group.lag_sum{group:fraud-detection}) \\u003e 1000`\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:16:21 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691281?from_ts=1797358401000\\u0026to_ts=1797359601000\\u0026event_id=8943875056680015678\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)] · [[Edit Monitor](/monitors/354691281/edit?link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)] · [[Related Logs](/logs?query=%28group%3Afraud-detection%29\\u0026from_ts=1797359001000\\u0026to_ts=1797359301000\\u0026live=false\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943875056680015678\\u0026link_event_ts=1797359301)]\\n%%%\",\"tags\":[\"group:fraud-detection\",\"monitor\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:28:21Z\",\"title\":\"[Recovered] Fraud detection backlog high\"},{\"event_id\":\"AwAAAaJ663UIIrdQlwAAABhBYUo2NjNVSUFBRE1mVFktZzMzcEFBQUEAAAAkZjFhMjdhZjYtNzE4OC00Mjc0LWJjN2UtZjQ1MjczYTNhZjRmAAAAAQ\",\"message\":\"%%%\\nFraud detection backlog high\\n\\n[![Metric Graph](https://snapshot.datadoghq.com/api/v2/snapshot/view/public/2y/00000000-0000-0000-0000-000000000000/1797358642325-00000000-0000-0000-0000-000000000000.png)](/monitors/354691281?from_ts=1797357681000\\u0026to_ts=1797358881000\\u0026event_id=8943862988118214049\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)\\n\\n`max(last_5m):default_zero(max:kafka.consumer_group.lag_sum{group:fraud-detection}) \\u003e 1000`\\n\\nThe monitor was last triggered at Tue Dec 15 2026 18:16:21 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691281?from_ts=1797357681000\\u0026to_ts=1797358881000\\u0026event_id=8943862988118214049\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)] · [[Edit Monitor](/monitors/354691281/edit?link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)] · [[Related Logs](/logs?query=%28group%3Afraud-detection%29\\u0026from_ts=1797358281000\\u0026to_ts=1797358581000\\u0026live=false\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691281\\u0026link_event_id=8943862988118214049\\u0026link_event_ts=1797358581)]\\n%%%\",\"tags\":[\"group:fraud-detection\",\"monitor\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:16:21Z\",\"title\":\"[Triggered] Fraud detection backlog high\"},{\"event_id\":\"AwAAAaJ64klgpypQlwAAABhBYUo2NGtsZ0FBRHBEU2xaeENiNUFBQUEAAAAkZjFhMjdhZTItNDk2MC00MWVkLTk1M2EtN2YyZDVhM2U2OWY2AAAAAQ\",\"message\":\"%%%\\nCart error rate high\\n\\nThe **count** of APM events matching **service:cart \\\\@span.kind:server status:error** was **\\u003c= 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:53:20 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691280?from_ts=1797357080000\\u0026to_ts=1797358280000\\u0026event_id=8943853394636277136\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943853394636277136\\u0026link_event_ts=1797357980)] · [[Edit Monitor](/monitors/354691280/edit?link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943853394636277136\\u0026link_event_ts=1797357980)] · [[Related Traces](/apm/traces?query=service%3Acart+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797357680000\\u0026end=1797357980000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943853394636277136\\u0026link_event_ts=1797357980)]\\n%%%\",\"tags\":[\"monitor\",\"service:cart\",\"source:alert\"],\"timestamp\":\"2026-12-15T18:06:20Z\",\"title\":\"[Recovered] Cart error rate high\"},{\"event_id\":\"AwAAAaJ6327oEIEUsgAAABhBYUo2MzNsdUFBQ1pYajlnXzFReDl3QUEAAAAkZjFhMjdhZTItNDk2MC00MWVkLTk1M2EtN2YyZDVhM2U2OWY2AAAAAA\",\"message\":\"APM Deployment Version: 3.1.6 Service: cart\",\"tags\":[\"env:production\",\"previous_version:3.1.5\",\"service:cart\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T18:03:13Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ62tM4BzIUsgAAABhBYUo2MnQtY0FBQ1pYajlnX3k4b3FBQUEAAAAkZjFhMjdhZGEtZDMzOC00NjQzLTk4MTQtYTlkMTE3Njc2NGYzAAAAAA\",\"message\":\"APM Deployment Version: 3.1.6 Service: accounting\",\"tags\":[\"env:production\",\"previous_version:3.1.2\",\"service:accounting\",\"source:change_tracking\",\"version:3.1.6\"],\"timestamp\":\"2026-12-15T17:58:11Z\",\"title\":\"New APM Deployment Version: 3.1.6\"},{\"event_id\":\"AwAAAaJ61mKAypqpwwAAABhBYUo2MW1LQUFBQ01ZNkNHOUNjd0FBQUEAAAAkZjFhMjdhZGEtZDMzOC00NjQzLTk4MTQtYTlkMTE3Njc2NGYzAAAAAg\",\"message\":\"%%%\\nCart error rate high\\n\\nThe **count** of APM events matching **service:cart \\\\@span.kind:server status:error** was **\\u003e 2** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:53:20 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691280?from_ts=1797356300000\\u0026to_ts=1797357500000\\u0026event_id=8943840306907210600\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943840306907210600\\u0026link_event_ts=1797357200)] · [[Edit Monitor](/monitors/354691280/edit?link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943840306907210600\\u0026link_event_ts=1797357200)] · [[Related Traces](/apm/traces?query=service%3Acart+%40span.kind%3Aserver+status%3Aerror\\u0026start=1797356900000\\u0026end=1797357200000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=count\\u0026agg_t=count\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691280\\u0026link_event_id=8943840306907210600\\u0026link_event_ts=1797357200)]\\n%%%\",\"tags\":[\"monitor\",\"service:cart\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:53:20Z\",\"title\":\"[Triggered] Cart error rate high\"},{\"event_id\":\"AwAAAaJ60b8ASmWpwwAAABhBYUo2MGN0cEFBQTd4V2Y0NVhoMGVnQUEAAAAkZjFhMjdhZGEtZDMzOC00NjQzLTk4MTQtYTlkMTE3Njc2NGYzAAAAAQ\",\"message\":\"APM Deployment Version: 3.1.5 Service: cart\",\"tags\":[\"env:production\",\"previous_version:3.1.1\",\"service:cart\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T17:48:16Z\",\"title\":\"New APM Deployment Version: 3.1.5\"},{\"event_id\":\"AwAAAaJ6x7Sww4fYFwAAABhBYUo2eDdTd0FBQm9zSnh1TzBIeEFBQUEAAAAkZjFhMjdhYzctYjRiMC00NzBiLWE5YTItMTQzYzU2ZjFhMGIxAAAAAQ\",\"message\":\"%%%\\nProduct catalog latency high\\n\\nThe **duration** of APM events matching **service:product-catalog \\\\@span.kind:server** was **\\u003c= 1000000000** during the **last 5m**.\\n\\nThe monitor was last triggered at Tue Dec 15 2026 17:23:18 UTC.\\n\\n- - -\\n\\n[[Monitor Status](/monitors/354691278?from_ts=1797355338000\\u0026to_ts=1797356538000\\u0026event_id=8943824168306488631\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691278\\u0026link_event_id=8943824168306488631\\u0026link_event_ts=1797356238)] · [[Edit Monitor](/monitors/354691278/edit?link_source=monitor_notif\\u0026link_monitor_id=354691278\\u0026link_event_id=8943824168306488631\\u0026link_event_ts=1797356238)] · [[Related Traces](/apm/traces?query=service%3Aproduct-catalog+%40span.kind%3Aserver\\u0026start=1797355938000\\u0026end=1797356238000\\u0026historicalData=true\\u0026paused=true\\u0026agg_m=%40duration\\u0026agg_t=pc95\\u0026index=trace-search%2Cai-guard-search\\u0026spanType=all\\u0026link_source=monitor_notif\\u0026link_monitor_id=354691278\\u0026link_event_id=8943824168306488631\\u0026link_event_ts=1797356238)]\\n%%%\",\"tags\":[\"monitor\",\"service:product-catalog\",\"source:alert\"],\"timestamp\":\"2026-12-15T17:37:18Z\",\"title\":\"[Recovered] Product catalog latency high\"},{\"event_id\":\"AwAAAaJ6w_eouOIPSAAAABhBYUo2eEFVVkFBQnAwcmhOcVhwWUZBQUEAAAAkZjFhMjdhYzctYjRiMC00NzBiLWE5YTItMTQzYzU2ZjFhMGIxAAAAAA\",\"message\":\"APM Deployment Version: 3.1.5 Service: product-catalog\",\"tags\":[\"env:production\",\"previous_version:3.1.1\",\"service:product-catalog\",\"source:change_tracking\",\"version:3.1.5\"],\"timestamp\":\"2026-12-15T17:33:13Z\",\"title\":\"New APM Deployment Version: 3.1.5\"}]\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:27:14.557000Z",
+      "ended_at": "2026-12-15T23:27:15.014000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01WHj2EoGpSfoCPT5GNbUDyU",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "status:error env:production @span.kind:server",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "service"
+          ],
+          "interval": 600000,
+          "limit": 20
+        },
+        "from": "2026-12-15T17:00:00Z",
+        "to": "2026-12-15T23:26:00Z",
+        "telemetry": {
+          "intent": "Error timeline by service to correlate with spike"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>40</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=status%3Aerror+env%3Aproduction+%40span.kind%3Aserver&start=1797354000000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\ttimestamp\tcount\nfrontend\t2026-12-15T18:00:00.000Z\t4\nfrontend\t2026-12-15T18:50:00.000Z\t18\nfrontend\t2026-12-15T19:00:00.000Z\t52\nfrontend\t2026-12-15T19:10:00.000Z\t30\nfrontend\t2026-12-15T19:20:00.000Z\t94\nfrontend\t2026-12-15T20:20:00.000Z\t16\nfrontend\t2026-12-15T20:30:00.000Z\t6\nfrontend\t2026-12-15T20:40:00.000Z\t4\nfrontend-proxy\t2026-12-15T17:20:00.000Z\t49\nfrontend-proxy\t2026-12-15T17:30:00.000Z\t20\nfrontend-proxy\t2026-12-15T18:00:00.000Z\t2\nfrontend-proxy\t2026-12-15T18:50:00.000Z\t9\nfrontend-proxy\t2026-12-15T19:00:00.000Z\t26\nfrontend-proxy\t2026-12-15T19:10:00.000Z\t15\nfrontend-proxy\t2026-12-15T19:20:00.000Z\t47\nfrontend-proxy\t2026-12-15T20:10:00.000Z\t1\nfrontend-proxy\t2026-12-15T20:20:00.000Z\t8\nfrontend-proxy\t2026-12-15T20:30:00.000Z\t3\nfrontend-proxy\t2026-12-15T20:40:00.000Z\t2\ncheckout\t2026-12-15T17:00:00.000Z\t19\ncheckout\t2026-12-15T17:10:00.000Z\t2\ncheckout\t2026-12-15T18:00:00.000Z\t1\ncheckout\t2026-12-15T18:50:00.000Z\t6\ncheckout\t2026-12-15T19:00:00.000Z\t26\ncheckout\t2026-12-15T19:10:00.000Z\t1\ncheckout\t2026-12-15T19:20:00.000Z\t5\ncheckout\t2026-12-15T21:00:00.000Z\t1\ncheckout\t2026-12-15T21:10:00.000Z\t1\ncheckout\t2026-12-15T21:20:00.000Z\t1\nproduct-catalog\t2026-12-15T19:10:00.000Z\t15\nproduct-catalog\t2026-12-15T19:20:00.000Z\t47\npayment\t2026-12-15T17:00:00.000Z\t19\npayment\t2026-12-15T17:10:00.000Z\t2\npayment\t2026-12-15T21:00:00.000Z\t1\npayment\t2026-12-15T21:10:00.000Z\t1\npayment\t2026-12-15T21:20:00.000Z\t1\ncart\t2026-12-15T17:50:00.000Z\t16\ncart\t2026-12-15T18:00:00.000Z\t6\nad\t2026-12-15T20:20:00.000Z\t8\nad\t2026-12-15T20:30:00.000Z\t3\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 1829,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>40</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=status%3Aerror+env%3Aproduction+%40span.kind%3Aserver&start=1797354000000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\ttimestamp\tcount\nfrontend\t2026-12-15T18:00:00.000Z\t4\nfrontend\t2026-12-15T18:50:00.000Z\t18\nfrontend\t2026-12-15T19:00:00.000Z\t52\nfrontend\t2026-12-15T19:10:00.000Z\t30\nfrontend\t2026-12-15T19:20:00.000Z\t94\nfrontend\t2026-12-15T20:20:00.000Z\t16\nfrontend\t2026-12-15T20:30:00.000Z\t6\nfrontend\t2026-12-15T20:40:00.000Z\t4\nfrontend-proxy\t2026-12-15T17:20:00.000Z\t49\nfrontend-proxy\t2026-12-15T17:30:00.000Z\t20\nfrontend-proxy\t2026-12-15T18:00:00.000Z\t2\nfrontend-proxy\t2026-12-15T18:50:00.000Z\t9\nfrontend-proxy\t2026-12-15T19:00:00.000Z\t26\nfrontend-proxy\t2026-12-15T19:10:00.000Z\t15\nfrontend-proxy\t2026-12-15T19:20:00.000Z\t47\nfrontend-proxy\t2026-12-15T20:10:00.000Z\t1\nfrontend-proxy\t2026-12-15T20:20:00.000Z\t8\nfrontend-proxy\t2026-12-15T20:30:00.000Z\t3\nfrontend-proxy\t2026-12-15T20:40:00.000Z\t2\ncheckout\t2026-12-15T17:00:00.000Z\t19\ncheckout\t2026-12-15T17:10:00.000Z\t2\ncheckout\t2026-12-15T18:00:00.000Z\t1\ncheckout\t2026-12-15T18:50:00.000Z\t6\ncheckout\t2026-12-15T19:00:00.000Z\t26\ncheckout\t2026-12-15T19:10:00.000Z\t1\ncheckout\t2026-12-15T19:20:00.000Z\t5\ncheckout\t2026-12-15T21:00:00.000Z\t1\ncheckout\t2026-12-15T21:10:00.000Z\t1\ncheckout\t2026-12-15T21:20:00.000Z\t1\nproduct-catalog\t2026-12-15T19:10:00.000Z\t15\nproduct-catalog\t2026-12-15T19:20:00.000Z\t47\npayment\t2026-12-15T17:00:00.000Z\t19\npayment\t2026-12-15T17:10:00.000Z\t2\npayment\t2026-12-15T21:00:00.000Z\t1\npayment\t2026-12-15T21:10:00.000Z\t1\npayment\t2026-12-15T21:20:00.000Z\t1\ncart\t2026-12-15T17:50:00.000Z\t16\ncart\t2026-12-15T18:00:00.000Z\t6\nad\t2026-12-15T20:20:00.000Z\t8\nad\t2026-12-15T20:30:00.000Z\t3\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:27:27.465000Z",
+      "ended_at": "2026-12-15T23:27:27.923000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01NSafozMAi3gLV4X5u1mAcb",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "status:error env:production (service:checkout OR service:product-catalog OR service:cart OR @error.message:*ECONNREFUSED* OR service:accounting)",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          },
+          {
+            "aggregation": "MIN",
+            "field": "@duration",
+            "output": "x"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "service",
+            "@error.message"
+          ],
+          "interval": 600000,
+          "limit": 30
+        },
+        "from": "2026-12-15T17:00:00Z",
+        "to": "2026-12-15T23:26:00Z",
+        "max_tokens": 6000,
+        "telemetry": {
+          "intent": "Timeline of downstream error messages"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>41</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=status%3Aerror+env%3Aproduction+%28service%3Acheckout+OR+service%3Aproduct-catalog+OR+service%3Acart+OR+%40error.message%3A%2AECONNREFUSED%2A+OR+service%3Aaccounting%29&start=1797354000000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\t@error.message\ttimestamp\tcount\tx\naccounting\t23505: duplicate key value violates unique constraint \"order_pkey\"\\n\\nDETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.\t2026-12-15T18:10:00.000Z\t2800\t433900\naccounting\t23505: duplicate key value violates unique constraint \"order_pkey\"\\n\\nDETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.\t2026-12-15T18:20:00.000Z\t700\t437700\nproduct-catalog\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:10:00.000Z\t15\t779709\nproduct-catalog\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:20:00.000Z\t47\t495542\ncheckout\tcould not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t2026-12-15T18:50:00.000Z\t6\t16749166\ncheckout\tcould not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t2026-12-15T19:00:00.000Z\t26\t16394375\ncheckout\tname resolver error: produced zero addresses\t2026-12-15T18:50:00.000Z\t6\t20708\ncheckout\tname resolver error: produced zero addresses\t2026-12-15T19:00:00.000Z\t26\t19666\ncheckout\tdial tcp 10.96.92.152:8080: connect: connection refused\t2026-12-15T19:40:00.000Z\t1\t1405333\ncheckout\tdial tcp 10.96.92.152:8080: connect: connection refused\t2026-12-15T19:50:00.000Z\t10\t527042\ncheckout\tdial tcp 10.96.92.152:8080: connect: connection refused\t2026-12-15T20:00:00.000Z\t14\t590167\ncart\tStatus(StatusCode=\"FailedPrecondition\", Detail=\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\")\t2026-12-15T17:50:00.000Z\t16\t114746500\ncart\tStatus(StatusCode=\"FailedPrecondition\", Detail=\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\")\t2026-12-15T18:00:00.000Z\t6\t116761700\ncheckout\tCan't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\t2026-12-15T17:50:00.000Z\t16\t115197292\ncheckout\tCan't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\t2026-12-15T18:00:00.000Z\t6\t117578667\ncheckout\tPayment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:00:00.000Z\t19\t3208375\ncheckout\tPayment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:10:00.000Z\t2\t5233584\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:00:00.000Z\t19\t10593042\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:10:00.000Z\t2\t17270208\ncheckout\tEOF\t2026-12-15T19:30:00.000Z\t1\t103713750\ncheckout\tEOF\t2026-12-15T19:40:00.000Z\t2\t49779417\ncheckout\tEOF\t2026-12-15T19:50:00.000Z\t2\t39994875\ncheckout\tEOF\t2026-12-15T20:00:00.000Z\t1\t72120875\ncheckout\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:10:00.000Z\t1\t1369500\ncheckout\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:20:00.000Z\t5\t753666\ncheckout\tfailed to prepare order: failed to get product #\"OLJCESPC7Z\"\t2026-12-15T19:10:00.000Z\t1\t9480458\ncheckout\tfailed to prepare order: failed to get product #\"OLJCESPC7Z\"\t2026-12-15T19:20:00.000Z\t5\t2823375\nfrontend\tconnect ECONNREFUSED 10.96.223.145:8080\t2026-12-15T18:50:00.000Z\t4\t416042\ncheckout\tThe credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:00:00.000Z\t1\t11559458\ncheckout\tThe credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:20:00.000Z\t1\t17383958\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:00:00.000Z\t1\t24757042\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:20:00.000Z\t1\t34455625\nfrontend\t14 UNAVAILABLE: No connection established. Last error: Error: connect ECONNREFUSED 10.96.223.145:8080. Resolution note: \t2026-12-15T18:50:00.000Z\t2\t3927666\nfrontend\tconnect ECONNREFUSED 10.96.91.124:8080\t2026-12-15T20:40:00.000Z\t2\t704875\ncheckout\tThe credit card (ending 9486) expired on 11/2024.\t2026-12-15T21:10:00.000Z\t1\t5907083\ncheckout\tcart failure: failed to get user cart during checkout: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.96.236.35:8080: connect: connection refused\"\t2026-12-15T18:00:00.000Z\t1\t5378958\ncheckout\tconnection error: desc = \"transport: Error while dialing: dial tcp 10.96.236.35:8080: connect: connection refused\"\t2026-12-15T18:00:00.000Z\t1\t1417333\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 9486) expired on 11/2024.\t2026-12-15T21:10:00.000Z\t1\t20234666\nfrontend\t14 UNAVAILABLE: No connection established. Last error: Error: connect ECONNREFUSED 10.96.236.35:8080. Resolution note: \t2026-12-15T18:00:00.000Z\t1\t37664958\nfrontend\t14 UNAVAILABLE: No connection established. Last error: Error: connect ECONNREFUSED 10.96.91.124:8080. Resolution note: \t2026-12-15T20:40:00.000Z\t1\t7344583\nfrontend\tconnect ECONNREFUSED 10.96.236.35:8080\t2026-12-15T18:00:00.000Z\t1\t6985667\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 6694,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>41</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797377160000&historicalData=true&paused=true&query=status%3Aerror+env%3Aproduction+%28service%3Acheckout+OR+service%3Aproduct-catalog+OR+service%3Acart+OR+%40error.message%3A%2AECONNREFUSED%2A+OR+service%3Aaccounting%29&start=1797354000000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nservice\t@error.message\ttimestamp\tcount\tx\naccounting\t23505: duplicate key value violates unique constraint \"order_pkey\"\\n\\nDETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.\t2026-12-15T18:10:00.000Z\t2800\t433900\naccounting\t23505: duplicate key value violates unique constraint \"order_pkey\"\\n\\nDETAIL: Detail redacted as it may contain sensitive data. Specify 'Include Error Detail' in the connection string to include this information.\t2026-12-15T18:20:00.000Z\t700\t437700\nproduct-catalog\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:10:00.000Z\t15\t779709\nproduct-catalog\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:20:00.000Z\t47\t495542\ncheckout\tcould not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t2026-12-15T18:50:00.000Z\t6\t16749166\ncheckout\tcould not charge the card: rpc error: code = Unavailable desc = name resolver error: produced zero addresses\t2026-12-15T19:00:00.000Z\t26\t16394375\ncheckout\tname resolver error: produced zero addresses\t2026-12-15T18:50:00.000Z\t6\t20708\ncheckout\tname resolver error: produced zero addresses\t2026-12-15T19:00:00.000Z\t26\t19666\ncheckout\tdial tcp 10.96.92.152:8080: connect: connection refused\t2026-12-15T19:40:00.000Z\t1\t1405333\ncheckout\tdial tcp 10.96.92.152:8080: connect: connection refused\t2026-12-15T19:50:00.000Z\t10\t527042\ncheckout\tdial tcp 10.96.92.152:8080: connect: connection refused\t2026-12-15T20:00:00.000Z\t14\t590167\ncart\tStatus(StatusCode=\"FailedPrecondition\", Detail=\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\")\t2026-12-15T17:50:00.000Z\t16\t114746500\ncart\tStatus(StatusCode=\"FailedPrecondition\", Detail=\"Can't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\")\t2026-12-15T18:00:00.000Z\t6\t116761700\ncheckout\tCan't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\t2026-12-15T17:50:00.000Z\t16\t115197292\ncheckout\tCan't access cart storage. System.ApplicationException: Wasn't able to connect to redis\\n   at cart.cartstore.ValkeyCartStore.EnsureRedisConnected() in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 99\\n   at cart.cartstore.ValkeyCartStore.EmptyCartAsync(String userId) in /usr/src/app/src/cartstore/ValkeyCartStore.cs:line 183\t2026-12-15T18:00:00.000Z\t6\t117578667\ncheckout\tPayment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:00:00.000Z\t19\t3208375\ncheckout\tPayment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:10:00.000Z\t2\t5233584\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:00:00.000Z\t19\t10593042\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = Payment request failed: card issuer declined the authorization (code 05)\t2026-12-15T17:10:00.000Z\t2\t17270208\ncheckout\tEOF\t2026-12-15T19:30:00.000Z\t1\t103713750\ncheckout\tEOF\t2026-12-15T19:40:00.000Z\t2\t49779417\ncheckout\tEOF\t2026-12-15T19:50:00.000Z\t2\t39994875\ncheckout\tEOF\t2026-12-15T20:00:00.000Z\t1\t72120875\ncheckout\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:10:00.000Z\t1\t1369500\ncheckout\tfailed to decode product record: unexpected end of JSON input\t2026-12-15T19:20:00.000Z\t5\t753666\ncheckout\tfailed to prepare order: failed to get product #\"OLJCESPC7Z\"\t2026-12-15T19:10:00.000Z\t1\t9480458\ncheckout\tfailed to prepare order: failed to get product #\"OLJCESPC7Z\"\t2026-12-15T19:20:00.000Z\t5\t2823375\nfrontend\tconnect ECONNREFUSED 10.96.223.145:8080\t2026-12-15T18:50:00.000Z\t4\t416042\ncheckout\tThe credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:00:00.000Z\t1\t11559458\ncheckout\tThe credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:20:00.000Z\t1\t17383958\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:00:00.000Z\t1\t24757042\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 0085) expired on 4/2025.\t2026-12-15T21:20:00.000Z\t1\t34455625\nfrontend\t14 UNAVAILABLE: No connection established. Last error: Error: connect ECONNREFUSED 10.96.223.145:8080. Resolution note: \t2026-12-15T18:50:00.000Z\t2\t3927666\nfrontend\tconnect ECONNREFUSED 10.96.91.124:8080\t2026-12-15T20:40:00.000Z\t2\t704875\ncheckout\tThe credit card (ending 9486) expired on 11/2024.\t2026-12-15T21:10:00.000Z\t1\t5907083\ncheckout\tcart failure: failed to get user cart during checkout: rpc error: code = Unavailable desc = connection error: desc = \"transport: Error while dialing: dial tcp 10.96.236.35:8080: connect: connection refused\"\t2026-12-15T18:00:00.000Z\t1\t5378958\ncheckout\tconnection error: desc = \"transport: Error while dialing: dial tcp 10.96.236.35:8080: connect: connection refused\"\t2026-12-15T18:00:00.000Z\t1\t1417333\ncheckout\tcould not charge the card: rpc error: code = Unknown desc = The credit card (ending 9486) expired on 11/2024.\t2026-12-15T21:10:00.000Z\t1\t20234666\nfrontend\t14 UNAVAILABLE: No connection established. Last error: Error: connect ECONNREFUSED 10.96.236.35:8080. Resolution note: \t2026-12-15T18:00:00.000Z\t1\t37664958\nfrontend\t14 UNAVAILABLE: No connection established. Last error: Error: connect ECONNREFUSED 10.96.91.124:8080. Resolution note: \t2026-12-15T20:40:00.000Z\t1\t7344583\nfrontend\tconnect ECONNREFUSED 10.96.236.35:8080\t2026-12-15T18:00:00.000Z\t1\t6985667\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": true,
+      "started_at": "2026-12-15T23:27:29.766000Z",
+      "ended_at": "2026-12-15T23:27:30.547000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01MzmcgEZHkcL3UmgKHDpu2P",
+      "name": "mcp__datadog__aggregate_spans",
+      "arguments": {
+        "query": "service:frontend status:error",
+        "computes": [
+          {
+            "aggregation": "COUNT",
+            "field": "*",
+            "output": "count"
+          }
+        ],
+        "group_by": {
+          "fields": [
+            "resource_name",
+            "@peer.service",
+            "@rpc.service"
+          ],
+          "interval": 600000,
+          "limit": 40
+        },
+        "from": "2026-12-15T18:45:00Z",
+        "to": "2026-12-15T20:50:00Z",
+        "max_tokens": 5000,
+        "telemetry": {
+          "intent": "Identify which downstream frontend errors hit"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <total_buckets>10</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797367800000&historicalData=true&paused=true&query=service%3Afrontend+status%3Aerror&start=1797360300000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nresource_name\t@peer.service\t@rpc.service\ttimestamp\tcount\nGetProduct oteldemo.ProductCatalogService\tproduct-catalog\toteldemo.ProductCatalogService\t2026-12-15T19:10:00.000Z\t14\nGetProduct oteldemo.ProductCatalogService\tproduct-catalog\toteldemo.ProductCatalogService\t2026-12-15T19:20:00.000Z\t42\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T18:50:00.000Z\t6\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T19:00:00.000Z\t26\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T19:10:00.000Z\t1\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T19:20:00.000Z\t5\nGetAds oteldemo.AdService\tad\toteldemo.AdService\t2026-12-15T18:50:00.000Z\t3\nGetAds oteldemo.AdService\tad\toteldemo.AdService\t2026-12-15T20:20:00.000Z\t8\nGetAds oteldemo.AdService\tad\toteldemo.AdService\t2026-12-15T20:30:00.000Z\t3\nListRecommendations oteldemo.RecommendationService\trecommendation\toteldemo.RecommendationService\t2026-12-15T20:40:00.000Z\t2\n</TSV_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 1303,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <total_buckets>10</total_buckets>\n  <traces_explorer_url>https://app.datadoghq.com/apm/traces?end=1797367800000&historicalData=true&paused=true&query=service%3Afrontend+status%3Aerror&start=1797360300000</traces_explorer_url>\n</METADATA>\n<TSV_DATA>\nresource_name\t@peer.service\t@rpc.service\ttimestamp\tcount\nGetProduct oteldemo.ProductCatalogService\tproduct-catalog\toteldemo.ProductCatalogService\t2026-12-15T19:10:00.000Z\t14\nGetProduct oteldemo.ProductCatalogService\tproduct-catalog\toteldemo.ProductCatalogService\t2026-12-15T19:20:00.000Z\t42\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T18:50:00.000Z\t6\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T19:00:00.000Z\t26\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T19:10:00.000Z\t1\nPlaceOrder oteldemo.CheckoutService\tcheckout\toteldemo.CheckoutService\t2026-12-15T19:20:00.000Z\t5\nGetAds oteldemo.AdService\tad\toteldemo.AdService\t2026-12-15T18:50:00.000Z\t3\nGetAds oteldemo.AdService\tad\toteldemo.AdService\t2026-12-15T20:20:00.000Z\t8\nGetAds oteldemo.AdService\tad\toteldemo.AdService\t2026-12-15T20:30:00.000Z\t3\nListRecommendations oteldemo.RecommendationService\trecommendation\toteldemo.RecommendationService\t2026-12-15T20:40:00.000Z\t2\n</TSV_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:27:36.670000Z",
+      "ended_at": "2026-12-15T23:27:37.189000Z",
+      "discovery": false,
+      "error_code": null
+    },
+    {
+      "id": "toolu_01LHrLXWRX5EiF5UoQowpjed",
+      "name": "mcp__datadog__get_datadog_metric",
+      "arguments": {
+        "queries": [
+          "sum:kubernetes.containers.restarts{kube_namespace:demo} by {kube_deployment}",
+          "sum:kubernetes_state.deployment.replicas_available{kube_namespace:demo} by {kube_deployment}"
+        ],
+        "from": "2026-12-15T18:00:00Z",
+        "to": "2026-12-15T21:00:00Z",
+        "interval": 300000,
+        "max_tokens": 6000,
+        "telemetry": {
+          "intent": "Check pod restarts/availability around errors"
+        }
+      },
+      "raw_result": [
+        {
+          "type": "text",
+          "text": "<METADATA>\n  <NO_DATA_WARNING>No data found for the specified queries and time range. These queries are syntactically valid but returned no results.</NO_DATA_WARNING>\n  <SUGGESTIONS>- Try extending the time range using the 'from' and 'to' parameters\n- Use search_datadog_metrics to confirm the metric exists and is actively reporting\n- Use get_metric_context to confirm the queried tags exist and to check metric metadata</SUGGESTIONS>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1797357600000&end=1797368400000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoATnAI4CucAzgrSgNpoS0AOANgIYCeA+gl7s4KEJxyiANCAwFSAWyo9GyFrPlKeY6nFK8ADCAC+U0HMXLuOmvoCMJgLozdpCHWZpuCbv1oEqUgBjUWQQBUQ3IMYZbG4Imz1DEBdbXjFaKgVkAGsqACM9bEQ6ADogoh9JUlpS8npuUgZgPML+OIiObhDkdAUCYwACfN5BloK4fnQuAl4I7ARjEzMQKG9ff0CQsQiEKJiQDtCQV14HVKSMrNyJ0mKEOj8fB9Lpzln5hDq4Lggg7lo-G4ADduBAePlOHBxm0jl0en0BsNRjDJm8PnAFktjM4QPV2ERaJMLApvGJ8J09O4DvReFCSOJJIJhMd-BIoClGcV+JAoAgABZibCabicTnsUWIB5iKAEGD8IIqWh-Ew4mRCETkiCUtweUziPgBJCoED8uAQGD8412GS8gUoG0gAAeDpk6WQdmM+o4EgQAGEiFgYChsMpOMYgA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n\n</JSON_DATA>\n"
+        }
+      ],
+      "result_size_bytes": 1130,
+      "classification": "accepted with data",
+      "raw_result_text": "<METADATA>\n  <NO_DATA_WARNING>No data found for the specified queries and time range. These queries are syntactically valid but returned no results.</NO_DATA_WARNING>\n  <SUGGESTIONS>- Try extending the time range using the 'from' and 'to' parameters\n- Use search_datadog_metrics to confirm the metric exists and is actively reporting\n- Use get_metric_context to confirm the queried tags exist and to check metric metadata</SUGGESTIONS>\n  <metrics_explorer_url>https://app.datadoghq.com/metric/explorer?start=1797357600000&end=1797368400000&paused=true#N4Ig7glgJg5gpgFxALlFOAzCA7CCID22KoATnAI4CucAzgrSgNpoS0AOANgIYCeA+gl7s4KEJxyiANCAwFSAWyo9GyFrPlKeY6nFK8ADCAC+U0HMXLuOmvoCMJgLozdpCHWZpuCbv1oEqUgBjUWQQBUQ3IMYZbG4Imz1DEBdbXjFaKgVkAGsqACM9bEQ6ADogoh9JUlpS8npuUgZgPML+OIiObhDkdAUCYwACfN5BloK4fnQuAl4I7ARjEzMQKG9ff0CQsQiEKJiQDtCQV14HVKSMrNyJ0mKEOj8fB9Lpzln5hDq4Lggg7lo-G4ADduBAePlOHBxm0jl0en0BsNRjDJm8PnAFktjM4QPV2ERaJMLApvGJ8J09O4DvReFCSOJJIJhMd-BIoClGcV+JAoAgABZibCabicTnsUWIB5iKAEGD8IIqWh-Ew4mRCETkiCUtweUziPgBJCoED8uAQGD8412GS8gUoG0gAAeDpk6WQdmM+o4EgQAGEiFgYChsMpOMYgA</metrics_explorer_url>\n</METADATA>\n<JSON_DATA>\n\n</JSON_DATA>\n",
+      "is_error": false,
+      "protocol_error": false,
+      "status_code": null,
+      "classification_reason": "successful response with data",
+      "classification_ambiguous": false,
+      "started_at": "2026-12-15T23:27:38.776000Z",
+      "ended_at": "2026-12-15T23:27:39.446000Z",
+      "discovery": false,
+      "error_code": null
+    }
+  ],
+  "model_turns": 11,
+  "final_answer": "The jump was a burst of homepage traffic from the load generator. It lasted about 10 minutes, and nothing broke during it: every request succeeded and the frontend stayed fast. Separate failures in other services did hit users afterwards, between about 18:50 and 20:40. All of those had stopped by 21:30, and nothing looks broken now.\n\n## What caused the jump\n- **Size and timing:** frontend `http.server.request` hits were about 1.3k per 10 minutes before and after. They rose to 5,585 in the 18:30 bucket and 16,298 in the 18:40 bucket, then dropped straight back to about 1.3k from 18:50.\n- **Which page:** all of the extra traffic was `GET /`. That's about 9.6k requests in 18:36–18:50, against about 34 in a normal 14 minutes. The other endpoints didn't change: product pages ran about 400, `POST /api/cart` about 150 and checkout about 50, in both windows.\n- **Who sent it:** the requests had the user agent `python-requests/2.34.2` and came through `frontend-proxy` from 10.244.0.50. Counted per minute:\n  - before 18:38: 1–5 a minute\n  - **18:38–18:47:** 500–1,300 a minute\n  - from 18:48: back to 1–3 a minute\n- **Likely source:** the load generator. All the frontend traffic in this demo (`ghcr.io/open-telemetry/demo`) uses that same user agent, and `load-generator` appears as the upstream service in the error spans. My guess is that someone ran a homepage-heavy test or a short user ramp. I couldn't see its configuration, so that part is unconfirmed.\n- **Not a frontend deploy:** no frontend deploy is recorded near 18:38. The frontend pod `frontend-7b55c7487b-dcd7j` had been running since 15:52.\n\n## Effect of the burst itself\n- Every `GET /` returned 200, and the frontend logged no errors during 18:38–18:48.\n- p95 latency dropped to 7–13 ms during the burst, from about 35–45 ms normally. The homepage is a cheap page, so this volume didn't strain anything.\n\n## What did break afterwards\nThese errors began after the burst had ended. Each one is a failure inside a specific service, and the homepage isn't involved in any of them.\n\n| Time (UTC) | User-facing symptom | Root cause |\n|---|---|---|\n| 18:50–19:10 | `POST /api/checkout` 500s (32 errors). The \"Checkout error rate high\" alert triggered at 18:59 and recovered at 19:12. | Checkout couldn't find the payment service: `name resolver error: produced zero addresses`. Payment apparently had no available pods. |\n| 18:50 | A few `GetAds` failures | `ECONNREFUSED 10.96.223.145:8080`, a short ad-service outage |\n| 19:10–19:30 | 500s on product pages, recommendations and checkout (about 62 errors). The checkout alert triggered again at 19:22 and recovered at 19:27. | product-catalog returned `failed to decode product record: unexpected end of JSON input`, which also broke checkout for product `OLJCESPC7Z` |\n| 19:40–20:10 | No frontend errors | checkout got `dial tcp 10.96.92.152:8080: connection refused` and `EOF` on an outgoing POST |\n| 20:20–20:40 | `GetAds` errors | Right after the ad service deployed 3.1.5 at 20:18 (and 3.1.6 at 20:33) |\n| 20:40 | 2 `ListRecommendations` errors | ECONNREFUSED. Recommendation had deployed 3.1.5 at 20:18. |\n\nEarlier issues, all before the spike: cart couldn't reach Redis (17:50–18:05), accounting hit about 3,500 duplicate-key errors on `order_pkey` (18:10–18:30), and a fraud-detection Kafka backlog alert fired from 18:16 to 18:28.\n\n## What I couldn't confirm\n- **Request counts are approximate.** The span counts come from a sample of stored spans, and each homepage request seems to produce two server spans. So treat the roughly 10–12× increase as a rough figure.\n- **I can't fully rule out a link to the payment outage.** It started minutes after the burst ended, and payment isn't called by `GET /`, which makes a connection unlikely. But I couldn't see why payment had no pods, because the Kubernetes restart and replica metrics returned no data.\n- **The 19:10 product-catalog errors have no recorded deploy behind them.** Corrupted data or an injected fault (this is a demo environment) are both possible.",
+  "tokens": {
+    "input": 26,
+    "output": 7776,
+    "cache_read": 357464,
+    "cache_write": 59747,
+    "tool_definitions": null,
+    "tool_results": null
+  },
+  "cost_usd": 0.7050928,
+  "model_time_seconds": null,
+  "tool_time_seconds": 8.337,
+  "started_at": "2026-12-15T23:26:28.215541Z",
+  "ended_at": "2026-12-15T23:28:00.772279Z",
+  "stop_reason": "completed",
+  "verdicts": [],
+  "outcome": null,
+  "score": null,
+  "session_result": null,
+  "failure_labels": [],
+  "confirmed_veto": false
+}

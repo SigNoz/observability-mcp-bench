@@ -68,6 +68,16 @@ def test_the_first_query_comes_after_setup_and_discovery() -> None:
     assert first_query([call("ToolSearch"), call("mcp__datadog__list_datadog_skills")]) is None
 
 
+def test_entity_schema_is_discovery_and_rejected_rum_searches_are_queries() -> None:
+    schema = call("mcp__datadog__get_datadog_entity_schema")
+    spans = call("mcp__datadog__aggregate_spans")
+    rum = call("mcp__datadog__search_datadog_rum_events", CallClassification.REJECTED)
+    assert first_query([schema, spans]) is spans
+    assert first_query([schema, rum, spans]) is rum
+    assert role(call("mcp__datadog__get_datadog_error_tracking_analytics")) == "query"
+    assert role(call("mcp__grafana__diff_tempo_traces")) == "query"
+
+
 def test_coralogix_v2_discovery_and_mixed_operations() -> None:
     prefix = "mcp__coralogix__"
     assert role(call(prefix + "search_relevant_metrics")) == "setup"

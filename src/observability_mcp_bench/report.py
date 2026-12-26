@@ -21,11 +21,28 @@ SAFETY_STOPS = {"wall_clock", "cost_cap"}
 _NO_SUCH_TOOL = re.compile(r"\s*(?:<tool_use_error>)?\s*Error: No such tool available")
 
 
+def client_failed_before_turn(record: SessionRecord) -> bool:
+    """A client can connect to MCP and then fail before the first model turn."""
+    return (
+        record.stop_reason not in SAFETY_STOPS
+        and record.session_result == SessionResult.INFRASTRUCTURE
+        and record.client_exit_code not in (None, 0)
+        and not record.model_verified
+        and record.model_turns == 0
+        and not record.tool_calls
+    )
+
+
 def trial(record: SessionRecord, graded: GradedSession, question: Question) -> Trial:
     if record.stop_reason in SAFETY_STOPS:
         result = SessionResult.FAIL
     else:
-        result = session_result(graded.outcome, record.tool_calls, question.expected_errors)
+        result = session_result(
+            graded.outcome,
+            record.tool_calls,
+            question.expected_errors,
+            infrastructure=client_failed_before_turn(record),
+        )
     tiers = {check.id: check.tier for check in question.checks}
     vendors = [name.split("__")[1] for name in record.tool_list if name.startswith("mcp__")]
     servers = record.init_event.get("mcp_servers")

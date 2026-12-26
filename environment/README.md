@@ -638,8 +638,9 @@ DATADOG_API_KEY=<API key> DATADOG_APP_KEY=<setup application key> uv run observa
   the 21 in `datadog.EXCLUDED_TOOLS` (every tool not marked read-only, the widget expert and
   monitor-message generator, which hand work to a Datadog model, three internal
   "do-not-call" tools, and `execute_code_write`, which creates, updates and deletes Datadog
-  resources), leaving 52, all read-only (`runs/datadog-2026-11-22/expected-tools.txt`). List
-  the same tools in the run config's `excluded_tools`. The server tells agents to load its
+  resources). This left [52 read-only tools in November](../runs/datadog-2026-11-22/expected-tools.txt)
+  and [54 in the December Opus run](../runs/datadog-opus-2026-12-15/expected-tools.txt).
+  List the same exclusions in the run config's `excluded_tools`. The server tells agents to load its
   skill guides first and to prefer
   `execute_code`, agent-written JavaScript run against Datadog's API in its sandbox. The Preview
   `apm` toolset lists no tools without a sign-up. Never enable `assistant`, `investigator` or
